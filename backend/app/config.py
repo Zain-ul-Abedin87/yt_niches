@@ -19,7 +19,7 @@ class Settings(BaseSettings):
     database_url: str = "sqlite:///data/yti.db"
     daily_quota_budget: int = Field(default=9000, ge=0)
     search_daily_budget: int = Field(default=100, ge=0)
-    search_unit_cost: int = Field(default=100, ge=1)
+    search_unit_cost: int = Field(default=1, ge=1)
     # YouTube API Developer Policies: non-authorized statistics may not be kept
     # longer than 30 days unless Google approves you under the derived-metrics
     # policy. Snapshots older than this are purged on every run.

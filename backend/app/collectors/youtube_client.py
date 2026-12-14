@@ -53,12 +53,13 @@ class YouTubeClient:
     def _get(self, resource: str, endpoint: str, params: dict[str, Any]) -> dict[str, Any]:
         self._quota.ensure_available(endpoint)
         query = {k: v for k, v in params.items() if v is not None}
-        query["key"] = self._key
+        # Key goes in a header, never the URL: URLs end up in logs, proxies and tracebacks.
+        headers = {"X-goog-api-key": self._key}
         attempt = 0
         while True:
             attempt += 1
             try:
-                resp = self._http.get(f"{API_BASE}/{resource}", params=query)
+                resp = self._http.get(f"{API_BASE}/{resource}", params=query, headers=headers)
             except httpx.TransportError as exc:
                 if attempt > self._max_retries:
                     raise

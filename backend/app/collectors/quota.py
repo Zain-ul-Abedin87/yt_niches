@@ -4,12 +4,11 @@ Unit costs per Google's "Quota Calculator"
 (https://developers.google.com/youtube/v3/determine_quota_cost).
 The quota day resets at midnight Pacific Time.
 
-UNVERIFIED / IN FLUX: search results from Google's docs (Dec 2026) indicate a
-June 2026 move to per-method quota buckets, with search.list charged to its own
-"Search Queries" bucket (reportedly ~100 calls/day). We could not fetch the page
-directly to confirm. search.list is therefore tracked in its own bucket with a
-configurable cost and budget. Check your Cloud Console quota page and set
-YTI_SEARCH_UNIT_COST / YTI_SEARCH_DAILY_BUDGET to match.
+Verified 2026-12-14 against the Quota Calculator (page last updated
+2026-12-03): "default quota allocation of 100 search.list calls, 100
+videos.insert calls, and 10,000 units per day combined for all other
+endpoints" and search.list's "quota cost is 1 per call" in its own bucket.
+All requests, including invalid ones, cost at least one point.
 """
 from __future__ import annotations
 
@@ -29,7 +28,7 @@ UNIT_COST: dict[str, int] = {
     "playlistItems.list": 1,
     "commentThreads.list": 1,
     "videoCategories.list": 1,
-    "search.list": 100,  # overridden by settings; see module docstring
+    "search.list": 1,  # own bucket, 100/day default; overridable in settings
 }
 
 # Endpoints charged to a bucket other than the default one.
@@ -49,7 +48,7 @@ def quota_day(now: datetime | None = None) -> date:
 
 
 class QuotaTracker:
-    def __init__(self, daily_budget: int, search_daily_budget: int = 100, search_unit_cost: int = 100):
+    def __init__(self, daily_budget: int, search_daily_budget: int = 100, search_unit_cost: int = 1):
         self.budgets = {"default": daily_budget, "search": search_daily_budget}
         self.costs = dict(UNIT_COST, **{"search.list": search_unit_cost})
 
