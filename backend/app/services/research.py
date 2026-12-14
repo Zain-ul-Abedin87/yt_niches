@@ -1,0 +1,157 @@
+"""User-driven research records: classification, review status, profiles, relationships, notes.
+
+Everything here is written by the user (or by Claude through the MCP server's explicitly
+enabled write tools). Nothing is inferred from YouTube data.
+"""
+from __future__ import annotations
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from ..models import (
+    CLASSIFICATIONS, NOTE_KINDS, Channel, ChannelProfile, ChannelRelationship, ResearchNote, ResearchTopic,
+)
+from .discovery import add_query
+
+PROFILE_FIELDS = ("purpose", "content_pillars", "target_audience", "title_guidelines",
+                  "thumbnail_guidelines", "script_guidelines", "editing_guidelines")
+RELATIONSHIP_TYPES = tuple(c for c in CLASSIFICATIONS if c not in ("owned", "unclassified"))
+REVIEW_ACTIONS = {
+    # action: (tracking_status, collect uploads daily?)
+    "track": ("tracked", True),
+    "ignore": ("ignored", False),
+    "reviewed": ("reviewed", False),
+    "untrack": ("reviewed", False),
+}
+SUBJECT_TYPES = ("channel", "video", "topic", "general")
+
+
+class ResearchError(ValueError):
+    pass
+
+
+def _channel(session: Session, channel_id: int) -> Channel:
+    ch = session.get(Channel, channel_id)
+    if ch is None:
+        raise ResearchError("channel not found")
+    return ch
+
+
+def classify_channel(session: Session, channel_id: int, classification: str) -> Channel:
+    """Set what a channel is to us. 'owned' is only set by adding an owned channel."""
+    if classification not in CLASSIFICATIONS or classification == "owned":
+        raise ResearchError(f"classification must be one of {[c for c in CLASSIFICATIONS if c != 'owned']}")
+    ch = _channel(session, channel_id)
+    if ch.is_owned:
+        raise ResearchError("owned channels keep the 'owned' classification")
+    ch.classification = classification
+    if ch.tracking_status == "discovered":
+        ch.tracking_status = "reviewed"
+    session.flush()
+    return ch
+
+
+def review_channel(session: Session, channel_id: int, action: str) -> Channel:
+    if action not in REVIEW_ACTIONS:
+        raise ResearchError(f"action must be one of {list(REVIEW_ACTIONS)}")
+    ch = _channel(session, channel_id)
+    if ch.is_owned:
+        raise ResearchError("owned channels can't be reviewed or ignored here")
+    ch.tracking_status, ch.is_enabled = REVIEW_ACTIONS[action]
+    session.flush()
+    return ch
+
+
+def get_profile(session: Session, channel_id: int) -> ChannelProfile | None:
+    return session.get(ChannelProfile, channel_id)
+
+
+def upsert_profile(session: Session, channel_id: int, **fields: str | None) -> ChannelProfile:
+    _channel(session, channel_id)
+    unknown = set(fields) - set(PROFILE_FIELDS)
+    if unknown:
+        raise ResearchError(f"unknown profile fields: {sorted(unknown)}")
+    prof = session.get(ChannelProfile, channel_id) or ChannelProfile(channel_id=channel_id)
+    session.add(prof)
+    for k, v in fields.items():
+        if v is not None:
+            setattr(prof, k, v.strip() or None)
+    session.flush()
+    return prof
+
+
+def add_relationship(session: Session, owned_channel_id: int, other_channel_id: int,
+                     relationship_type: str, note: str | None = None) -> ChannelRelationship:
+    if relationship_type not in RELATIONSHIP_TYPES:
+        raise ResearchError(f"relationship_type must be one of {list(RELATIONSHIP_TYPES)}")
+    owned = _channel(session, owned_channel_id)
+    if not owned.is_owned:
+        raise ResearchError("the first channel must be one of your owned channels")
+    if owned_channel_id == other_channel_id:
+        raise ResearchError("a channel can't be related to itself")
+    _channel(session, other_channel_id)
+    rel = session.scalar(select(ChannelRelationship).where(
+        ChannelRelationship.owned_channel_id == owned_channel_id,
+        ChannelRelationship.other_channel_id == other_channel_id,
+        ChannelRelationship.relationship_type == relationship_type))
+    if rel is None:
+        rel = ChannelRelationship(owned_channel_id=owned_channel_id, other_channel_id=other_channel_id,
+                                  relationship_type=relationship_type)
+        session.add(rel)
+    if note is not None:
+        rel.note = note.strip() or None
+    session.flush()
+    return rel
+
+
+def remove_relationship(session: Session, relationship_id: int) -> None:
+    rel = session.get(ChannelRelationship, relationship_id)
+    if rel is not None:
+        session.delete(rel)
+        session.flush()
+
+
+def relationships_for(session: Session, channel_id: int) -> list[ChannelRelationship]:
+    return list(session.scalars(select(ChannelRelationship).where(
+        (ChannelRelationship.owned_channel_id == channel_id) | (ChannelRelationship.other_channel_id == channel_id))))
+
+
+def add_note(session: Session, body: str, *, subject_type: str = "general", subject_id: int | None = None,
+             kind: str = "note", source_url: str | None = None, created_by: str = "user") -> ResearchNote:
+    body = (body or "").strip()
+    if not body:
+        raise ResearchError("note is empty")
+    if subject_type not in SUBJECT_TYPES:
+        raise ResearchError(f"subject_type must be one of {SUBJECT_TYPES}")
+    if kind not in NOTE_KINDS:
+        raise ResearchError(f"kind must be one of {NOTE_KINDS}")
+    if kind == "fact" and not (source_url or "").strip():
+        raise ResearchError("a verified fact needs a source URL (primary source)")
+    if subject_type != "general" and subject_id is None:
+        raise ResearchError("subject_id is required for channel/video/topic notes")
+    note = ResearchNote(subject_type=subject_type, subject_id=subject_id, kind=kind, body=body,
+                        source_url=(source_url or "").strip() or None, created_by=created_by)
+    session.add(note)
+    session.flush()
+    return note
+
+
+def notes_for(session: Session, subject_type: str, subject_id: int | None) -> list[ResearchNote]:
+    stmt = select(ResearchNote).where(ResearchNote.subject_type == subject_type)
+    stmt = stmt.where(ResearchNote.subject_id.is_(None) if subject_id is None else ResearchNote.subject_id == subject_id)
+    return list(session.scalars(stmt.order_by(ResearchNote.created_at.desc())))
+
+
+def create_topic(session: Session, title: str, *, niche: str | None = None, query_text: str | None = None,
+                 description: str | None = None, region_code: str | None = "US",
+                 relevance_language: str | None = "en") -> ResearchTopic:
+    """A saved topic. Its search query is what the user typed (defaults to the title)."""
+    title = (title or "").strip()
+    if not title:
+        raise ResearchError("topic title is empty")
+    q, _ = add_query(session, query_text or title, niche=niche, region_code=region_code,
+                     relevance_language=relevance_language, published_within_days=None, schedule="manual")
+    topic = ResearchTopic(title=title, query_id=q.id, niche_id=q.niche_id, description=description)
+    session.add(topic)
+    session.flush()
+    return topic

@@ -49,8 +49,15 @@ class Channel(Base):
     # ownership / tracking
     is_owned: Mapped[bool] = mapped_column(Boolean, default=False)
     is_enabled: Mapped[bool] = mapped_column(Boolean, default=True)
-    # owned | tracked | discovered | ignored
+    # Review status: owned | tracked | discovered (new, not reviewed) | reviewed | ignored
     tracking_status: Mapped[str] = mapped_column(String(32), default="owned")
+    # What the channel is to us. Set by the user only, never inferred.
+    # owned | direct_competitor | niche_competitor | emerging_competitor |
+    # creative_reference | thumbnail_reference | inspiration | unclassified
+    classification: Mapped[str] = mapped_column(String(32), default="unclassified")
+    # Set when the channel first appeared in a discovery search (our own record).
+    discovered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    discovery_source: Mapped[str | None] = mapped_column(Text)
     category_label: Mapped[str | None] = mapped_column(String(128))
     niche_label: Mapped[str | None] = mapped_column(String(128))
     target_markets: Mapped[str | None] = mapped_column(String(256))  # comma list e.g. "US,UK"
@@ -100,6 +107,7 @@ class Video(Base):
     default_language: Mapped[str | None] = mapped_column(String(16))
     default_audio_language: Mapped[str | None] = mapped_column(String(16))
     live_broadcast_content: Mapped[str | None] = mapped_column(String(16))
+    thumbnail_url: Mapped[str | None] = mapped_column(String(1024))
     first_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     last_updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
@@ -149,3 +157,163 @@ class QuotaUsage(Base):
     endpoint: Mapped[str] = mapped_column(String(64))
     calls: Mapped[int] = mapped_column(Integer, default=0)
     units: Mapped[int] = mapped_column(Integer, default=0)
+
+
+# ---- Research platform (2026-12-14) -------------------------------------
+# User-entered data (profiles, notes, queries, relationships) is ours and kept.
+# Anything copied from the API (search hits, report bodies quoting API data)
+# follows the 30-day rule (Developer Policies III.E.4) and is purged.
+
+CLASSIFICATIONS = (
+    "owned", "direct_competitor", "niche_competitor", "emerging_competitor",
+    "creative_reference", "thumbnail_reference", "inspiration", "unclassified",
+)
+REVIEW_STATUSES = ("owned", "tracked", "discovered", "reviewed", "ignored")
+
+
+class Niche(Base):
+    __tablename__ = "niches"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String(128), unique=True)
+    description: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    queries: Mapped[list[DiscoveryQuery]] = relationship(back_populates="niche")
+
+
+class ChannelProfile(Base):
+    """Our own strategy notes for a channel. Never filled from the API."""
+
+    __tablename__ = "channel_profiles"
+
+    channel_id: Mapped[int] = mapped_column(ForeignKey("channels.id", ondelete="CASCADE"), primary_key=True)
+    purpose: Mapped[str | None] = mapped_column(Text)
+    content_pillars: Mapped[str | None] = mapped_column(Text)
+    target_audience: Mapped[str | None] = mapped_column(Text)
+    title_guidelines: Mapped[str | None] = mapped_column(Text)
+    thumbnail_guidelines: Mapped[str | None] = mapped_column(Text)
+    script_guidelines: Mapped[str | None] = mapped_column(Text)
+    editing_guidelines: Mapped[str | None] = mapped_column(Text)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+
+class ChannelRelationship(Base):
+    """'Channel B is a <type> of our channel A'. Entered by the user."""
+
+    __tablename__ = "channel_relationships"
+    __table_args__ = (UniqueConstraint("owned_channel_id", "other_channel_id", "relationship_type",
+                                       name="uq_channel_relationship"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    owned_channel_id: Mapped[int] = mapped_column(ForeignKey("channels.id", ondelete="CASCADE"), index=True)
+    other_channel_id: Mapped[int] = mapped_column(ForeignKey("channels.id", ondelete="CASCADE"), index=True)
+    relationship_type: Mapped[str] = mapped_column(String(32))
+    note: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class DiscoveryQuery(Base):
+    """A search the user typed in. The tool never writes queries on its own."""
+
+    __tablename__ = "discovery_queries"
+    __table_args__ = (UniqueConstraint("query_text", "region_code", "relevance_language", name="uq_query"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    niche_id: Mapped[int | None] = mapped_column(ForeignKey("niches.id", ondelete="SET NULL"), index=True)
+    query_text: Mapped[str] = mapped_column(String(256))
+    region_code: Mapped[str | None] = mapped_column(String(8), default="US")
+    relevance_language: Mapped[str | None] = mapped_column(String(16), default="en")
+    # search.list publishedAfter is set to (run time - this many days). None = no filter.
+    published_within_days: Mapped[int | None] = mapped_column(Integer, default=30)
+    max_results: Mapped[int] = mapped_column(Integer, default=25)
+    order: Mapped[str] = mapped_column(String(16), default="relevance")  # relevance | date
+    schedule: Mapped[str] = mapped_column(String(16), default="manual")  # manual | daily | weekly
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_by: Mapped[str] = mapped_column(String(16), default="user")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    last_run_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    niche: Mapped[Niche | None] = relationship(back_populates="queries")
+
+
+class DiscoveryHit(Base):
+    """One search result: which video/channel a query returned, and when. API data: 30-day rule."""
+
+    __tablename__ = "discovery_hits"
+    __table_args__ = (UniqueConstraint("query_id", "job_id", "youtube_video_id", name="uq_hit"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    query_id: Mapped[int] = mapped_column(ForeignKey("discovery_queries.id", ondelete="CASCADE"), index=True)
+    job_id: Mapped[int | None] = mapped_column(Integer, index=True)
+    youtube_video_id: Mapped[str] = mapped_column(String(32), index=True)
+    youtube_channel_id: Mapped[str] = mapped_column(String(64), index=True)
+    video_title: Mapped[str | None] = mapped_column(String(512))
+    video_published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    result_position: Mapped[int | None] = mapped_column(Integer)  # order the API returned
+    observed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+
+    query: Mapped[DiscoveryQuery] = relationship()
+
+
+class ResearchTopic(Base):
+    __tablename__ = "research_topics"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    title: Mapped[str] = mapped_column(String(256))
+    niche_id: Mapped[int | None] = mapped_column(ForeignKey("niches.id", ondelete="SET NULL"))
+    query_id: Mapped[int | None] = mapped_column(ForeignKey("discovery_queries.id", ondelete="SET NULL"))
+    description: Mapped[str | None] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(16), default="open")  # open | parked | done
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    query: Mapped[DiscoveryQuery | None] = relationship()
+    niche: Mapped[Niche | None] = relationship()
+
+
+# fact = verified fact with a primary source URL (required); observation = what the user saw;
+# hypothesis / recommendation / question are labelled as such in briefs.
+NOTE_KINDS = ("note", "fact", "observation", "hypothesis", "recommendation", "question")
+
+
+class ResearchNote(Base):
+    """User-written research. `kind` keeps hypotheses apart from observations in briefs."""
+
+    __tablename__ = "research_notes"
+    __table_args__ = (Index("ix_note_subject", "subject_type", "subject_id"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    subject_type: Mapped[str] = mapped_column(String(16))  # channel | video | topic | general
+    subject_id: Mapped[int | None] = mapped_column(Integer)
+    kind: Mapped[str] = mapped_column(String(16), default="note")
+    body: Mapped[str] = mapped_column(Text)
+    source_url: Mapped[str | None] = mapped_column(String(1024))
+    created_by: Mapped[str] = mapped_column(String(16), default="user")  # user | mcp
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class Report(Base):
+    __tablename__ = "reports"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    report_type: Mapped[str] = mapped_column(String(32), index=True)
+    title: Mapped[str] = mapped_column(String(256))
+    body_markdown: Mapped[str] = mapped_column(Text)
+    params_json: Mapped[str | None] = mapped_column(Text)
+    # Bodies quote titles and counts from the API, so they follow the 30-day rule.
+    contains_api_data: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+
+
+class Alert(Base):
+    """In-app alerts only. No e-mail/push integration exists; nothing is 'sent'."""
+
+    __tablename__ = "alerts"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    alert_type: Mapped[str] = mapped_column(String(32))
+    channel_id: Mapped[int | None] = mapped_column(ForeignKey("channels.id", ondelete="CASCADE"))
+    message: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+    read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    delivered_via: Mapped[str] = mapped_column(String(16), default="in_app")

@@ -1,0 +1,60 @@
+{
+  "_readme": "Channel profiles loaded by `python -m backend.app.cli seed-profiles`. Identity (URL, expected channel ID, classification, niche, market, purpose) comes from the owner's brief of 2026-12-14. Fields marked DRAFT are starting points written by Claude for the owner to edit; they are not research findings. No search queries are seeded here: discovery queries must be entered by the owner.",
+  "niches": [
+    {"name": "firearms", "description": "Firearms and related content (owner's brief)."},
+    {"name": "survival", "description": "Survival and related content (owner's brief)."}
+  ],
+  "channels": [
+    {
+      "key": "survivalpulsezone",
+      "url": "https://www.youtube.com/@SurvivalPulseZone",
+      "expected_channel_id": "UC3mTsRpmU2NX3nlN2x1ojSA",
+      "classification": "owned",
+      "niche": "firearms",
+      "target_markets": "US",
+      "profile": {
+        "purpose": "Owned channel. Niche: firearms and related content. Target: USA audience.",
+        "content_pillars": "DRAFT, edit: 1) firearm and gear explainers, 2) history behind well-known designs, 3) laws and rules viewers ask about (always cite the statute or agency page), 4) comparisons using published manufacturer specs only.",
+        "target_audience": "DRAFT, edit: US viewers interested in firearms, ownership, history and gear.",
+        "title_guidelines": "DRAFT, edit: name the specific firearm, event or question; promise only what the video delivers; no all-caps bait; every number in a title must have a source in the script notes.",
+        "thumbnail_guidelines": "DRAFT, edit: one subject, readable at phone size, at most 3-4 words of text that add to the title instead of repeating it. Check YouTube's firearms and advertiser-friendly policies in the YouTube Help Center before publishing anything showing use or modification.",
+        "script_guidelines": "DRAFT, edit: open on the concrete question or claim within the first lines; every spec, date and legal statement needs a primary source (manufacturer, statute, agency); flag anything unverified before recording; no instructions that YouTube's firearms policy prohibits.",
+        "editing_guidelines": "DRAFT, edit: show the thing being described when it is described; label specs on screen with their source; keep a consistent lower-third style."
+      }
+    },
+    {
+      "key": "thesurvivallegacy",
+      "url": "https://www.youtube.com/@TheSurvivalLegacy",
+      "expected_channel_id": "UCjEnj2fYaflPDtcA5ZY-Rew",
+      "classification": "owned",
+      "niche": "survival",
+      "target_markets": "US",
+      "profile": {
+        "purpose": "Owned channel. Niche: survival and related content. Target: USA audience.",
+        "content_pillars": "DRAFT, edit: 1) preparedness skills, 2) gear and kit explainers, 3) real survival cases told from documented sources, 4) official guidance (e.g. FEMA / Ready.gov, CDC) turned into practical steps.",
+        "target_audience": "DRAFT, edit: US viewers interested in preparedness, outdoor survival and emergency readiness.",
+        "title_guidelines": "DRAFT, edit: lead with the situation or the skill; no fear-bait claims the video can't back up; medical or safety claims must trace to an official source.",
+        "thumbnail_guidelines": "DRAFT, edit: one clear situation or object; high contrast for small screens; text only if it adds information the title lacks.",
+        "script_guidelines": "DRAFT, edit: state the scenario fast; separate documented facts from advice; cite official guidance for medical and safety steps; mark anything opinion-based as opinion.",
+        "editing_guidelines": "DRAFT, edit: show steps in the order they are done; on-screen checklists for kit items; avoid stock footage that contradicts the narration."
+      }
+    },
+    {
+      "key": "futurestech",
+      "url": "https://www.youtube.com/@futurestech",
+      "expected_channel_id": null,
+      "classification": "creative_reference",
+      "niche": null,
+      "target_markets": null,
+      "profile": {
+        "purpose": "Creative reference channel (owner's brief): study editing, storytelling, presentation, thumbnails, narration, animations, sound design and video production. Not a competitor. Its identity must be confirmed through the YouTube Data API before use; see docs/REFERENCE_CHANNEL_FUTURESTECH.md.",
+        "content_pillars": null,
+        "target_audience": null,
+        "title_guidelines": null,
+        "thumbnail_guidelines": null,
+        "script_guidelines": null,
+        "editing_guidelines": "Techniques extracted from this channel are recorded in docs/REFERENCE_CHANNEL_FUTURESTECH.md. Never copy scripts, thumbnails, branding or footage."
+      }
+    }
+  ]
+}

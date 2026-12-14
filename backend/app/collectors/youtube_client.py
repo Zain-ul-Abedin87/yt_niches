@@ -113,6 +113,22 @@ class YouTubeClient:
             out.extend(data.get("items") or [])
         return out
 
+    # ---- search (own quota bucket) ------------------------------------------
+    def search_videos(
+        self, query: str, *, max_results: int = 25, region_code: str | None = None,
+        relevance_language: str | None = None, published_after: str | None = None,
+        order: str = "relevance",
+    ) -> list[dict[str, Any]]:
+        """One search.list call (one page, <=50 results). The query is always user-entered."""
+        if order not in {"relevance", "date"}:
+            raise ValueError("order must be 'relevance' or 'date'")
+        data = self._get("search", "search.list", {
+            "part": "snippet", "q": query, "type": "video", "maxResults": max(1, min(50, max_results)),
+            "regionCode": region_code or None, "relevanceLanguage": relevance_language or None,
+            "publishedAfter": published_after, "order": order,
+        })
+        return [i for i in data.get("items") or [] if (i.get("id") or {}).get("videoId")]
+
     def playlist_video_ids(self, playlist_id: str, limit: int) -> list[str]:
         """Most-recent-first video IDs from an uploads playlist, at 1 unit per 50."""
         ids: list[str] = []

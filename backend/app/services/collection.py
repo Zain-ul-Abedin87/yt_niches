@@ -18,9 +18,11 @@ from sqlalchemy.orm import Session
 
 from ..collectors.quota import QuotaBudgetExceeded, QuotaExhaustedByGoogle
 from ..collectors.youtube_client import YouTubeApiError, YouTubeClient
-from ..models import Channel, ChannelSnapshot, ResearchJob, Video, VideoSnapshot, utcnow
+from ..models import (
+    Alert, Channel, ChannelSnapshot, DiscoveryHit, Report, ResearchJob, Video, VideoSnapshot, utcnow,
+)
 from .channels import MIN_SNAPSHOT_INTERVAL, apply_channel_resource, snapshot_from_resource
-from .parsing import parse_dt, parse_duration, parse_int
+from .parsing import best_thumbnail, parse_dt, parse_duration, parse_int
 
 log = logging.getLogger(__name__)
 
@@ -100,6 +102,7 @@ def upsert_video(session: Session, channel: Channel, item: dict, now) -> tuple[V
     video.default_language = sn.get("defaultLanguage")
     video.default_audio_language = sn.get("defaultAudioLanguage")
     video.live_broadcast_content = sn.get("liveBroadcastContent")
+    video.thumbnail_url = best_thumbnail(sn) or video.thumbnail_url
     video.last_updated_at = now
     session.flush()
     return video, created
@@ -136,6 +139,12 @@ def enforce_retention(session: Session, retention_days: int) -> dict[str, int]:
         ch.default_language = None
         ch.channel_created_at = None
     out["stale_channels_scrubbed"] = len(stale_channels)
+    # Search hits, alerts and report bodies quote API titles/IDs: same 30-day rule.
+    out["discovery_hits_deleted"] = session.execute(
+        delete(DiscoveryHit).where(DiscoveryHit.observed_at < cutoff)).rowcount or 0
+    out["alerts_deleted"] = session.execute(delete(Alert).where(Alert.created_at < cutoff)).rowcount or 0
+    out["reports_deleted"] = session.execute(
+        delete(Report).where(Report.created_at < cutoff, Report.contains_api_data.is_(True))).rowcount or 0
     # Job records can quote channel titles in error messages.
     out["old_jobs_deleted"] = session.execute(
         delete(ResearchJob).where(ResearchJob.started_at < cutoff, ResearchJob.status != "running")).rowcount or 0

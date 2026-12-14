@@ -48,6 +48,7 @@ class FakeYouTube:
         self.videos: dict[str, dict] = {}
         self.calls: list[tuple[str, dict]] = []
         self.fail_next: list[tuple[int, str]] = []
+        self.search_results: dict[str, list[str]] = {}  # query text -> video IDs
 
     def handler(self, request: httpx.Request) -> httpx.Response:
         resource = request.url.path.rsplit("/", 1)[-1]
@@ -74,6 +75,15 @@ class FakeYouTube:
             if start + n < len(ids):
                 body["nextPageToken"] = str(start + n)
             return httpx.Response(200, json=body)
+        if resource == "search":
+            ids = self.search_results.get(p["q"], [])[: int(p["maxResults"])]
+            items = []
+            for vid in ids:
+                sn = self.videos[vid]["snippet"]
+                items.append({"id": {"kind": "youtube#video", "videoId": vid},
+                              "snippet": {"channelId": sn["channelId"], "title": sn["title"],
+                                          "publishedAt": sn["publishedAt"]}})
+            return httpx.Response(200, json={"items": items})
         if resource == "videos":
             return httpx.Response(200, json={"items": [self.videos[i] for i in p["id"].split(",") if i in self.videos]})
         return httpx.Response(404, json={"error": {"message": "nope", "errors": [{"reason": "notFound"}]}})

@@ -4,6 +4,13 @@
     python -m backend.app.cli collect
     python -m backend.app.cli quota
     python -m backend.app.cli serve
+    python -m backend.app.cli seed-profiles          # add the channels in config/channel_profiles.json
+    python -m backend.app.cli add-query "ar-15 build" --niche firearms --schedule daily
+    python -m backend.app.cli discover               # run due scheduled queries (quota-aware)
+    python -m backend.app.cli refresh-observed       # daily raw observation of discovered channels
+    python -m backend.app.cli report emerging_discovery
+    python -m backend.app.cli daily                  # everything the scheduled task runs
+    python -m backend.app.cli mcp                    # local MCP server for Claude Code (stdio)
 """
 from __future__ import annotations
 
@@ -27,6 +34,28 @@ def main(argv: list[str] | None = None) -> int:
     a.add_argument("--category")
     a.add_argument("--markets", help="comma list, e.g. US,UK")
     sub.add_parser("collect", help="Refresh tracked channels and their recent uploads")
+    sp = sub.add_parser("seed-profiles", help="Add/refresh channels from config/channel_profiles.json (API-verified)")
+    sp.add_argument("--file")
+    aq = sub.add_parser("add-query", help="Store a discovery search you typed (never generated)")
+    aq.add_argument("text")
+    aq.add_argument("--niche")
+    aq.add_argument("--region", default="US")
+    aq.add_argument("--language", default="en")
+    aq.add_argument("--within-days", type=int, default=30, help="publishedAfter window; 0 = no filter")
+    aq.add_argument("--max-results", type=int, default=25)
+    aq.add_argument("--order", default="relevance", choices=["relevance", "date"])
+    aq.add_argument("--schedule", default="manual", choices=["manual", "daily", "weekly"])
+    sub.add_parser("list-queries", help="List stored discovery queries")
+    d = sub.add_parser("discover", help="Run due scheduled discovery queries (or --query ID ...)")
+    d.add_argument("--query", type=int, nargs="*")
+    d.add_argument("--force", action="store_true", help="run even if it ran in the last 20 hours")
+    sub.add_parser("refresh-observed", help="Record today's raw observation for discovered channels")
+    rp = sub.add_parser("report", help="Build a report")
+    rp.add_argument("type", choices=["daily_research", "weekly_competitor", "emerging_discovery", "quota", "topic"])
+    rp.add_argument("--topic", type=int)
+    dl = sub.add_parser("daily", help="Scheduled run: collect, observe, discover, retention, reports")
+    dl.add_argument("--weekly-report", action="store_true", help="also build the weekly competitor report")
+    sub.add_parser("mcp", help="Run the local MCP server over stdio (for Claude Code)")
     sub.add_parser("quota", help="Show today's quota usage")
     sub.add_parser("init-db", help="Apply database migrations (alembic upgrade head)")
     srv = sub.add_parser("serve", help="Run the dashboard")
@@ -36,6 +65,11 @@ def main(argv: list[str] | None = None) -> int:
 
     settings = get_settings()
     configure_logging(settings.log_level)
+
+    if args.cmd == "mcp":
+        from .mcp_server import run_stdio
+        run_stdio()
+        return 0
 
     if args.cmd == "serve":
         import uvicorn
@@ -55,7 +89,39 @@ def main(argv: list[str] | None = None) -> int:
             print(f"{b}: {q.used_today(b)}/{q.budgets[b]} units used today (Pacific day)")
         return 0
 
+    if args.cmd in ("add-query", "list-queries", "report"):
+        return _offline(args)
+
     client = build_client(settings)
+    if args.cmd == "seed-profiles":
+        from pathlib import Path
+        from .services.profiles import seed_profiles
+        with session_scope() as s:
+            r = seed_profiles(s, client, Path(args.file) if args.file else None)
+        for o in r.outcomes:
+            print(f"{o.key}: {o.status} {o.channel_id or ''} {o.title or ''} {o.detail}".rstrip())
+        return 0 if r.ok else 2
+
+    if args.cmd == "discover":
+        from .services.discovery import run_discovery
+        with session_scope() as s:
+            r = run_discovery(s, client, query_ids=args.query or None, force=args.force)
+        print(json.dumps(asdict(r), indent=2, default=str))
+        return 0 if r.status == "succeeded" else 2
+
+    if args.cmd == "refresh-observed":
+        from .services.discovery import refresh_observed_channels
+        with session_scope() as s:
+            print(f"Observed {refresh_observed_channels(s, client)} channels.")
+        return 0
+
+    if args.cmd == "daily":
+        from .services.automation import run_daily
+        with session_scope() as s:
+            r = run_daily(s, client, settings, weekly_report=args.weekly_report)
+        print(json.dumps(r, indent=2, default=str))
+        return 0 if r["status"] == "succeeded" else 2
+
     if args.cmd == "add-channel":
         from .services.channels import add_owned_channel
         with session_scope() as s:
@@ -71,6 +137,34 @@ def main(argv: list[str] | None = None) -> int:
                                          retention_days=settings.snapshot_retention_days)
         print(json.dumps(asdict(r), indent=2, default=str))
         return 0 if r.status == "succeeded" else 2
+    return 1
+
+
+def _offline(args) -> int:
+    """Commands that need no API key."""
+    if args.cmd == "add-query":
+        from .services.discovery import add_query
+        with session_scope() as s:
+            q, created = add_query(s, args.text, niche=args.niche, region_code=args.region,
+                                   relevance_language=args.language,
+                                   published_within_days=args.within_days or None,
+                                   max_results=args.max_results, order=args.order, schedule=args.schedule)
+            print(f"{'Added' if created else 'Already stored'}: #{q.id} \"{q.query_text}\" ({q.schedule})")
+        return 0
+    if args.cmd == "list-queries":
+        from sqlalchemy import select
+        from .models import DiscoveryQuery
+        with session_scope() as s:
+            for q in s.scalars(select(DiscoveryQuery).order_by(DiscoveryQuery.id)):
+                print(f"#{q.id} [{q.schedule}{'' if q.enabled else ', disabled'}] \"{q.query_text}\" "
+                      f"region={q.region_code} lang={q.relevance_language} last_run={q.last_run_at}")
+        return 0
+    if args.cmd == "report":
+        from .services.reports import build_report
+        with session_scope() as s:
+            r = build_report(s, args.type, args.topic)
+            print(r.body_markdown)
+        return 0
     return 1
 
 

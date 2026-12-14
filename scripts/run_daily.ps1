@@ -1,4 +1,4 @@
-# Daily collection run. Called by Windows Task Scheduler (see register_task.ps1).
+# Daily run: collect tracked channels, observe discovered ones, run due discovery searches, build reports. Called by Windows Task Scheduler (see register_task.ps1).
 # Exit codes: 0 = succeeded, 2 = partial (quota stop or some channels failed), other = failure.
 $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $PSScriptRoot
@@ -17,5 +17,5 @@ if (Test-Path $Db) {
         Select-Object -Skip 14 | Remove-Item
 }
 
-& $Python -m backend.app.cli collect
+& $Python -m backend.app.cli daily
 exit $LASTEXITCODE

@@ -28,11 +28,19 @@ class Settings(BaseSettings):
     # metrics" unless Google approves the client (III.L, derived-metrics
     # amendment). Keep False until approval is confirmed in writing.
     # Decision 2026-12-14: ALL derived calculations (averages, sums, views per
-    # day, ratios, scores, cross-channel figures) stay off until then. Known open
-    # item: Phase 1's channel page still shows Views/24h and Channel avg without
-    # this gate (docs/POLICY_COMPLIANCE.md, row 6); changing it needs approval.
+    # day, ratios, scores, cross-channel figures) stay off until then. Views/24h,
+    # Channel avg and age were moved behind this switch on 2026-12-14.
     derived_metrics_approved: bool = False
     recent_uploads_per_channel: int = Field(default=50, ge=1, le=500)
+    # ---- Automation (scripts/run_daily.ps1 -> `cli daily`) -------------------
+    automation_discovery_enabled: bool = True
+    # Hard cap on scheduled searches per run (each is 1 unit of the 100/day search bucket).
+    discovery_max_queries_per_run: int = Field(default=20, ge=0, le=100)
+    weekly_report_weekday: int = Field(default=0, ge=0, le=6)  # 0 = Monday
+    # ---- Local MCP server -------------------------------------------------
+    # Read-only unless this is true. Write tools: create_research_note,
+    # discover_emerging_channels (spends quota), generate_research_report.
+    mcp_allow_writes: bool = False
     log_level: str = "INFO"
 
     # ---- Hardware profile: HP Victus 15-fa1xxx -------------------------------

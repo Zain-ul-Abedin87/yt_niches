@@ -1,0 +1,370 @@
+"""Emerging channel discovery: user-entered searches -> new channels, recorded with evidence.
+
+What this does
+- Runs search.list only for queries the user typed in (DiscoveryQuery.created_by == "user").
+  It never writes queries of its own (no queries made from channel titles).
+- Records every result as a DiscoveryHit: which query, when, which video and channel,
+  and the position the API returned it at. That is the evidence trail.
+- A channel seen for the first time is stored with tracking_status "discovered"
+  and classification "unclassified". Nothing is labelled a competitor automatically.
+- Channels and videos are deduplicated by their YouTube IDs.
+
+What it does not do (Developer Policies III.E.4.h; docs/POLICY_COMPLIANCE.md)
+- No growth rates, differences, averages, scores or rankings. Raw observations only.
+- No "recently created" / "actively publishing" thresholds. The user filters on dates
+  they choose (see list_emerging) instead.
+
+Quota per run: 1 search unit per query (search bucket), plus ceil(new+refreshed
+channels / 50) channels.list units and ceil(videos / 50) videos.list units.
+"""
+from __future__ import annotations
+
+import json
+import logging
+from dataclasses import dataclass, field
+from datetime import date, datetime, timedelta, timezone
+
+from sqlalchemy import or_, select
+from sqlalchemy.orm import Session
+
+from ..collectors.quota import QuotaBudgetExceeded, QuotaExhaustedByGoogle
+from ..collectors.youtube_client import YouTubeApiError, YouTubeClient
+from ..models import (
+    Alert, Channel, ChannelSnapshot, DiscoveryHit, DiscoveryQuery, Niche, ResearchJob, Video,
+    VideoSnapshot, utcnow,
+)
+from .channels import apply_channel_resource, snapshot_from_resource
+from .collection import _is_recent, _latest_snapshot_time, _start_job, upsert_video
+from .parsing import parse_dt, parse_int
+
+log = logging.getLogger(__name__)
+
+SCHEDULES = ("manual", "daily", "weekly")
+# How long after the last run a scheduled query is due again. Slightly under the
+# nominal period so a task that fires a few minutes early still runs.
+DUE_AFTER = {"daily": timedelta(hours=20), "weekly": timedelta(days=6, hours=12)}
+MAX_QUERY_LENGTH = 256
+
+NO_GROWTH_YET = ("Historical evidence is not yet sufficient to confirm growth.")
+GROWTH_DISABLED = ("Growth is not calculated: differences, rates and scores stay switched off until "
+                   "Google approves derived metrics for this tool.")
+
+
+class InvalidQuery(ValueError):
+    pass
+
+
+# ---- configuration ---------------------------------------------------------
+def get_or_create_niche(session: Session, name: str, description: str | None = None) -> Niche:
+    name = (name or "").strip()
+    if not name:
+        raise InvalidQuery("Niche name is empty.")
+    niche = session.scalar(select(Niche).where(Niche.name == name))
+    if niche is None:
+        niche = Niche(name=name, description=description)
+        session.add(niche)
+        session.flush()
+    elif description and not niche.description:
+        niche.description = description
+    return niche
+
+
+def add_query(
+    session: Session, query_text: str, *, niche: str | None = None, region_code: str | None = "US",
+    relevance_language: str | None = "en", published_within_days: int | None = 30,
+    max_results: int = 25, order: str = "relevance", schedule: str = "manual",
+) -> tuple[DiscoveryQuery, bool]:
+    """Store a user-entered query. Returns (query, created). Same text+region+language = same query."""
+    text = " ".join((query_text or "").split())
+    if not text:
+        raise InvalidQuery("Query is empty.")
+    if len(text) > MAX_QUERY_LENGTH:
+        raise InvalidQuery(f"Query is longer than {MAX_QUERY_LENGTH} characters.")
+    if schedule not in SCHEDULES:
+        raise InvalidQuery(f"schedule must be one of {SCHEDULES}")
+    if order not in ("relevance", "date"):
+        raise InvalidQuery("order must be 'relevance' or 'date'")
+    if published_within_days is not None and not 1 <= published_within_days <= 3650:
+        raise InvalidQuery("published_within_days must be 1-3650 or empty")
+    region_code = (region_code or "").upper() or None
+    relevance_language = (relevance_language or "").lower() or None
+    existing = session.scalar(select(DiscoveryQuery).where(
+        DiscoveryQuery.query_text == text, DiscoveryQuery.region_code.is_(region_code) if region_code is None
+        else DiscoveryQuery.region_code == region_code,
+        DiscoveryQuery.relevance_language.is_(relevance_language) if relevance_language is None
+        else DiscoveryQuery.relevance_language == relevance_language,
+    ))
+    if existing:
+        return existing, False
+    q = DiscoveryQuery(
+        query_text=text, region_code=region_code, relevance_language=relevance_language,
+        published_within_days=published_within_days, max_results=max(1, min(50, max_results)),
+        order=order, schedule=schedule, enabled=True, created_by="user",
+        niche_id=get_or_create_niche(session, niche).id if niche else None,
+    )
+    session.add(q)
+    session.flush()
+    return q, True
+
+
+def _aware(ts: datetime | None) -> datetime | None:
+    if ts is None:
+        return None
+    return ts if ts.tzinfo else ts.replace(tzinfo=timezone.utc)
+
+
+def due_queries(session: Session, now: datetime | None = None) -> list[DiscoveryQuery]:
+    """Enabled daily/weekly queries whose last run is older than their period (operational timing only)."""
+    now = now or utcnow()
+    out = []
+    for q in session.scalars(select(DiscoveryQuery).where(
+            DiscoveryQuery.enabled.is_(True), DiscoveryQuery.schedule.in_(("daily", "weekly")))):
+        last = _aware(q.last_run_at)
+        if last is None or now - last >= DUE_AFTER[q.schedule]:
+            out.append(q)
+    return out
+
+
+# ---- running ---------------------------------------------------------------
+@dataclass
+class DiscoveryResult:
+    job_id: int
+    status: str
+    queries_run: list[str] = field(default_factory=list)
+    queries_skipped: list[str] = field(default_factory=list)
+    hits_recorded: int = 0
+    new_channel_ids: list[str] = field(default_factory=list)
+    videos_recorded: int = 0
+    errors: list[str] = field(default_factory=list)
+
+
+def _source_text(q: DiscoveryQuery, when: datetime) -> str:
+    parts = [f'search.list q="{q.query_text}"']
+    if q.region_code:
+        parts.append(f"regionCode={q.region_code}")
+    if q.relevance_language:
+        parts.append(f"relevanceLanguage={q.relevance_language}")
+    parts.append(f"order={q.order}")
+    return ", ".join(parts) + f" on {when.strftime('%Y-%m-%d %H:%M')} UTC"
+
+
+def run_discovery(
+    session: Session, client: YouTubeClient, *, query_ids: list[int] | None = None,
+    force: bool = False, now: datetime | None = None,
+) -> DiscoveryResult:
+    """Run the given queries (or all due scheduled ones). Skips a query that already ran
+    in the last 20 hours unless force=True, so repeated clicks don't spend quota."""
+    job = _start_job(session, "discovery")
+    result = DiscoveryResult(job_id=job.id, status="running")
+    now = now or utcnow()
+    try:
+        if query_ids is None:
+            queries = due_queries(session, now)
+        else:
+            queries = list(session.scalars(select(DiscoveryQuery).where(DiscoveryQuery.id.in_(query_ids))))
+        hit_video_ids: dict[str, str] = {}  # video -> channel
+        first_source: dict[str, tuple[str, str | None]] = {}  # channel -> (source text, niche)
+        for q in queries:
+            if not q.enabled or q.created_by != "user":
+                result.queries_skipped.append(f"{q.query_text} (disabled)")
+                continue
+            last = _aware(q.last_run_at)
+            if not force and last is not None and now - last < DUE_AFTER["daily"]:
+                result.queries_skipped.append(f"{q.query_text} (ran {last:%Y-%m-%d %H:%M} UTC)")
+                continue
+            published_after = None
+            if q.published_within_days:
+                published_after = (now - timedelta(days=q.published_within_days)).strftime("%Y-%m-%dT%H:%M:%SZ")
+            items = client.search_videos(
+                q.query_text, max_results=q.max_results, region_code=q.region_code,
+                relevance_language=q.relevance_language, published_after=published_after, order=q.order)
+            seen_here: set[str] = set()
+            for pos, item in enumerate(items, start=1):
+                vid = item["id"]["videoId"]
+                sn = item.get("snippet") or {}
+                cid = sn.get("channelId")
+                if not cid or vid in seen_here:
+                    continue
+                seen_here.add(vid)
+                session.add(DiscoveryHit(
+                    query_id=q.id, job_id=job.id, youtube_video_id=vid, youtube_channel_id=cid,
+                    video_title=sn.get("title"), video_published_at=parse_dt(sn.get("publishedAt")),
+                    result_position=pos, observed_at=now))
+                result.hits_recorded += 1
+                hit_video_ids[vid] = cid
+                first_source.setdefault(cid, (_source_text(q, now), q.niche.name if q.niche else None))
+            q.last_run_at = now
+            session.commit()
+            result.queries_run.append(q.query_text)
+
+        _record_channels_and_videos(session, client, hit_video_ids, first_source, now, result)
+        result.status = "partial" if result.errors else "succeeded"
+    except (QuotaBudgetExceeded, QuotaExhaustedByGoogle) as exc:
+        session.rollback()
+        result.status = "partial"
+        result.errors.append(f"Quota stop: {exc}")
+    except YouTubeApiError as exc:
+        session.rollback()
+        result.status = "failed"
+        result.errors.append(str(exc))
+    except Exception as exc:
+        session.rollback()
+        result.status = "failed"
+        result.errors.append(repr(exc))
+        log.exception("discovery failed")
+    finally:
+        job = session.get(ResearchJob, result.job_id)
+        assert job is not None
+        job.status = result.status
+        job.finished_at = utcnow()
+        job.items_processed = result.hits_recorded
+        job.error_summary = "\n".join(result.errors) or None
+        job.detail_json = json.dumps({k: v for k, v in result.__dict__.items() if k != "errors"})
+        session.commit()
+    return result
+
+
+def _record_channels_and_videos(session, client, hit_video_ids, first_source, now, result) -> None:
+    if not hit_video_ids:
+        return
+    channel_ids = list(dict.fromkeys(hit_video_ids.values()))
+    known = {c.youtube_channel_id: c for c in session.scalars(
+        select(Channel).where(Channel.youtube_channel_id.in_(channel_ids)))}
+    ignored = {cid for cid, c in known.items() if c.tracking_status == "ignored"}
+    to_fetch = [cid for cid in channel_ids if cid not in ignored and (
+        cid not in known or not _is_recent(
+            _latest_snapshot_time(session, ChannelSnapshot, ChannelSnapshot.channel_id, known[cid].id), now))]
+    for item in client.channels_by_ids(to_fetch):
+        cid = item["id"]
+        ch = known.get(cid)
+        if ch is None:
+            source, niche = first_source.get(cid, ("search.list", None))
+            ch = Channel(
+                youtube_channel_id=cid, title="", is_owned=False, is_enabled=False,
+                tracking_status="discovered", classification="unclassified",
+                discovered_at=now, discovery_source=source, niche_label=niche,
+                source_url=f"https://www.youtube.com/channel/{cid}")
+            session.add(ch)
+            known[cid] = ch
+            result.new_channel_ids.append(cid)
+        apply_channel_resource(ch, item)
+        ch.snapshots.append(snapshot_from_resource(item))
+        ch.last_scanned_at = now
+        session.flush()
+        if cid in result.new_channel_ids:
+            niche_txt = f" in your {ch.niche_label} niche" if ch.niche_label else ""
+            session.add(Alert(
+                alert_type="new_channel", channel_id=ch.id, delivered_via="in_app",
+                message=(f"A new channel has been discovered{niche_txt}: {ch.title}. Its channel and video "
+                         f"information has been recorded. {NO_GROWTH_YET}")))
+    session.commit()
+
+    wanted = [v for v, c in hit_video_ids.items() if c in known and c not in ignored]
+    for item in client.videos_by_ids(wanted):
+        cid = (item.get("snippet") or {}).get("channelId")
+        ch = known.get(cid)
+        if ch is None:
+            continue
+        video, _ = upsert_video(session, ch, item, now)
+        if not _is_recent(_latest_snapshot_time(session, VideoSnapshot, VideoSnapshot.video_id, video.id), now):
+            st = item.get("statistics") or {}
+            session.add(VideoSnapshot(
+                video_id=video.id, collected_at=now, view_count=parse_int(st.get("viewCount")),
+                like_count=parse_int(st.get("likeCount")), comment_count=parse_int(st.get("commentCount"))))
+        result.videos_recorded += 1
+    session.commit()
+
+
+def refresh_observed_channels(session: Session, client: YouTubeClient, now: datetime | None = None) -> int:
+    """Daily raw observation (channels.list, 1 unit per 50) for discovered/reviewed channels that
+    the full collection does not cover. Keeps the 30-day refresh rule and builds the dated record."""
+    now = now or utcnow()
+    chans = list(session.scalars(select(Channel).where(
+        Channel.is_enabled.is_(False), Channel.tracking_status.in_(("discovered", "reviewed", "tracked")))))
+    due = {c.youtube_channel_id: c for c in chans if not _is_recent(
+        _latest_snapshot_time(session, ChannelSnapshot, ChannelSnapshot.channel_id, c.id), now)}
+    n = 0
+    for item in client.channels_by_ids(list(due)):
+        ch = due[item["id"]]
+        apply_channel_resource(ch, item)
+        ch.snapshots.append(snapshot_from_resource(item))
+        ch.last_scanned_at = now
+        n += 1
+    session.commit()
+    return n
+
+
+# ---- reading ---------------------------------------------------------------
+EMERGING_STATUSES = ("discovered", "reviewed", "tracked")
+
+
+@dataclass
+class EmergingView:
+    channel: Channel
+    latest: ChannelSnapshot | None
+    observations: list[ChannelSnapshot]
+    hits: list[DiscoveryHit]
+    videos: list[Video]
+    evidence_statement: str
+
+
+def evidence_statement(ch: Channel, observations: list[ChannelSnapshot]) -> str:
+    """Fixed, qualified wording. Never claims growth. Uses whether more than one dated
+    record exists (no number is shown); see POLICY_COMPLIANCE.md, open question 9."""
+    if len(observations) > 1:
+        return ("This channel has multiple dated public observations available. Review the recorded "
+                "subscriber and video statistics to evaluate its development. " + GROWTH_DISABLED)
+    return "Its channel and video information has been recorded. " + NO_GROWTH_YET + " " + GROWTH_DISABLED
+
+
+def list_emerging(
+    session: Session, *, niche: str | None = None, status: str | None = None,
+    created_on_or_after: date | None = None, uploaded_on_or_after: date | None = None,
+    include_ignored: bool = False,
+) -> list[EmergingView]:
+    """Channels that came from discovery. Filters use dates the user picks; no thresholds of our own.
+    Order: newest discovery first (our own record), then title."""
+    stmt = select(Channel).where(Channel.discovered_at.is_not(None), Channel.is_owned.is_(False))
+    if status:
+        stmt = stmt.where(Channel.tracking_status == status)
+    elif not include_ignored:
+        stmt = stmt.where(Channel.tracking_status.in_(EMERGING_STATUSES))
+    if niche:
+        stmt = stmt.where(Channel.niche_label == niche)
+    if created_on_or_after:
+        stmt = stmt.where(Channel.channel_created_at >= datetime.combine(
+            created_on_or_after, datetime.min.time(), tzinfo=timezone.utc))
+    stmt = stmt.order_by(Channel.discovered_at.desc(), Channel.title)
+    out = []
+    for ch in session.scalars(stmt):
+        videos = list(session.scalars(select(Video).where(Video.channel_id == ch.id)
+                                      .order_by(Video.published_at.desc()).limit(20)))
+        hits = list(session.scalars(select(DiscoveryHit).where(DiscoveryHit.youtube_channel_id == ch.youtube_channel_id)
+                                    .order_by(DiscoveryHit.observed_at.desc()).limit(50)))
+        if uploaded_on_or_after:
+            cutoff = datetime.combine(uploaded_on_or_after, datetime.min.time(), tzinfo=timezone.utc)
+            dates = [_aware(v.published_at) for v in videos] + [_aware(h.video_published_at) for h in hits]
+            if not any(d and d >= cutoff for d in dates):
+                continue
+        obs = list(ch.snapshots)
+        out.append(EmergingView(ch, obs[-1] if obs else None, obs, hits, videos, evidence_statement(ch, obs)))
+    return out
+
+
+def niche_names(session: Session) -> list[str]:
+    names = set(session.scalars(select(Niche.name)))
+    names |= {n for n in session.scalars(select(Channel.niche_label).where(Channel.niche_label.is_not(None))) if n}
+    return sorted(names)
+
+
+def hits_for_query(session: Session, query_id: int, limit: int = 200) -> list[DiscoveryHit]:
+    return list(session.scalars(select(DiscoveryHit).where(DiscoveryHit.query_id == query_id)
+                                .order_by(DiscoveryHit.observed_at.desc(), DiscoveryHit.result_position)
+                                .limit(limit)))
+
+
+def search_stored_videos(session: Session, text: str, limit: int = 100) -> list[Video]:
+    """Local search of collected video titles/descriptions. No API call."""
+    like = f"%{text.strip()}%"
+    return list(session.scalars(select(Video).where(or_(Video.title.ilike(like), Video.description.ilike(like)))
+                                .order_by(Video.published_at.desc()).limit(limit)))
