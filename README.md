@@ -36,6 +36,7 @@ copy .env.example .env             # then put your API key in .env
 ```powershell
 .venv\Scripts\python -m backend.app.cli add-channel https://www.youtube.com/@yourhandle --niche "space" --markets US,UK
 .venv\Scripts\python -m backend.app.cli collect      # refresh all enabled channels
+.venv\Scripts\python -m backend.app.cli collect --channel 12   # refresh one tracked channel now (repeat --channel for more)
 .venv\Scripts\python -m backend.app.cli quota        # units spent today (Pacific day)
 .venv\Scripts\python -m backend.app.cli serve        # dashboard at http://127.0.0.1:8000, API docs at /docs
 .venv\Scripts\python -m backend.app.cli seed-profiles                      # your 3 channels from config/channel_profiles.json
