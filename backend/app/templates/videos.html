@@ -29,7 +29,11 @@
 <div class="tbl"><table><tr><th class="num">Pos.</th><th>Video</th><th>Length</th><th>Published (UTC)</th><th class="num">Views</th><th class="num">Likes</th><th class="num">Comments</th><th>Channel</th></tr>
 {% for r in live.rows %}{% set s = r.video_snapshot %}{% set c = r.channel %}{% set cs = r.channel_snapshot %}<tr>
 <td class="num">{{ r.position }}</td>
-<td>{% if r.video and r.video.thumbnail_url %}<img src="{{ r.video.thumbnail_url }}" alt="" width="120" loading="lazy"><br>{% endif %}<a href="https://www.youtube.com/watch?v={{ r.youtube_video_id }}" rel="noopener">{{ r.title or r.youtube_video_id }}</a></td>
+<td>{% if r.video and r.video.thumbnail_url %}<img src="{{ r.video.thumbnail_url }}" alt="" width="120" loading="lazy"><br>{% endif %}<a href="https://www.youtube.com/watch?v={{ r.youtube_video_id }}" rel="noopener">{{ r.title or r.youtube_video_id }}</a>
+{% if open_topics %}<form method="post" action="/ui/topics/pin">
+<input type="hidden" name="kind" value="video"><input type="hidden" name="youtube_id" value="{{ r.youtube_video_id }}">
+<input type="hidden" name="back" value="/videos?search={{ live.query.id }}&run={{ run }}">
+<select name="topic_id" aria-label="Topic">{% for t in open_topics %}<option value="{{ t.id }}">{{ t.title }}</option>{% endfor %}</select><button>Pin to topic</button></form>{% endif %}</td>
 <td>{{ dur(r.video.duration_seconds) if r.video else "—" }}</td>
 <td>{{ dt(r.published_at) }}</td>
 <td class="num">{{ n(s.view_count) if s else "—" }}</td><td class="num">{{ n(s.like_count) if s else "—" }}</td><td class="num">{{ n(s.comment_count) if s else "—" }}{% if s %}<br><span class="muted">collected {{ dt(s.collected_at) }}</span>{% endif %}</td>

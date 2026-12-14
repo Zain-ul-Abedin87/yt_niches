@@ -214,18 +214,25 @@ def topic_brief(session: Session, topic_id: int) -> Report:
         return [f"- {n.body}" + (f" (source: {n.source_url})" if n.source_url else "") + f" [{_fmt(n.created_at)}]"
                 for n in items] or [f"- {empty}"]
 
-    hits = list(session.scalars(select(DiscoveryHit).where(DiscoveryHit.query_id == topic.query_id)
-                                .order_by(DiscoveryHit.observed_at.desc(), DiscoveryHit.result_position))) \
-        if topic.query_id else []
-    q = topic.query
+    from .topics import pinned_items, topic_coverage, topic_searches  # local: topics imports discovery
+
+    searches = topic_searches(session, topic)
+    search_lines = [f"- \"{_md(q.query_text)}\" ({q.region_code or 'any region'}, "
+                    f"{q.relevance_language or 'any language'}, order={q.order}), last run "
+                    f"{_fmt(q.last_run_at) if q.last_run_at else 'never'}" for q in searches]
     lines = [f"# {REPORT_TYPES['topic']}: {_md(topic.title)}", "",
-             f"Search used: \"{q.query_text}\" ({q.region_code or 'any region'}, {q.relevance_language or 'any language'}, "
-             f"order={q.order})" if q else "No search attached.",
-             f"Last search run: {_fmt(q.last_run_at) if q else 'never'}", "", since_txt, "",
+             "Searches used:" if searches else "No search attached.", *search_lines, "", since_txt, "",
              "## Verified facts", "Claims checked against a primary source (entered by you, each with its source).",
              *note_lines("fact", "None recorded. Add a 'fact' note with a primary-source URL."),
              "", "## Directly observed data", SOURCE_LINE]
-    if hits:
+    any_hits = False
+    for q in searches:
+        hits = list(session.scalars(select(DiscoveryHit).where(DiscoveryHit.query_id == q.id)
+                                    .order_by(DiscoveryHit.observed_at.desc(), DiscoveryHit.result_position)))
+        if not hits:
+            continue
+        any_hits = True
+        lines += ["", f"### Results for \"{_md(q.query_text)}\" (YouTube's order)"]
         seen = set()
         for h in hits:
             if h.youtube_video_id in seen:
@@ -243,8 +250,44 @@ def topic_brief(session: Session, topic_id: int) -> Report:
             if since and _aware(h.observed_at) > since:
                 line += " **new since previous brief**"
             lines.append(line)
-    else:
-        lines.append("- No search results recorded yet. Run the topic's search.")
+    if not any_hits:
+        lines.append("- No search results recorded yet. Run the topic's searches.")
+    lines += ["", "## Pinned evidence", "Videos and channels you pinned to this topic, with your notes and "
+              "the latest raw figures stored for them."]
+    pins = pinned_items(session, topic.id)
+    for p in pins:
+        ev = p.evidence
+        if ev.kind == "video":
+            name = _md(p.video.title) if p.video else ev.youtube_id
+            line = f"- Video [{name}](https://www.youtube.com/watch?v={ev.youtube_id})"
+            if p.channel:
+                line += f" by {_md(p.channel.title)}"
+            if p.video_snapshot:
+                line += (f": views {_num(p.video_snapshot.view_count)} "
+                         f"(collected {_fmt(p.video_snapshot.collected_at)})")
+        else:
+            name = _md(p.channel.title) if p.channel else ev.youtube_id
+            line = f"- Channel [{name}](https://www.youtube.com/channel/{ev.youtube_id})"
+            cs = p.channel_snapshot
+            if cs:
+                subs = "hidden" if cs.subscriber_count_hidden else _num(cs.subscriber_count)
+                line += f": subscribers {subs} (collected {_fmt(cs.collected_at)})"
+        line += f", pinned {_fmt(ev.added_at)}"
+        if ev.note:
+            line += f". Your note: {_md(ev.note)}"
+        lines.append(line)
+    if not pins:
+        lines.append("- Nothing pinned.")
+    lines += ["", "## Your coverage", "For each search: your own channels' stored uploads whose title or "
+              "description contains every word of it. A plain word match, not a judgment of what a video covers."]
+    for cv in topic_coverage(session, topic):
+        if cv.your_uploads:
+            names = "; ".join(_md(v.title) for v in cv.your_uploads)
+            lines.append(f"- \"{_md(cv.query.query_text)}\": {names}")
+        else:
+            lines.append(f"- \"{_md(cv.query.query_text)}\": none of your stored uploads contain all of these words")
+    if not searches:
+        lines.append("- No searches to check.")
     lines += ["", "## Research observations", "What you noted while reviewing the evidence.",
               *note_lines("observation", "None recorded."),
               *[f"- {n.body} [{_fmt(n.created_at)}]" for n in by_kind.get("note", [])],

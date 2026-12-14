@@ -57,12 +57,14 @@ copy .env.example .env             # then put your API key in .env
 
 Compare 2 to 5 channels side by side at http://127.0.0.1:8000/compare (also linked from Competitors and every channel page). It uses stored data only.
 
+A topic on Topic Research can hold several searches. Its page shows each search's latest results in YouTube's order next to your own stored uploads that contain every word of that search, and you can pin videos or channels to it with a note (also from Video Research results). http://127.0.0.1:8000/topics/gaps lists, for every open topic, the searches none of your stored uploads cover yet. It's a plain word match, not a judgment of what a video is about.
+
 ### Backup and restore
 
 Two things are saved each time `backup` runs (the daily task runs it first):
 
 1. **Database backups** in `database\backups\` (14 kept). They are cleaned by the 30-day rule every day, so they never hold YouTube data older than 30 days.
-2. **User-data exports** in `database\exports\` (60 kept, `--keep-exports` to change). These hold only what you typed in: niches, discovery queries, your labels on channels (owned, tracked, ignored, classification, niche, markets), channel profiles, relationships, research topics and research notes. They hold **no** YouTube API data (no titles, handles, descriptions, statistics, videos, search hits, alerts or reports), so they can be kept longer than 30 days. Channels are stored by channel ID only. The privacy-policy acceptance isn't exported: accept it again after a restore. `database\exports\` is in `.gitignore`.
+2. **User-data exports** in `database\exports\` (60 kept, `--keep-exports` to change). These hold only what you typed in: niches, discovery queries, your labels on channels (owned, tracked, ignored, classification, niche, markets), channel profiles, relationships, research topics (with their extra searches and pinned video/channel IDs and notes) and research notes. They hold **no** YouTube API data (no titles, handles, descriptions, statistics, videos, search hits, alerts or reports), so they can be kept longer than 30 days. Channels are stored by channel ID only. The privacy-policy acceptance isn't exported: accept it again after a restore. `database\exports\` is in `.gitignore`.
 
 To recover after losing or restoring the database:
 

@@ -43,6 +43,10 @@ from .services.research import (
 )
 from .services.observations import tracking_quota_estimate, video_observations
 from .services.compare import CompareError, comparable_channels, compare_channels, parse_ids
+from .services.topics import (
+    TopicError, add_topic_search, gaps_overview, pin_evidence, pinned_items, remove_topic_search, topic_coverage,
+    unpin_evidence,
+)
 from .services.video_search import DURATION_LABELS, ORDER_LABELS, latest_run_results, live_search, recent_searches
 from .services.runtime import build_client, build_quota
 
@@ -278,6 +282,8 @@ def videos(request: Request, q: str = "", search: int | None = None, run: int = 
         "recent": recent_searches(session), "durations": DURATION_LABELS, "orders": ORDER_LABELS,
         "search_left": build_quota().remaining_today("search"),
         "search_budget": get_settings().search_daily_budget,
+        "open_topics": list(session.scalars(select(ResearchTopic).where(ResearchTopic.status == "open")
+                                            .order_by(ResearchTopic.title))) if live else [],
     }, session)
 
 
@@ -307,19 +313,23 @@ def topics(request: Request, session: Session = Depends(get_session)):
         "niches": niche_names(session)}, session)
 
 
+@router.get("/topics/gaps", response_class=HTMLResponse)
+def topic_gaps(request: Request, session: Session = Depends(get_session)):
+    """Open topics: for each search, your stored uploads that contain all of its words (or none)."""
+    return _page(request, "topic_gaps.html", {"overview": gaps_overview(session)}, session)
+
+
 @router.get("/topics/{topic_id}", response_class=HTMLResponse)
 def topic_page(request: Request, topic_id: int, session: Session = Depends(get_session)):
     t = session.get(ResearchTopic, topic_id)
     if t is None:
         return _back("/topics", "Topic not found")
-    hits = hits_for_query(session, t.query_id) if t.query_id else []
-    chans = {c.youtube_channel_id: c for c in session.scalars(select(Channel).where(
-        Channel.youtube_channel_id.in_({h.youtube_channel_id for h in hits})))}
     briefs = [r for r in session.scalars(select(Report).where(Report.report_type == "topic")
                                          .order_by(Report.created_at.desc())) if f'"topic:{topic_id}"' in (r.params_json or "")]
-    return _page(request, "topic.html", {"t": t, "hits": hits, "chans": chans, "briefs": briefs,
-                                         "notes": notes_for(session, "topic", topic_id), "note_kinds": NOTE_KINDS},
-                 session)
+    coverage = topic_coverage(session, t)
+    return _page(request, "topic.html", {"t": t, "coverage": coverage, "pinned": pinned_items(session, t.id),
+                                         "briefs": briefs, "notes": notes_for(session, "topic", topic_id),
+                                         "note_kinds": NOTE_KINDS, "n_searches": len(coverage)}, session)
 
 
 @router.get("/keywords", response_class=HTMLResponse)
@@ -663,6 +673,80 @@ def ui_add_topic(title: str = Form(...), query_text: str = Form(""), niche: str 
     except Exception as exc:
         session.rollback()
         return _back("/topics", f"Could not save topic: {exc}")
+
+
+@router.post("/ui/topics/{topic_id}/searches")
+def ui_topic_add_search(topic_id: int, query_text: str = Form(...), region_code: str = Form(""),
+                        relevance_language: str = Form(""), run_now: str = Form(""),
+                        session: Session = Depends(get_session)):
+    back = f"/topics/{topic_id}"
+    try:
+        q, added = add_topic_search(session, topic_id, query_text, region_code=_opt(region_code),
+                                    relevance_language=_opt(relevance_language))
+        session.commit()
+    except Exception as exc:
+        session.rollback()
+        return _back(back, f"Search not added: {exc}")
+    if run_now:
+        return _run_queries(session, [q.id], back)
+    return _back(back, f"{'Added' if added else 'Already part of this topic'}: \"{q.query_text}\"")
+
+
+@router.post("/ui/topics/{topic_id}/searches/{query_id}/remove")
+def ui_topic_remove_search(topic_id: int, query_id: int, session: Session = Depends(get_session)):
+    try:
+        remove_topic_search(session, topic_id, query_id)
+        session.commit()
+        msg = "Search removed from this topic. It's still saved on Keyword Research."
+    except TopicError as exc:
+        session.rollback()
+        msg = str(exc)
+    return _back(f"/topics/{topic_id}", msg)
+
+
+@router.post("/ui/topics/{topic_id}/run")
+def ui_topic_run_all(topic_id: int, force: str = Form(""), session: Session = Depends(get_session)):
+    t = session.get(ResearchTopic, topic_id)
+    if t is None:
+        return _back("/topics", "Topic not found")
+    from .services.topics import topic_searches
+    ids = [q.id for q in topic_searches(session, t)]
+    if not ids:
+        return _back(f"/topics/{topic_id}", "This topic has no searches yet. Add one first.")
+    return _run_queries(session, ids, f"/topics/{topic_id}", force=bool(force))
+
+
+@router.post("/ui/topics/pin")
+def ui_topic_pin_picked(topic_id: int = Form(...), kind: str = Form(...), youtube_id: str = Form(...),
+                        note: str = Form(""), back: str = Form(""), session: Session = Depends(get_session)):
+    """Pin from a page where the topic is picked in a list (Video Research results)."""
+    return ui_topic_pin(topic_id, kind, youtube_id, note, back, session)
+
+
+@router.post("/ui/topics/{topic_id}/pin")
+def ui_topic_pin(topic_id: int, kind: str = Form(...), youtube_id: str = Form(...), note: str = Form(""),
+                 back: str = Form(""), session: Session = Depends(get_session)):
+    back = back or f"/topics/{topic_id}"
+    try:
+        _, added = pin_evidence(session, topic_id, kind, youtube_id, note)
+        session.commit()
+        msg = f"Pinned the {kind} to the topic" if added else f"That {kind} was already pinned to the topic"
+    except TopicError as exc:
+        session.rollback()
+        msg = str(exc)
+    return _back(back, msg)
+
+
+@router.post("/ui/topics/{topic_id}/evidence/{evidence_id}/remove")
+def ui_topic_unpin(topic_id: int, evidence_id: int, session: Session = Depends(get_session)):
+    try:
+        unpin_evidence(session, topic_id, evidence_id)
+        session.commit()
+        msg = "Unpinned"
+    except TopicError as exc:
+        session.rollback()
+        msg = str(exc)
+    return _back(f"/topics/{topic_id}", msg)
 
 
 @router.post("/ui/topics/{topic_id}/brief")

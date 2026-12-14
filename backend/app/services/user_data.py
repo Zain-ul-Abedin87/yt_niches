@@ -9,7 +9,8 @@ server's explicitly enabled write tools):
   record of when and by which query it was discovered
 - channel profiles (purpose, pillars, audience, title/thumbnail/script/editing guidelines)
 - channel relationships ("B is a niche competitor of our channel A") and their notes
-- research topics and research notes
+- research topics and research notes, each topic's extra searches, and the videos and
+  channels pinned to a topic as evidence (their YouTube IDs and the user's note only)
 
 What never goes in the file:
 - YouTube API data: channel titles, handles, descriptions, thumbnails, countries,
@@ -33,6 +34,7 @@ time. `dry_run=True` does all the work inside a transaction and rolls it back.
 from __future__ import annotations
 
 import json
+import re
 import logging
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -44,7 +46,7 @@ from sqlalchemy.orm import Session
 
 from ..models import (
     CLASSIFICATIONS, NOTE_KINDS, REVIEW_STATUSES, Channel, ChannelProfile, ChannelRelationship, DiscoveryQuery,
-    Niche, ResearchNote, ResearchTopic, Video, utcnow,
+    TOPIC_EVIDENCE_KINDS, Niche, ResearchNote, ResearchTopic, TopicEvidence, TopicQuery, Video, utcnow,
 )
 from .research import is_web_url
 
@@ -52,6 +54,7 @@ log = logging.getLogger(__name__)
 
 FORMAT = "yti-user-data"
 VERSION = 1
+_EVIDENCE_ID = {"video": re.compile(r"[A-Za-z0-9_-]{11}"), "channel": re.compile(r"UC[A-Za-z0-9_-]{22}")}
 FILE_PREFIX = "yti-user-data-"
 # Title shown for a channel restored from an export until the next collect refreshes it.
 RESTORED_TITLE = "(restored from export: details load on the next collect)"
@@ -171,6 +174,11 @@ def export_user_data(session: Session, *, now: datetime | None = None) -> dict:
         "research_topics": [{
             "title": t.title, "description": t.description, "status": t.status, "niche": niche_name.get(t.niche_id),
             "query": _query_key(query_by_id[t.query_id]) if t.query_id in query_by_id else None,
+            "extra_queries": [_query_key(tq.query) for tq in session.scalars(
+                select(TopicQuery).where(TopicQuery.topic_id == t.id).order_by(TopicQuery.id))],
+            "evidence": [{"kind": e.kind, "youtube_id": e.youtube_id, "note": e.note, "added_at": _ts(e.added_at)}
+                         for e in session.scalars(select(TopicEvidence).where(TopicEvidence.topic_id == t.id)
+                                                  .order_by(TopicEvidence.id))],
             "created_at": _ts(t.created_at),
         } for t in topics],
         "research_notes": out_notes,
@@ -270,6 +278,12 @@ def _check(doc: Any) -> dict:
     for i, t in enumerate(data.get("research_topics", [])):
         if not str(t.get("title") or "").strip() or t.get("status", "open") not in TOPIC_STATUSES:
             raise UserDataError(f"research_topics[{i}]: empty title or bad status")
+        if not isinstance(t.get("extra_queries", []), list) or not isinstance(t.get("evidence", []), list):
+            raise UserDataError(f"research_topics[{i}]: extra_queries and evidence must be lists")
+        for e in t.get("evidence", []):
+            if not isinstance(e, dict) or e.get("kind") not in TOPIC_EVIDENCE_KINDS \
+                    or not _EVIDENCE_ID[e["kind"]].fullmatch(str(e.get("youtube_id") or "").strip()):
+                raise UserDataError(f"research_topics[{i}]: bad evidence entry")
     return data
 
 
@@ -455,14 +469,43 @@ def _import(session: Session, data: dict, r: ImportResult) -> None:
         t = find_topic(item)
         if t is not None:
             r._bump("unchanged", "research_topics")
-            continue
-        q = find_query(item["query"]) if item.get("query") else None
-        session.add(ResearchTopic(title=item["title"], description=item.get("description"),
-                                  status=item.get("status") or "open", niche_id=niche_id(item.get("niche")),
-                                  query_id=q.id if q else None,
-                                  created_at=_parse_ts(item.get("created_at"), "topic") or utcnow()))
-        session.flush()
-        r._bump("added", "research_topics")
+        else:
+            q = find_query(item["query"]) if item.get("query") else None
+            t = ResearchTopic(title=item["title"], description=item.get("description"),
+                              status=item.get("status") or "open", niche_id=niche_id(item.get("niche")),
+                              query_id=q.id if q else None,
+                              created_at=_parse_ts(item.get("created_at"), "topic") or utcnow())
+            session.add(t)
+            session.flush()
+            r._bump("added", "research_topics")
+        for key in item.get("extra_queries", []):
+            q = find_query(key) if isinstance(key, dict) else None
+            if q is None:
+                r.warnings.append(f"topic {item['title']!r}: search {key!r} is not in the file or database; skipped")
+                continue
+            linked = q.id == t.query_id or session.scalar(select(TopicQuery).where(
+                TopicQuery.topic_id == t.id, TopicQuery.query_id == q.id)) is not None
+            if linked:
+                r._bump("unchanged", "topic_searches")
+                continue
+            session.add(TopicQuery(topic_id=t.id, query_id=q.id))
+            session.flush()
+            r._bump("added", "topic_searches")
+        for e in item.get("evidence", []):
+            exists = session.scalar(select(TopicEvidence).where(
+                TopicEvidence.topic_id == t.id, TopicEvidence.kind == e["kind"],
+                TopicEvidence.youtube_id == e["youtube_id"].strip()))
+            if exists is not None:
+                if _fill(exists, "note", e.get("note")):
+                    r._bump("filled", "topic_evidence")
+                else:
+                    r._bump("unchanged", "topic_evidence")
+                continue
+            session.add(TopicEvidence(topic_id=t.id, kind=e["kind"], youtube_id=e["youtube_id"].strip(),
+                                      note=e.get("note"),
+                                      added_at=_parse_ts(e.get("added_at"), "evidence") or utcnow()))
+            session.flush()
+            r._bump("added", "topic_evidence")
 
     # notes (matched on subject, kind, body and creation time)
     for item in data.get("research_notes", []):

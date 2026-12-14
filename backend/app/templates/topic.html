@@ -1,18 +1,57 @@
-{% extends "base.html" %}{% from "_macros.html" import dt, note_form, notes_list %}{% block title %}{{ t.title }}{% endblock %}{% block body %}
-<p><a href="/topics">← Topics</a></p>
+{% extends "base.html" %}{% from "_macros.html" import dt, dur, n, note_form, notes_list %}{% block title %}{{ t.title }}{% endblock %}{% block body %}
+<p><a href="/topics">← Topics</a> · <a href="/topics/gaps">Coverage of all open topics</a></p>
 <h1>{{ t.title }}</h1>
 {% if t.description %}<p>{{ t.description }}</p>{% endif %}
-<p class="muted">Search: "{{ t.query.query_text if t.query else '—' }}" · {{ t.query.region_code if t.query else "" }} {{ t.query.relevance_language if t.query else "" }} · last run {{ dt(t.query.last_run_at) if t.query else "never" }}</p>
 <div class="row">
-{% if t.query %}<form method="post" action="/ui/queries/{{ t.query_id }}/run"><input type="hidden" name="back" value="/topics/{{ t.id }}"><input type="hidden" name="force" value="1"><button>Run search (1 search unit)</button></form>{% endif %}
+{% if n_searches %}<form method="post" action="/ui/topics/{{ t.id }}/run"><button>Run all {{ n_searches }} searches ({{ n_searches }} search unit{{ "s" if n_searches != 1 }})</button></form>{% endif %}
 <form method="post" action="/ui/topics/{{ t.id }}/brief"><button>Build research brief</button></form></div>
+<p class="muted">"Run all" skips any search that already ran in the last 20 hours, so it doesn't spend twice. Each search's own button below runs it again regardless.</p>
+
+<h2>Searches in this topic</h2>
+<form method="post" action="/ui/topics/{{ t.id }}/searches" class="row card">
+<input name="query_text" placeholder="another search for this topic" size="36" required maxlength="256">
+<label>Region <input name="region_code" value="US" size="3"></label><label>Language <input name="relevance_language" value="en" size="3"></label>
+<button>Add search</button><button name="run_now" value="1">Add and run (1 search unit)</button></form>
+
+{% for cv in coverage %}{% set q = cv.query %}
+<div class="card">
+<h3>"{{ q.query_text }}" <span class="muted">{{ q.region_code or "any region" }} · {{ q.relevance_language or "any language" }} · last run {{ dt(q.last_run_at) if q.last_run_at else "never" }}</span></h3>
+<div class="row">
+<form method="post" action="/ui/queries/{{ q.id }}/run"><input type="hidden" name="back" value="/topics/{{ t.id }}"><input type="hidden" name="force" value="1"><button>Run this search now (1 search unit)</button></form>
+<form method="post" action="/ui/topics/{{ t.id }}/searches/{{ q.id }}/remove"><button>Remove from topic</button></form>
+<a href="/videos?search={{ q.id }}">full results</a></div>
+<div class="cols">
+<div><h4>What the search returned (other channels, YouTube's order)</h4>
+{% if cv.results and cv.results.rows %}<ol>{% for r in cv.results.rows %}<li value="{{ r.position }}"><a href="https://www.youtube.com/watch?v={{ r.youtube_video_id }}" rel="noopener">{{ r.title or r.youtube_video_id }}</a>
+<span class="muted">· {% if r.channel %}<a href="/channels/{{ r.channel.id }}">{{ r.channel.title }}</a>{% else %}{{ r.youtube_channel_id }}{% endif %} · {{ dt(r.published_at) }}{% if r.video %} · {{ dur(r.video.duration_seconds) }}{% endif %}{% if r.video_snapshot %} · {{ n(r.video_snapshot.view_count) }} views ({{ dt(r.video_snapshot.collected_at) }}){% endif %}</span>
+<form class="inline" method="post" action="/ui/topics/{{ t.id }}/pin"><input type="hidden" name="kind" value="video"><input type="hidden" name="youtube_id" value="{{ r.youtube_video_id }}"><button>Pin video</button></form>
+<form class="inline" method="post" action="/ui/topics/{{ t.id }}/pin"><input type="hidden" name="kind" value="channel"><input type="hidden" name="youtube_id" value="{{ r.youtube_channel_id }}"><button>Pin channel</button></form></li>{% endfor %}</ol>
+<p class="muted">Searched {{ dt(cv.results.observed_at) }} UTC.</p>
+{% else %}<p class="muted">No stored results. Run the search (results older than 30 days are deleted).</p>{% endif %}</div>
+<div><h4>Your stored uploads containing every word of "{{ q.query_text }}"</h4>
+{% if cv.your_uploads %}<ul>{% for v in cv.your_uploads %}<li><a href="https://www.youtube.com/watch?v={{ v.youtube_video_id }}" rel="noopener">{{ v.title }}</a> <span class="muted">· {{ v.channel.title }} · {{ dt(v.published_at) }}</span></li>{% endfor %}</ul>
+{% else %}<p><strong>None of your stored uploads contain all of these words.</strong></p>{% endif %}
+<p class="muted">A plain word match on titles and descriptions of your channels' uploads that this tool has stored (the last 30 days of collection). It doesn't judge what a video is about.</p></div>
+</div></div>
+{% else %}<p class="muted">No searches yet. Add one above.</p>{% endfor %}
+
+<h2>Pinned evidence</h2>
+<form method="post" action="/ui/topics/{{ t.id }}/pin" class="row card">
+<select name="kind"><option value="video">video ID</option><option value="channel">channel ID (UC…)</option></select>
+<input name="youtube_id" placeholder="e.g. dQw4w9WgXcQ" size="26" required>
+<input name="note" placeholder="why it matters (optional)" size="40"><button>Pin</button></form>
+<div class="tbl"><table><tr><th>Pinned</th><th>Item</th><th>Raw figures</th><th>Your note</th><th></th></tr>
+{% for p in pinned %}{% set ev = p.evidence %}<tr><td>{{ dt(ev.added_at) }}</td>
+<td>{% if ev.kind == "video" %}<a href="https://www.youtube.com/watch?v={{ ev.youtube_id }}" rel="noopener">{{ p.video.title if p.video else ev.youtube_id }}</a>{% if p.channel %}<br><span class="muted">{{ p.channel.title }}</span>{% endif %}
+{% else %}{% if p.channel %}<a href="/channels/{{ p.channel.id }}">{{ p.channel.title }}</a>{% else %}<a href="https://www.youtube.com/channel/{{ ev.youtube_id }}" rel="noopener">{{ ev.youtube_id }}</a>{% endif %} <span class="tag">channel</span>{% endif %}
+{% if (ev.kind == "video" and not p.video) or (ev.kind == "channel" and not p.channel) %}<br><span class="muted">details not stored (not collected yet, or deleted after 30 days)</span>{% endif %}</td>
+<td>{% if p.video_snapshot %}{{ n(p.video_snapshot.view_count) }} views · {{ n(p.video_snapshot.like_count) }} likes · {{ n(p.video_snapshot.comment_count) }} comments<br><span class="muted">collected {{ dt(p.video_snapshot.collected_at) }}</span>
+{% elif p.channel_snapshot %}{{ "hidden" if p.channel_snapshot.subscriber_count_hidden else n(p.channel_snapshot.subscriber_count) }} subscribers · {{ n(p.channel_snapshot.view_count) }} views<br><span class="muted">collected {{ dt(p.channel_snapshot.collected_at) }}</span>{% else %}—{% endif %}</td>
+<td>{{ ev.note or "" }}</td>
+<td><form method="post" action="/ui/topics/{{ t.id }}/evidence/{{ ev.id }}/remove"><button>Unpin</button></form></td></tr>
+{% else %}<tr><td colspan="5" class="muted">Nothing pinned yet. Pin videos or channels from the search results above or from Video Research.</td></tr>{% endfor %}</table></div>
+
 <h2>Briefs</h2><ul>{% for r in briefs %}<li><a href="/reports/{{ r.id }}">{{ r.title }}</a> <span class="muted">{{ dt(r.created_at) }}</span></li>{% else %}<li class="muted">None yet.</li>{% endfor %}</ul>
-<h2>Search results (evidence)</h2>
-<div class="tbl"><table><tr><th>Observed (UTC)</th><th class="num">Pos.</th><th>Video</th><th>Channel</th><th>Published (UTC)</th></tr>
-{% for h in hits %}{% set c = chans.get(h.youtube_channel_id) %}<tr><td>{{ dt(h.observed_at) }}</td><td class="num">{{ h.result_position }}</td>
-<td><a href="https://www.youtube.com/watch?v={{ h.youtube_video_id }}" rel="noopener">{{ h.video_title }}</a></td>
-<td>{% if c %}<a href="/channels/{{ c.id }}">{{ c.title }}</a>{% else %}{{ h.youtube_channel_id }}{% endif %}</td><td>{{ dt(h.video_published_at) }}</td></tr>
-{% else %}<tr><td colspan="5" class="muted">No results yet. Run the search.</td></tr>{% endfor %}</table></div>
 <h2>Notes</h2>
 {{ note_form("topic", t.id, "/topics/" ~ t.id, note_kinds) }}
 {{ notes_list(notes) }}

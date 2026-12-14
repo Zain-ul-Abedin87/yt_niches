@@ -9,7 +9,7 @@ Each column means exactly this:
 - **Live validated**: run against the real YouTube API with the owner's key. Only the owner's PC has the key, and **nothing below is live validated yet.**
 - **Awaiting approval**: blocked on Google or on the owner.
 
-Test suite: 210 tests passing on Python 3.12.3 and 3.13.18 (at commit time).
+Test suite: 213 tests passing on Python 3.12.3 and 3.13.18 (at commit time).
 
 ## Feature matrix
 
@@ -33,6 +33,7 @@ Test suite: 210 tests passing on Python 3.12.3 and 3.13.18 (at commit time).
 | Growth labels (recently created, actively publishing, growth suspected, established) | **no**, by design | — | — | — | Google: derived metrics / Q8 |
 | Observation counts per channel | **no**, by design | — | — | — | Google Q8 |
 | Topic research + research briefs (6 separate sections) | yes | yes | yes (+ browser render) | no | — |
+| Topic searches, pinned evidence and coverage: several typed searches per topic with "Run all", per-search latest results in API order, pin videos/channels with a note (also from Video Research results), your stored uploads containing every word of each search, `/topics/gaps` across open topics; briefs carry all of it; user-data export keeps extra searches and pins | yes | yes | yes (mocked API) | **no**: never run against the live API | Google question 10 for IDs kept in pins |
 | Reports: daily, weekly competitor, discovery, quota; "changes since previous" | yes | yes | yes | no | — |
 | Recurring subjects, audience questions from comments | **no** (Stage B) | — | — | — | owner + Google (rows 37–38) |
 | Dashboard, 14 sections, responsive | yes | yes | yes; checked in Chromium at 1280 px and 390 px with mock data, no console errors | no | — |

@@ -282,3 +282,106 @@ def test_compare_channels_side_by_side(tc, fake, session):
     r = tc.get(f"/api/compare?ids={b.id},{ch.id}&uploads=3")
     assert r.status_code == 200 and [c["channel_id"] for c in r.json()["channels"]] == [b.id, ch.id]
     assert tc.get("/api/compare?ids=1").status_code == 422
+
+
+def test_topic_searches_evidence_and_coverage(tc, fake, session):
+    from backend.app.models import TopicEvidence, TopicQuery, Video
+    from backend.app.services.user_data import export_user_data, import_user_data
+    _seed(tc, fake, session)
+    own = session.scalar(select(Channel).where(Channel.youtube_channel_id == OWN))
+    session.add(Video(youtube_video_id="OOOOOOOOOO1", channel_id=own.id, title="My Lever Action review",
+                      description="a long look"))
+    session.commit()
+    fake.add_video(A, "AAAAAAAAAA3", 77, _iso(5))
+    fake.search_results["henry rifle"] = ["AAAAAAAAAA3"]
+    tc.post("/ui/topics", data={"title": "Lever guns", "query_text": "lever action"})
+    t = session.scalar(select(ResearchTopic))
+    # a second search in the same topic, run on adding (1 unit)
+    page = tc.post(f"/ui/topics/{t.id}/searches", data={"query_text": "henry rifle", "region_code": "US",
+                                                         "relevance_language": "en", "run_now": "1"},
+                   follow_redirects=True).text
+    assert "henry rifle" in page and "Video AAAAAAAAAA3" in page
+    session.expire_all()
+    assert session.query(TopicQuery).count() == 1
+    # "Run all" runs the searches that haven't run lately (here the primary), and a second press costs nothing
+    n_search = sum(1 for res, _ in fake.calls if res == "search")
+    tc.post(f"/ui/topics/{t.id}/run")
+    assert sum(1 for res, _ in fake.calls if res == "search") == n_search + 1
+    tc.post(f"/ui/topics/{t.id}/run")
+    assert sum(1 for res, _ in fake.calls if res == "search") == n_search + 1
+    # coverage: plain word match on the owned channel's stored uploads
+    page = tc.get(f"/topics/{t.id}").text
+    assert "My Lever Action review" in page
+    assert "None of your stored uploads contain all of these words" in page  # "henry rifle"
+    assert "Video AAAAAAAAAA1" in page  # the other channel's result, in API order
+    gaps = tc.get("/topics/gaps").text
+    assert "My Lever Action review" in gaps and "henry rifle" in gaps and "<strong>none</strong>" in gaps
+    # pin a video (from Video Research's picker) and a channel, with a note; bad IDs refused
+    q2 = session.scalar(select(DiscoveryQuery).where(DiscoveryQuery.query_text == "henry rifle"))
+    vr = tc.get(f"/videos?search={q2.id}").text
+    assert "Pin to topic" in vr
+    tc.post("/ui/topics/pin", data={"topic_id": t.id, "kind": "video", "youtube_id": "AAAAAAAAAA3",
+                                    "back": f"/videos?search={q2.id}"})
+    tc.post(f"/ui/topics/{t.id}/pin", data={"kind": "channel", "youtube_id": A, "note": "steady uploader"})
+    page = tc.post(f"/ui/topics/{t.id}/pin", data={"kind": "video", "youtube_id": "not-an-id"},
+                   follow_redirects=True).text
+    assert "is not a YouTube video ID" in page
+    page = tc.get(f"/topics/{t.id}").text
+    assert "steady uploader" in page and "77 views" in page
+    session.expire_all()
+    assert session.query(TopicEvidence).count() == 2
+    # the brief carries every search, the pins and the coverage, raw only
+    r = tc.post(f"/ui/topics/{t.id}/brief", follow_redirects=False)
+    brief = tc.get(r.headers["location"].split("?")[0]).text
+    assert "henry rifle" in brief and "Pinned evidence" in brief and "steady uploader" in brief
+    assert "Your coverage" in brief and "My Lever Action review" in brief
+    # export keeps the extra search and the pins; import into the same DB changes nothing
+    doc = export_user_data(session)
+    item = doc["data"]["research_topics"][0]
+    assert item["extra_queries"][0]["query_text"] == "henry rifle"
+    assert {e["youtube_id"] for e in item["evidence"]} == {"AAAAAAAAAA3", A}
+    res = import_user_data(session, doc)
+    assert not res.added.get("topic_evidence") and not res.added.get("topic_searches")
+    # removing the primary search promotes the next one; unpinning deletes only the pin
+    tc.post(f"/ui/topics/{t.id}/searches/{t.query_id}/remove")
+    ev = session.scalar(select(TopicEvidence).where(TopicEvidence.kind == "channel"))
+    tc.post(f"/ui/topics/{t.id}/evidence/{ev.id}/remove")
+    session.expire_all()
+    t = session.get(ResearchTopic, t.id)
+    assert t.query_id == q2.id and session.query(TopicQuery).count() == 0
+    assert session.query(TopicEvidence).count() == 1 and session.query(Channel).count() == 2
+
+
+def test_user_data_import_adds_topic_searches_and_pins(session):
+    from backend.app.models import TopicEvidence, TopicQuery
+    from backend.app.services.user_data import UserDataError, import_user_data
+    doc = {"format": "yt-intelligence-user-data", "version": 1, "contains_youtube_api_data": False, "data": {
+        "discovery_queries": [{"query_text": "a b", "region_code": "US", "relevance_language": "en"},
+                              {"query_text": "c d", "region_code": "US", "relevance_language": "en"}],
+        "research_topics": [{"title": "T", "created_at": "2026-12-01T00:00:00+00:00",
+                             "query": {"query_text": "a b", "region_code": "US", "relevance_language": "en"},
+                             "extra_queries": [{"query_text": "c d", "region_code": "US", "relevance_language": "en"},
+                                               {"query_text": "missing", "region_code": None,
+                                                "relevance_language": None}],
+                             "evidence": [{"kind": "video", "youtube_id": "AAAAAAAAAA1", "note": "n"}]}]}}
+    from backend.app.services import user_data
+    doc["format"] = user_data.FORMAT
+    res = import_user_data(session, doc)
+    assert res.added["topic_searches"] == 1 and res.added["topic_evidence"] == 1
+    assert any("missing" in w for w in res.warnings)
+    assert session.query(TopicQuery).count() == 1 and session.query(TopicEvidence).count() == 1
+    bad = dict(doc, data=dict(doc["data"], research_topics=[dict(doc["data"]["research_topics"][0],
+                                                                 evidence=[{"kind": "video", "youtube_id": "x"}])]))
+    with pytest.raises(UserDataError):
+        import_user_data(session, bad)
+
+
+def test_topic_pages_empty_states(tc, session):
+    assert "No open topics" in tc.get("/topics/gaps").text
+    page = tc.post("/ui/topics", data={"title": "Empty one"}, follow_redirects=True).text
+    assert '"Empty one"' in page and "Nothing pinned yet" in page  # the title is the first search
+    t = session.scalar(select(ResearchTopic))
+    page = tc.post(f"/ui/topics/{t.id}/searches/{t.query_id}/remove", follow_redirects=True).text
+    assert "No searches yet" in page
+    assert "no searches" in tc.get("/topics/gaps").text
+    assert "has no searches yet" in tc.post(f"/ui/topics/{t.id}/run", follow_redirects=True).text

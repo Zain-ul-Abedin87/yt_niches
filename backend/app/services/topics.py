@@ -1,0 +1,192 @@
+"""Topic evidence: several searches per topic, pinned videos/channels, and a raw coverage check.
+
+A topic is something the owner wants to research. It can hold:
+- several saved searches the owner typed (its first search is ResearchTopic.query_id; more are
+  TopicQuery rows). Each search's latest results are shown in the API's order.
+- videos and channels the owner pinned as evidence (TopicEvidence: YouTube ID + optional note).
+  Titles and figures come from stored API data and disappear under the 30-day rule; the pin and
+  the note stay, with a link to YouTube.
+- a coverage check ("content gap"): which of the owner's own stored uploads contain every word
+  of each search. It's a plain word match on titles and descriptions, shown as two lists side by
+  side (what the search returned / what you have). There's no score, count, ranking or judgment
+  of what a video is about; the owner reads the lists and decides.
+"""
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+
+from sqlalchemy import and_, or_, select
+from sqlalchemy.orm import Session
+
+from ..models import (
+    TOPIC_EVIDENCE_KINDS, Channel, ChannelSnapshot, DiscoveryQuery, ResearchTopic, TopicEvidence, TopicQuery, Video,
+    VideoSnapshot,
+)
+from .discovery import add_query
+from .video_search import RunResults, latest_run_results
+
+VIDEO_ID = re.compile(r"^[A-Za-z0-9_-]{11}$")
+CHANNEL_ID = re.compile(r"^UC[A-Za-z0-9_-]{22}$")
+MAX_NOTE = 2000
+
+
+class TopicError(ValueError):
+    pass
+
+
+def _topic(session: Session, topic_id: int) -> ResearchTopic:
+    t = session.get(ResearchTopic, topic_id)
+    if t is None:
+        raise TopicError("Topic not found.")
+    return t
+
+
+def topic_searches(session: Session, topic: ResearchTopic) -> list[DiscoveryQuery]:
+    """The topic's first search, then the ones added later, without repeats."""
+    out: list[DiscoveryQuery] = []
+    if topic.query is not None:
+        out.append(topic.query)
+    for tq in session.scalars(select(TopicQuery).where(TopicQuery.topic_id == topic.id).order_by(TopicQuery.id)):
+        if tq.query not in out:
+            out.append(tq.query)
+    return out
+
+
+def add_topic_search(session: Session, topic_id: int, query_text: str, *, region_code: str | None = "US",
+                     relevance_language: str | None = "en") -> tuple[DiscoveryQuery, bool]:
+    """Attach another typed search to a topic. Returns (query, newly attached)."""
+    t = _topic(session, topic_id)
+    q, _ = add_query(session, query_text, niche=t.niche.name if t.niche else None, region_code=region_code,
+                     relevance_language=relevance_language, published_within_days=None, schedule="manual")
+    if q in topic_searches(session, t):
+        return q, False
+    if t.query_id is None:
+        t.query_id = q.id
+    else:
+        session.add(TopicQuery(topic_id=t.id, query_id=q.id))
+    session.flush()
+    return q, True
+
+
+def remove_topic_search(session: Session, topic_id: int, query_id: int) -> None:
+    """Detach a search from the topic. The saved search itself stays on Keyword Research."""
+    t = _topic(session, topic_id)
+    if t.query_id == query_id:
+        nxt = session.scalar(select(TopicQuery).where(TopicQuery.topic_id == t.id).order_by(TopicQuery.id).limit(1))
+        t.query_id = nxt.query_id if nxt else None
+        if nxt:
+            session.delete(nxt)
+    else:
+        tq = session.scalar(select(TopicQuery).where(TopicQuery.topic_id == t.id, TopicQuery.query_id == query_id))
+        if tq is None:
+            raise TopicError("That search isn't part of this topic.")
+        session.delete(tq)
+    session.flush()
+
+
+def pin_evidence(session: Session, topic_id: int, kind: str, youtube_id: str, note: str | None = None
+                 ) -> tuple[TopicEvidence, bool]:
+    _topic(session, topic_id)
+    youtube_id = (youtube_id or "").strip()
+    if kind not in TOPIC_EVIDENCE_KINDS:
+        raise TopicError(f"kind must be one of {TOPIC_EVIDENCE_KINDS}")
+    if not (VIDEO_ID if kind == "video" else CHANNEL_ID).match(youtube_id):
+        raise TopicError(f"{youtube_id!r} is not a YouTube {kind} ID.")
+    note = (note or "").strip() or None
+    if note and len(note) > MAX_NOTE:
+        raise TopicError(f"Note is longer than {MAX_NOTE} characters.")
+    ev = session.scalar(select(TopicEvidence).where(TopicEvidence.topic_id == topic_id, TopicEvidence.kind == kind,
+                                                    TopicEvidence.youtube_id == youtube_id))
+    if ev is not None:
+        if note and not ev.note:
+            ev.note = note
+        return ev, False
+    ev = TopicEvidence(topic_id=topic_id, kind=kind, youtube_id=youtube_id, note=note)
+    session.add(ev)
+    session.flush()
+    return ev, True
+
+
+def unpin_evidence(session: Session, topic_id: int, evidence_id: int) -> None:
+    ev = session.get(TopicEvidence, evidence_id)
+    if ev is None or ev.topic_id != topic_id:
+        raise TopicError("Pinned item not found.")
+    session.delete(ev)
+    session.flush()
+
+
+@dataclass
+class PinnedItem:
+    evidence: TopicEvidence
+    video: Video | None = None
+    video_snapshot: VideoSnapshot | None = None
+    channel: Channel | None = None
+    channel_snapshot: ChannelSnapshot | None = None
+
+
+def _newest(session, model, column, value):
+    return session.scalar(select(model).where(column == value).order_by(model.collected_at.desc()).limit(1))
+
+
+def pinned_items(session: Session, topic_id: int) -> list[PinnedItem]:
+    out = []
+    for ev in session.scalars(select(TopicEvidence).where(TopicEvidence.topic_id == topic_id)
+                              .order_by(TopicEvidence.added_at, TopicEvidence.id)):
+        item = PinnedItem(ev)
+        if ev.kind == "video":
+            item.video = session.scalar(select(Video).where(Video.youtube_video_id == ev.youtube_id))
+            if item.video:
+                item.video_snapshot = _newest(session, VideoSnapshot, VideoSnapshot.video_id, item.video.id)
+                item.channel = item.video.channel
+        else:
+            item.channel = session.scalar(select(Channel).where(Channel.youtube_channel_id == ev.youtube_id))
+            if item.channel:
+                item.channel_snapshot = _newest(session, ChannelSnapshot, ChannelSnapshot.channel_id, item.channel.id)
+        out.append(item)
+    return out
+
+
+def search_words(text: str) -> list[str]:
+    """The words of a typed search, lower-cased, without punctuation or repeats."""
+    words = re.findall(r"[^\W_]+(?:['’][^\W_]+)?", (text or "").lower())
+    return list(dict.fromkeys(words))
+
+
+def own_uploads_matching(session: Session, text: str, limit: int = 20) -> list[Video]:
+    """Your own channels' stored uploads whose title or description contains every word of `text`."""
+    words = search_words(text)
+    if not words:
+        return []
+    conds = [or_(Video.title.ilike(f"%{w}%"), Video.description.ilike(f"%{w}%")) for w in words]
+    return list(session.scalars(
+        select(Video).join(Channel, Video.channel_id == Channel.id)
+        .where(Channel.is_owned.is_(True), and_(*conds))
+        .order_by(Video.published_at.desc()).limit(limit)))
+
+
+@dataclass
+class SearchCoverage:
+    query: DiscoveryQuery
+    results: RunResults | None
+    your_uploads: list[Video] = field(default_factory=list)
+
+
+def topic_coverage(session: Session, topic: ResearchTopic, results_per_search: int = 15) -> list[SearchCoverage]:
+    """For each of the topic's searches: its latest results (other channels, API order) next to your
+    own stored uploads containing all of its words."""
+    out = []
+    for q in topic_searches(session, topic):
+        res = latest_run_results(session, q.id)
+        if res is not None:
+            res.rows = [r for r in res.rows if not (r.channel and r.channel.is_owned)][:results_per_search]
+        out.append(SearchCoverage(q, res, own_uploads_matching(session, q.query_text)))
+    return out
+
+
+def gaps_overview(session: Session) -> list[tuple[ResearchTopic, list[SearchCoverage]]]:
+    """Open topics with, for each search, whether any of your stored uploads contain its words."""
+    topics = session.scalars(select(ResearchTopic).where(ResearchTopic.status == "open")
+                             .order_by(ResearchTopic.created_at.desc()))
+    return [(t, [SearchCoverage(q, None, own_uploads_matching(session, q.query_text, limit=3))
+                 for q in topic_searches(session, t)]) for t in topics]

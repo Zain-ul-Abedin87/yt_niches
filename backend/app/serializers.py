@@ -58,7 +58,24 @@ def topic(t: ResearchTopic) -> dict:
     return {"id": t.id, "title": t.title, "status": t.status, "description": t.description,
             "niche": t.niche.name if t.niche else None, "query_id": t.query_id,
             "query": t.query.query_text if t.query else None,
-            "last_search": iso(t.query.last_run_at) if t.query else None, "created_at": iso(t.created_at)}
+            "last_search": iso(t.query.last_run_at) if t.query else None, "created_at": iso(t.created_at),
+            **_topic_extras(t)}
+
+
+def _topic_extras(t: ResearchTopic) -> dict:
+    """Other searches in the topic and the IDs pinned to it (the owner's own choices, no API data)."""
+    from sqlalchemy import select
+    from sqlalchemy.orm import object_session
+
+    from .models import TopicEvidence, TopicQuery
+    s = object_session(t)
+    if s is None:
+        return {}
+    extra = [{"query_id": tq.query_id, "query": tq.query.query_text} for tq in
+             s.scalars(select(TopicQuery).where(TopicQuery.topic_id == t.id).order_by(TopicQuery.id))]
+    pins = [{"kind": e.kind, "youtube_id": e.youtube_id, "note": e.note, "added_at": iso(e.added_at)} for e in
+            s.scalars(select(TopicEvidence).where(TopicEvidence.topic_id == t.id).order_by(TopicEvidence.id))]
+    return {"other_searches": extra, "pinned": pins}
 
 
 def report(r: Report, with_body: bool = False) -> dict:

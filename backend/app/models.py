@@ -276,6 +276,38 @@ class ResearchTopic(Base):
     niche: Mapped[Niche | None] = relationship()
 
 
+class TopicQuery(Base):
+    """An extra saved search the owner attached to a topic (the topic's own query_id is the first one)."""
+
+    __tablename__ = "topic_queries"
+    __table_args__ = (UniqueConstraint("topic_id", "query_id", name="uq_topic_query"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    topic_id: Mapped[int] = mapped_column(ForeignKey("research_topics.id", ondelete="CASCADE"), index=True)
+    query_id: Mapped[int] = mapped_column(ForeignKey("discovery_queries.id", ondelete="CASCADE"), index=True)
+    added_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    query: Mapped[DiscoveryQuery] = relationship()
+
+
+TOPIC_EVIDENCE_KINDS = ("video", "channel")
+
+
+class TopicEvidence(Base):
+    """A video or channel the owner pinned to a topic. Stores only the YouTube ID and the owner's
+    note; titles and figures are read from the stored API data, which follows the 30-day rule."""
+
+    __tablename__ = "topic_evidence"
+    __table_args__ = (UniqueConstraint("topic_id", "kind", "youtube_id", name="uq_topic_evidence"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    topic_id: Mapped[int] = mapped_column(ForeignKey("research_topics.id", ondelete="CASCADE"), index=True)
+    kind: Mapped[str] = mapped_column(String(16))  # video | channel
+    youtube_id: Mapped[str] = mapped_column(String(64))
+    note: Mapped[str | None] = mapped_column(Text)
+    added_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
 # fact = verified fact with a primary source URL (required); observation = what the user saw;
 # hypothesis / recommendation / question are labelled as such in briefs.
 NOTE_KINDS = ("note", "fact", "observation", "hypothesis", "recommendation", "question")

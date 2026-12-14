@@ -1,5 +1,6 @@
 {% extends "base.html" %}{% from "_macros.html" import dt %}{% block title %}Topic Research{% endblock %}{% block body %}
 <h1>Topic Research</h1>
+<p><a href="/topics/gaps">Coverage of all open topics</a>: which searches none of your stored uploads cover yet (a plain word match).</p>
 <form method="post" action="/ui/topics" class="card">
 <div class="row"><input name="title" placeholder="topic, e.g. 72-hour kit" size="30" required>
 <input name="query_text" placeholder="search words (default: the title)" size="30">
