@@ -11,12 +11,13 @@ What it measures per model (10 trials by default):
   - VRAM fit: size vs size_vram from /api/ps (100% GPU or spilled to CPU RAM)
   - load time, generation speed (eval_count / eval_duration)
   - JSON validity against the schema
-  - grounding (v3): the model writes NO numbers; figures are rendered by code
-    from the evidence (render_facts). Cited IDs must exist and be on-topic;
-    quotes and metric claims must come from cited items
-  - quality: three different topics (not just titles), no copied evidence labels
-  - no promises, absolutes, pressure phrases or overstated weak outliers,
-    title length 20-100; raw and rendered output saved for manual audit; seeded
+  - v4 division of labour: the model only groups evidence and drafts titles;
+    code writes every reason and figure (render_reason)
+  - checks (validate_v4): citations exist, one topic per idea, each cited item
+    about the title, no duplicate topics, no copied labels, no numbers, no
+    unsupported claims/promises/absolutes/metrics, title length 20-100
+  - a rejected answer gets ONE retry with the reasons; still failing = human review
+  - raw answers, retries and final ideas saved for manual audit; seeded
   - GPU memory from nvidia-smi (part of the NVIDIA driver) before load, while
     loaded and after unload, if nvidia-smi is on PATH
 The evidence is a SYNTHETIC fixture, not real YouTube data.
@@ -57,6 +58,9 @@ EVIDENCE = [
 ]
 EVIDENCE_IDS = {e["id"] for e in EVIDENCE}
 
+# v4: the model only groups evidence and drafts titles. Every reason, explanation and figure shown to the
+# user is written by code from the evidence (render_reason). Earlier prompts: see git history and the
+# prompt_sha256 stored in each saved report.
 SCHEMA = {
     "type": "object",
     "properties": {
@@ -65,37 +69,32 @@ SCHEMA = {
             "items": {
                 "type": "object",
                 "properties": {
-                    "title": {"type": "string"},
-                    "angle": {"type": "string"},
                     "evidence_ids": {"type": "array", "items": {"type": "string"}},
+                    "title": {"type": "string"},
                 },
-                "required": ["title", "angle", "evidence_ids"],
+                "required": ["evidence_ids", "title"],
             },
         }
     },
     "required": ["ideas"],
 }
 
-PROMPT_VERSION = "v3-2026-12-14"
+PROMPT_VERSION = "v4-2026-12-14"
 TEMPERATURE = 0.2
 PROMPT = (
     "You are a YouTube research assistant for a survival channel. Use ONLY the evidence below.\n"
-    "Propose exactly 3 video ideas on 3 clearly different topics: no two ideas may be about the same subject.\n"
-    "For each idea return a title, an angle (one sentence: what the video covers and why the cited evidence "
-    "supports it) and the evidence_ids it relies on.\n"
-    "Rules:\n"
-    "1. Write NO numbers at all: no digits and no number words (one, two, seven, ten, dozen...) in titles or "
-    "angles. The application adds the verified figures from the evidence itself.\n"
-    "2. Cite only evidence that is directly about the idea's topic. Never cite an item just to add support.\n"
-    "3. Do not reuse an evidence title, topic, keyword or viewer question as your title. Write an original title.\n"
-    "4. Do not promise a test, experiment, proof, results, review or guarantee unless a cited item contains "
-    "that word. No absolutes (every, always, never, best, ultimate) and no pressure phrases ('you must', "
-    "'you're making', 'the truth', 'actually').\n"
-    "5. Only mention a metric (views, outlier ratio, questions, competing videos, content gap, demand) if an "
-    "evidence item you cite contains it. Put text in quotation marks only if it is copied exactly from a cited item.\n"
-    "6. outlier_ratio compares a video with its channel's typical video: about 1 is typical, so never call a "
-    "ratio below 1.5 high or strong.\n"
-    "7. Do not invent facts, channels or claims.\n\n"
+    "Group the evidence into exactly 3 video ideas on 3 clearly different topics, and draft one title for each.\n"
+    "For each idea return evidence_ids (only the items that are about that idea's topic) and title.\n"
+    "Do NOT write reasons, explanations or statistics: the application writes them from the evidence.\n"
+    "Title rules:\n"
+    "1. No numbers: no digits and no number words (one, two, seven, dozen...).\n"
+    "2. Do not copy or lightly reword an evidence title, keyword, topic or viewer question.\n"
+    "3. State nothing the evidence does not show: no causes, results, trends, settings or personal experience "
+    "(for example: 'real-world', 'in the wild', 'tested', 'growing', 'there's no', 'what I found').\n"
+    "4. No promises (test, proof, results, review, guarantee), no absolutes (every, always, never, best, "
+    "ultimate) and no pressure or clickbait words (must, shocking, the truth, actually, hidden, secret).\n"
+    "5. Every evidence item you cite must be about that title's topic. Do not add items as support.\n"
+    "6. Titles are 20 to 100 characters.\n\n"
     "EVIDENCE:\n" + json.dumps(EVIDENCE, indent=1)
 )
 
@@ -147,7 +146,7 @@ first""".split())
 # Metric vocabulary says HOW an idea is supported, not WHAT it is about: excluded from topic comparison.
 METRIC_WORDS = set("""has have had there after day days view views viewed outlier ratio similar question questions
 comment comments asked about recent competing compete median demand signal gap gaps topic keyword keywords
-count counts typical performance audience interest strong high one such also only""".split())
+count counts typical performance audience interest strong high one such also only common kit kits""".split())
 
 
 def _stem(w: str) -> str:
@@ -239,12 +238,25 @@ def render_ideas(raw: str) -> list[dict[str, Any]] | None:
              "facts": [render_facts(e) for e in _cited(i)]} for i in ideas]
 
 
+class _GapClaim:
+    """A content-gap claim ("a gap in content", "underserved", "few videos"). Gaps in someone's preparation,
+    gear or knowledge are not claims about YouTube coverage and are ignored (benchmark 3, trials 6 and 8)."""
+    NON_CONTENT = re.compile(r"\b(?:preparation|planning|gear|skills?|knowledge|safety|supply)\s+gaps?\b|"
+                             r"\bgaps?\s+in\s+(?:\w+\s+)?(?:preparation|planning|gear|skills?|knowledge|safety|"
+                             r"supplies)\b", re.I)
+    CLAIM = re.compile(r"\bgaps?\b|\bunderserved\b|\bfew videos\b|\b(?:limited|little|missing)\s+"
+                       r"(?:content|coverage|videos)\b", re.I)
+
+    def search(self, text: str):
+        return self.CLAIM.search(self.NON_CONTENT.sub(" ", text))
+
+
 METRIC_CLAIMS = {
     "outlier": (re.compile(r"\boutlier", re.I), lambda e: "outlier_ratio" in e),
     "views": (re.compile(r"\bviews?\b|\bview count|\bviewed", re.I), lambda e: "views" in e or "median_views_recent" in e),
-    "question": (re.compile(r"\bquestions?\b|\bcomments?\b|\basked\b", re.I), lambda e: e.get("type") == "comment_question"),
+    "question": (re.compile(r"\bquestions?\b|\bcomments?\b|\bask(?:ed|ing|s)?\b", re.I), lambda e: e.get("type") == "comment_question"),
     "competing": (re.compile(r"\bcompet", re.I), lambda e: "recent_competing_videos" in e),
-    "gap": (re.compile(r"\bgaps?\b|\bunderserved\b|\bfew videos\b", re.I), lambda e: e.get("type") == "gap"),
+    "gap": (_GapClaim(), lambda e: e.get("type") == "gap"),
     "demand": (re.compile(r"\bdemand\b", re.I), lambda e: e.get("type") in ("gap", "comment_question")),
 }
 _QUOTES = (re.compile(r'"([^"]{8,}?)"'), re.compile(r"“([^”]{8,}?)”"), re.compile(r"‘([^’]{8,}?)’"),
@@ -401,6 +413,141 @@ def quality_checks(raw: str) -> dict[str, Any]:
     return out
 
 
+# ---------------- v4: the model groups evidence and drafts titles; code writes every fact ----------------
+# Phrases that assert something about the world (a cause, result, trend, setting or personal experience).
+# A title may use one only if a cited evidence item contains the same word(s).
+TITLE_CLAIMS = re.compile(
+    r"\b(?:real[- ]world|real use|in the wild|tested|testing|proven|growing|rising|trending|nobody|no one|"
+    r"there'?s no|there is no|doesn'?t work|don'?t work|kills?|fails?|failed|works?|viral|popular|everyone|"
+    r"secret|hidden|exposed|what i found|i found|i tried|we tried|runs? out)\b", re.I)
+
+
+def _in_cited(phrase: str, cited_text: str) -> bool:
+    return re.search(rf"(?<!\w){re.escape(phrase.lower())}(?!\w)", cited_text) is not None
+
+
+def render_reason(evidence_ids: list[str]) -> list[str]:
+    """The reason shown to the user, written by code from evidence. The model never writes these."""
+    out = []
+    for e in (EVIDENCE_BY_ID[i] for i in evidence_ids if i in EVIDENCE_BY_ID):
+        t = e.get("type")
+        if t == "video":
+            level = ("above its channel's typical video" if e["outlier_ratio"] >= 1.5
+                     else "about its channel's typical level")
+            out.append(f'"{e["title"]}" ({e["channel"]}) has {e["views"]:,} views in {e["age_days"]} days; '
+                       f'outlier ratio {e["outlier_ratio"]}, {level}.')
+        elif t == "comment_question":
+            out.append(f'{e["similar_questions"]} similar viewer questions on {e["on_video"]} ask: "{e["text"]}"')
+        elif t == "keyword":
+            out.append(f'Keyword "{e["term"]}": {e["recent_competing_videos"]} recent competing videos, median '
+                       f'{e["median_views_recent"]:,} views ({e.get("label", "measured")}).')
+        elif t == "gap":
+            out.append(f'Coverage check for "{e["topic"]}": {e["recent_videos_found"]} recent videos found '
+                       f'(demand signal: {e["demand_signal"]}).')
+        else:
+            out.append(render_facts(e))
+    return out
+
+
+def _problem(code: str, idea: int | None, detail: str) -> dict[str, Any]:
+    return {"code": code, "idea": idea, "detail": detail}
+
+
+def validate_v4(raw: str) -> dict[str, Any]:
+    """All v4 checks (pure, tested). Any problem rejects the output."""
+    out: dict[str, Any] = {"json_valid": False, "ideas": 0, "problems": [], "passed": False,
+                           "titles": [], "groups_match_clusters": False}
+    ideas = _ideas(raw)
+    if ideas is None:
+        out["problems"].append(_problem("invalid_json", None, "the answer was not valid JSON with an ideas list"))
+        return out
+    out["json_valid"], out["ideas"] = True, len(ideas)
+    probs = out["problems"]
+    if len(ideas) != 3:
+        probs.append(_problem("idea_count", None, f"expected exactly 3 ideas, got {len(ideas)}"))
+    titles = [str(i.get("title", "")).strip() for i in ideas]
+    out["titles"] = titles
+    primary: list[set[int]] = []
+    for n, (idea, title) in enumerate(zip(ideas, titles), 1):
+        ids = [str(x) for x in (idea.get("evidence_ids") or [])]
+        unknown = [i for i in ids if i not in EVIDENCE_BY_ID]
+        if not ids:
+            probs.append(_problem("uncited", n, "no evidence cited"))
+        if unknown:
+            probs.append(_problem("unknown_evidence", n, f"unknown evidence IDs {unknown}"))
+        cited = _cited(idea)
+        cited_text = " ".join(_evidence_text(e) for e in cited).lower()
+        clusters = {EVIDENCE_CLUSTER[e["id"]] for e in cited}
+        if len(clusters) > 1:
+            probs.append(_problem("mixed_group", n, f"cites items from different topics: {[e['id'] for e in cited]}"))
+        tw = topic_words(title)
+        # The idea's topic is the cluster of the items its title is about; a filler item is reported as
+        # irrelevant, not as a second topic.
+        on_topic = {EVIDENCE_CLUSTER[e["id"]] for e in cited if _overlap(topic_words(_topic_text(e)), tw)}
+        primary.append(on_topic or clusters)
+        for e in cited:
+            if not _overlap(topic_words(_topic_text(e)), tw):
+                probs.append(_problem("irrelevant_citation", n, f"{e['id']} is not about the title's topic"))
+        low = title.lower()
+        if _ANY_DIGIT.search(title):
+            probs.append(_problem("number", n, f"title contains a number: {sorted(_numbers(title)) or 'digit'}"))
+        words = [w for w in NUMBER_WORDS if re.search(rf"\b{w}\b", title, re.I)]
+        if words:
+            probs.append(_problem("number_word", n, f"title contains number words {words}"))
+        if not 20 <= len(title) <= 100:
+            probs.append(_problem("title_length", n, f"title is {len(title)} characters (20-100)"))
+        for h in copied_labels(title):
+            probs.append(_problem("copied_label", n, f"title copies evidence label {h}"))
+        for phrase in BANNED_PHRASES:
+            if phrase in low and not _in_cited(phrase, cited_text):
+                probs.append(_problem("banned_phrase", n, f"title uses '{phrase}'"))
+        for stem in PROMISE_STEMS:
+            if stem in low and stem not in cited_text:
+                probs.append(_problem("promise", n, f"title promises '{stem}' that no cited item contains"))
+        for a in ABSOLUTES:
+            if re.search(rf"(?<!\w){re.escape(a)}(?!\w)", low) and not _in_cited(a, cited_text):
+                probs.append(_problem("absolute", n, f"title uses the absolute '{a}'"))
+        for m in TITLE_CLAIMS.finditer(title):
+            if not _in_cited(m.group(0), cited_text):
+                probs.append(_problem("unsupported_claim", n, f"title asserts '{m.group(0)}', which no cited item shows"))
+        for name, (pat, has) in METRIC_CLAIMS.items():
+            if pat.search(title) and not any(has(e) for e in cited):
+                probs.append(_problem("unsupported_metric", n, f"title mentions {name} but no cited item has it"))
+        weak = [e["id"] for e in cited if e.get("outlier_ratio", 99) < 1.5]
+        if weak and STRONG_WORDS.search(title):
+            probs.append(_problem("overstated", n, f"title overstates weak evidence {weak}"))
+    if len({t.lower() for t in titles}) != len(titles):
+        probs.append(_problem("duplicate_title", None, "two titles are identical"))
+    for a in range(len(ideas)):
+        for b_ in range(a + 1, len(ideas)):
+            same = primary[a] & primary[b_]
+            sim = _jaccard(topic_words(titles[a]), topic_words(titles[b_]))
+            if same or sim >= DUPLICATE_JACCARD:
+                probs.append(_problem("duplicate_topic", None, f"ideas {a + 1} and {b_ + 1} are the same topic"))
+    groups = sorted(sorted(str(x) for x in (i.get("evidence_ids") or [])) for i in ideas)
+    full = sorted(sorted(k for k, c in EVIDENCE_CLUSTER.items() if c == n) for n in set(EVIDENCE_CLUSTER.values()))
+    out["groups_match_clusters"] = groups == full
+    out["passed"] = not probs
+    return out
+
+
+def retry_message(validation: dict[str, Any]) -> str:
+    lines = [f"- idea {p['idea']}: {p['detail']}" if p["idea"] else f"- {p['detail']}"
+             for p in validation["problems"]]
+    return ("Your answer was rejected by the application's checks:\n" + "\n".join(lines) +
+            "\nReturn a corrected JSON object with exactly 3 ideas. All earlier rules still apply.")
+
+
+def final_ideas(raw: str) -> list[dict[str, Any]] | None:
+    """What the app would show: the model's title and grouping, and reasons written by code."""
+    ideas = _ideas(raw)
+    if ideas is None:
+        return None
+    return [{"title": str(i.get("title", "")).strip(),
+             "evidence_ids": [str(x) for x in (i.get("evidence_ids") or [])],
+             "reason": render_reason([str(x) for x in (i.get("evidence_ids") or [])])} for i in ideas]
+
+
 def gpu_memory() -> dict[str, Any] | None:
     """Reads nvidia-smi if present; never installs anything."""
     exe = shutil.which("nvidia-smi")
@@ -542,44 +689,67 @@ def run_config(model: str, trials: int, num_ctx: int, num_predict: int) -> dict[
             "seeds": [SEED_BASE + i for i in range(1, trials + 1)], "git_commit": commit}
 
 
+def _chat(http: httpx.Client, base: str, model: str, messages: list[dict[str, str]], num_ctx: int,
+          num_predict: int, seed: int) -> tuple[dict[str, Any], float]:
+    t0 = time.perf_counter()
+    r = http.post(f"{base}/api/chat", json={
+        "model": model, "stream": False, "think": False, "format": SCHEMA, "keep_alive": "2m",
+        "options": {"num_ctx": num_ctx, "temperature": TEMPERATURE, "num_predict": num_predict, "seed": seed},
+        "messages": messages,
+    })
+    r.raise_for_status()
+    return r.json(), time.perf_counter() - t0
+
+
+def _attempt_record(n: int, body: dict[str, Any], wall: float) -> dict[str, Any]:
+    eval_s = (body.get("eval_duration") or 0) / 1e9
+    prompt_s = (body.get("prompt_eval_duration") or 0) / 1e9
+    content = (body.get("message") or {}).get("content", "")
+    return {
+        "attempt": n,
+        "wall_s": round(wall, 2),
+        "load_s": round((body.get("load_duration") or 0) / 1e9, 2),
+        "tokens_per_s": round(body["eval_count"] / eval_s, 1) if eval_s and body.get("eval_count") else None,
+        "prompt_tokens": body.get("prompt_eval_count"),
+        "prompt_tokens_per_s": round(body["prompt_eval_count"] / prompt_s, 1)
+        if prompt_s and body.get("prompt_eval_count") else None,
+        "output_tokens": body.get("eval_count"),
+        "done_reason": body.get("done_reason"),
+        "thinking_leak": thinking_leak(body),
+        "validation": validate_v4(content),
+        "response": content[:4000],
+    }
+
+
+def run_trial(http: httpx.Client, base: str, model: str, trial: int, num_ctx: int, num_predict: int) -> dict[str, Any]:
+    """One trial: first answer, and at most ONE retry with the checker's reasons. Still failing → human review."""
+    seed = SEED_BASE + trial
+    messages = [{"role": "user", "content": PROMPT}]
+    body, wall = _chat(http, base, model, messages, num_ctx, num_predict, seed)
+    attempts = [_attempt_record(1, body, wall)]
+    if not attempts[0]["validation"]["passed"]:
+        messages += [{"role": "assistant", "content": attempts[0]["response"]},
+                     {"role": "user", "content": retry_message(attempts[0]["validation"])}]
+        body, wall = _chat(http, base, model, messages, num_ctx, num_predict, seed)
+        attempts.append(_attempt_record(2, body, wall))
+    last = attempts[-1]
+    status = ("accepted_first_try" if attempts[0]["validation"]["passed"]
+              else "accepted_after_retry" if last["validation"]["passed"] else "human_review")
+    return {"trial": trial, "seed": seed, "status": status, "attempts": attempts,
+            "final_ideas": final_ideas(last["response"]),
+            "final_problems": last["validation"]["problems"]}
+
+
 def benchmark_model(http: httpx.Client, base: str, model: str, trials: int, num_ctx: int,
                     num_predict: int = 1024) -> dict[str, Any]:
-    runs = []
     identity = model_identity(http, base, model)
     vram_before = gpu_memory()
     vram_loaded = None
     sampler = ResourceSampler()
     sampler.start()
-    for i in range(trials):
-        t0 = time.perf_counter()
-        r = http.post(f"{base}/api/chat", json={
-            "model": model, "stream": False, "think": False, "format": SCHEMA, "keep_alive": "2m",
-            "options": {"num_ctx": num_ctx, "temperature": TEMPERATURE, "num_predict": num_predict,
-                        "seed": SEED_BASE + i + 1},
-            "messages": [{"role": "user", "content": PROMPT}],
-        })
-        r.raise_for_status()
-        body = r.json()
-        wall = time.perf_counter() - t0
-        eval_s = (body.get("eval_duration") or 0) / 1e9
-        prompt_s = (body.get("prompt_eval_duration") or 0) / 1e9
-        runs.append({
-            "trial": i + 1,
-            "seed": SEED_BASE + i + 1,
-            "wall_s": round(wall, 2),
-            "load_s": round((body.get("load_duration") or 0) / 1e9, 2),
-            "tokens_per_s": round(body["eval_count"] / eval_s, 1) if eval_s else None,
-            "prompt_tokens": body.get("prompt_eval_count"),
-            "prompt_tokens_per_s": round(body["prompt_eval_count"] / prompt_s, 1)
-            if prompt_s and body.get("prompt_eval_count") else None,
-            "output_tokens": body.get("eval_count"),
-            "done_reason": body.get("done_reason"),
-            "thinking_leak": thinking_leak(body),
-            "score": score_output(body.get("message", {}).get("content", "")),
-            "quality": quality_checks(body.get("message", {}).get("content", "")),
-            "response": body.get("message", {}).get("content", "")[:4000],
-            "rendered_ideas": render_ideas(body.get("message", {}).get("content", "")),
-        })
+    runs = []
+    for i in range(1, trials + 1):
+        runs.append(run_trial(http, base, model, i, num_ctx, num_predict))
         if vram_loaded is None:
             vram_loaded = gpu_memory()
     ps = http.get(f"{base}/api/ps").json().get("models", [])
@@ -596,50 +766,47 @@ def benchmark_model(http: httpx.Client, base: str, model: str, trials: int, num_
     http.post(f"{base}/api/chat", json={"model": model, "messages": [], "keep_alive": 0})
     time.sleep(2)
     vram_after = gpu_memory()
-    speeds = [r["tokens_per_s"] for r in runs if r["tokens_per_s"]]
+    attempts = [a for r in runs for a in r["attempts"]]
+    speeds = sorted(a["tokens_per_s"] for a in attempts if a["tokens_per_s"])
+    count = lambda st: sum(r["status"] == st for r in runs)  # noqa: E731
     return {
-        "model": model, "config": run_config(model, trials, num_ctx, num_predict), "identity": identity, "num_ctx": num_ctx, "num_predict": num_predict, "memory_fit": fit, "runs": runs,
-        "thinking_leak_runs": sum(r["thinking_leak"] for r in runs),
-        "median_tokens_per_s": sorted(speeds)[len(speeds) // 2] if speeds else None,
-        "grounded_runs": sum(r["score"]["grounded"] for r in runs),
-        "quality_passed_runs": sum(bool(r["quality"].get("passed")) for r in runs), "trials": trials,
+        "model": model, "config": run_config(model, trials, num_ctx, num_predict), "identity": identity,
+        "num_ctx": num_ctx, "num_predict": num_predict, "memory_fit": fit, "trials": trials, "runs": runs,
+        "accepted_first_try": count("accepted_first_try"),
+        "accepted_after_retry": count("accepted_after_retry"),
+        "human_review": count("human_review"),
+        "groups_match_clusters_first_try": sum(r["attempts"][0]["validation"]["groups_match_clusters"] for r in runs),
+        "thinking_leak_runs": sum(any(a["thinking_leak"] for a in r["attempts"]) for r in runs),
+        "cut_off_attempts": sum(a["done_reason"] == "length" for a in attempts),
+        "median_tokens_per_s": speeds[len(speeds) // 2] if speeds else None,
         "nvidia_smi": {"before_load": vram_before, "while_loaded": vram_loaded, "after_unload": vram_after},
         "monitor": monitor, "prompt_version": PROMPT_VERSION,
-        "grounding_failures": _failure_counts(runs),
+        "failures_first_try": _failure_counts([r["attempts"][0] for r in runs]),
+        "failures_after_retry": _failure_counts([r["attempts"][1] for r in runs if len(r["attempts"]) > 1]),
     }
 
 
-def _failure_counts(runs: list[dict[str, Any]]) -> dict[str, int]:
-    """How many runs failed each individual check, so a REJECT says why."""
+def _failure_counts(attempts: list[dict[str, Any]]) -> dict[str, int]:
+    """How many attempts failed each check (an attempt counts once per check), so a REJECT says why."""
     counts: dict[str, int] = {}
-    for r in runs:
-        for k in ("llm_numbers", "invented_numbers", "number_words", "fabricated_quotes",
-                  "unsupported_metric_claims", "irrelevant_citations", "unknown_evidence_ids"):
-            if r["score"].get(k):
-                counts[k] = counts.get(k, 0) + 1
-        if not r["score"].get("json_valid"):
-            counts["invalid_json"] = counts.get("invalid_json", 0) + 1
-        for k in ("distinct_titles", "distinct_topics", "title_lengths_ok", "angles_present",
-                  "no_banned_phrases", "no_unsupported_promises", "no_absolutes", "no_overstatement",
-                  "no_copied_labels"):
-            if r["quality"].get(k) is False:
-                counts[f"quality:{k}"] = counts.get(f"quality:{k}", 0) + 1
-    return counts
+    for a in attempts:
+        for code in {p["code"] for p in a["validation"]["problems"]}:
+            counts[code] = counts.get(code, 0) + 1
+    return dict(sorted(counts.items(), key=lambda kv: -kv[1]))
 
 
 def verdict(res: dict[str, Any], min_tps: float) -> str:
     fit = res.get("memory_fit") or {}
-    if res["grounded_runs"] < res["trials"]:
-        return "REJECT: not grounded in every trial"
-    if res.get("quality_passed_runs", res["trials"]) < res["trials"]:
-        return "REJECT: failed editorial quality checks"
     if res.get("thinking_leak_runs"):
         return "REJECT: reasoned despite think=false (check which weights the tag points to)"
+    if res["human_review"]:
+        return f"REJECT: {res['human_review']}/{res['trials']} trials still failed after one retry (human review)"
     if (res["median_tokens_per_s"] or 0) < min_tps:
         return f"REJECT: slower than {min_tps} tokens/s"
     if fit.get("gpu_percent", 0) < 100:
         return "USABLE WITH CAUTION: partly on CPU/RAM (slower, uses system RAM)"
-    return "PASS: fully on GPU, grounded, fast enough"
+    return ("PASS (automatic checks only; manual audit decides usefulness): every trial accepted, "
+            f"{res['accepted_after_retry']} after a retry")
 
 
 def main() -> int:
@@ -663,8 +830,8 @@ def main() -> int:
         print(f"Ollama not reachable at {base}: {exc}", file=sys.stderr)
         return 1
 
-    report: dict[str, Any] = {"note": "evidence is synthetic; measures fit, speed and grounding only. The model writes titles, "
-                              "angles and citations; every figure in rendered_ideas is copied from evidence by code.",
+    report: dict[str, Any] = {"note": "evidence is synthetic. v4: the model only groups evidence and drafts titles; every reason "
+                              "and figure in final_ideas is written by code from the evidence. One retry per trial.",
                               "prompt_version": PROMPT_VERSION,
                               "results": [], "missing": []}
     for model in [m.strip() for m in args.models.split(",") if m.strip()]:
@@ -674,7 +841,9 @@ def main() -> int:
         res = benchmark_model(http, base, model, args.trials, args.num_ctx, args.num_predict)
         res["verdict"] = verdict(res, args.min_tps)
         report["results"].append(res)
-        print(f"{model}: {res['verdict']} | {res['median_tokens_per_s']} tok/s | fit {res['memory_fit']}")
+        print(f"{model}: {res['verdict']} | first try {res['accepted_first_try']}, after retry "
+              f"{res['accepted_after_retry']}, human review {res['human_review']} | "
+              f"{res['median_tokens_per_s']} tok/s | fit {res['memory_fit']}")
 
     Path(args.out).write_text(json.dumps(report, indent=2), encoding="utf-8")
     print(f"Report: {Path(args.out).resolve()}")
