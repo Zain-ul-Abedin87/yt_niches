@@ -32,11 +32,11 @@ Test suite: 118 tests passing on Python 3.12.3 and 3.13.18 (at commit time).
 | Dashboard, 14 sections, responsive | yes | yes | yes; checked in Chromium at 1280 px and 390 px with mock data, no console errors | no | — |
 | Automation: `cli daily`, `run_daily.ps1`, Task Scheduler | yes | yes (`run_daily`) | partly: PowerShell not run (no Windows here) | **no** | — |
 | In-app alerts (no e-mail/push integration) | yes | yes | yes | no | — |
-| Local MCP server (15 tools, read-only default) | yes | yes | yes: real stdio subprocess; `claude mcp list` → Connected (Claude Code 2.1.346, Linux) | **no**: not checked on Windows | — |
+| Local MCP server (15 tools, read-only default) | yes | yes | yes: real stdio subprocess; `claude mcp list` → Connected (Claude Code 2.1.346, Linux) | **no**: not checked on Windows | owner + Google: tool results go to Anthropic as part of the chat (POLICY_COMPLIANCE row 51, question 12) |
 | `youtube-business-expert` skill | yes | n/a | not exercised in a separate session | no | — |
 | docs/OPEN_SOURCE_RESEARCH.md | yes | n/a | n/a | n/a | — |
 | docs/REFERENCE_CHANNEL_FUTURESTECH.md | framework only; **no analysis yet** | n/a | n/a | n/a | owner: watch videos (free) or approve vidIQ/NexLev credits |
-| Privacy policy page (III.A.2) | **no** | — | — | — | to-do before any Google audit |
+| Privacy policy page (III.A.2) + accept-before-use gate | yes (`/privacy`, footer link on every page) | yes | yes: gate redirects until accepted; `/api` stays open; no response sets a cookie | no | owner: read and edit the text before any Google audit |
 
 ## Validation
 
@@ -49,7 +49,7 @@ Test suite: 118 tests passing on Python 3.12.3 and 3.13.18 (at commit time).
 ## Your next steps (in order)
 
 1. `git pull`, then `.venv\Scripts\pip install -r requirements.txt` (adds `mcp`).
-2. `.venv\Scripts\python -m backend.app.cli init-db` (applies migration `4ec016654b26`; the daily task also backs up the database first).
+2. `.venv\Scripts\python -m backend.app.cli init-db` (applies migrations `4ec016654b26` and `3439610a1a9e`; the daily task also backs up the database first). The first time you open the dashboard it shows the privacy page. Read it and accept it.
 3. `.venv\Scripts\python -m backend.app.cli seed-profiles`. Check that:
    - both owned channels say `added` or `refreshed`, not `mismatch`;
    - the FuturesTech line shows the channel ID and title you expect. Record them in `docs/REFERENCE_CHANNEL_FUTURESTECH.md`.
@@ -72,8 +72,7 @@ Test suite: 118 tests passing on Python 3.12.3 and 3.13.18 (at commit time).
 
 ## Checkpoint (resume here)
 
-Last completed: research platform (profiles, discovery, reports, dashboard, MCP server, skill, docs).
+Last completed: research platform (profiles, discovery, reports, dashboard, MCP server, skill, docs) and the privacy page + gate.
 Next engineering actions that don't need approval:
-1. Privacy policy page in the dashboard (III.A.2).
-2. A JSON API for discovery, notes and reports, mirroring the dashboard forms (currently `/api` covers channels, performance, jobs and quota only).
-3. Export and backup commands for user-entered data (profiles, notes, queries), so they survive a database restore.
+1. A JSON API for discovery, notes and reports, mirroring the dashboard forms (currently `/api` covers channels, performance, jobs and quota only).
+2. Export and backup commands for user-entered data (profiles, notes, queries), so they survive a database restore.

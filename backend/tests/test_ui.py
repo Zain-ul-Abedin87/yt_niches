@@ -1,5 +1,4 @@
 """Dashboard pages render with empty and seeded data; forms work; nothing derived or secret leaks."""
-import re
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -7,7 +6,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 
 from backend.app.main import create_app
-from backend.app.models import Alert, Channel, DiscoveryQuery, ResearchNote, ResearchTopic
+from backend.app.models import Alert, Channel, DiscoveryQuery, ResearchTopic
 from backend.app.ui import NAV, render_markdown
 
 A = "UC" + "a" * 22

@@ -26,6 +26,19 @@ def create_app(run_migrations: bool = True) -> FastAPI:
     app.include_router(router)
     app.include_router(ui_router)
 
+    # Developer Policies III.A.2: agree to the privacy policy before using the dashboard.
+    @app.middleware("http")
+    async def privacy_gate(request, call_next):
+        path = request.url.path
+        open_paths = ("/privacy", "/ui/privacy/accept", "/api", "/docs", "/openapi.json", "/redoc")
+        if get_settings().require_privacy_acceptance and not path.startswith(open_paths):
+            from .db import session_scope
+            from .ui import privacy_accepted
+            with session_scope() as s:
+                if not privacy_accepted(s):
+                    return RedirectResponse("/privacy", status_code=303)
+        return await call_next(request)
+
     @app.post("/ui/channels")
     def ui_add_channel(url: str = Form(...), niche_label: str = Form(""), target_markets: str = Form(""),
                        session: Session = Depends(get_session)):

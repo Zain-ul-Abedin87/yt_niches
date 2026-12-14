@@ -41,6 +41,9 @@ class Settings(BaseSettings):
     # Read-only unless this is true. Write tools: create_research_note,
     # discover_emerging_channels (spends quota), generate_research_report.
     mcp_allow_writes: bool = False
+    # Developer Policies III.A.2: users must agree to the privacy policy before using
+    # the dashboard. Only switch off for automated tests.
+    require_privacy_acceptance: bool = True
     log_level: str = "INFO"
 
     # ---- Hardware profile: HP Victus 15-fa1xxx -------------------------------

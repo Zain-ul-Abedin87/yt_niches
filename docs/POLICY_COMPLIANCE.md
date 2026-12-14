@@ -216,7 +216,7 @@ Built under the "no derived metrics" decision. Each row says what the code does,
 | 48 | Research briefs and reports | **Allowed for up to 30 days** (row 31) | R-STORE | Built by code from stored records; facts, observed data, observations, hypotheses, recommendations and missing evidence in separate sections; deleted after 30 days because they quote API data. |
 | 49 | "Changes since the previous report" | **Allowed** (my reading): lists records first stored after the previous report's date | — | Set difference on our own record dates; no figure is compared. |
 | 50 | Ignored channels keep their channel ID (title and other API fields scrubbed after 30 days) so they aren't re-alerted | **Unclear** (Google question 10) | III.E.4.d | ID kept; everything else follows the 30-day rule. |
-| 51 | Local MCP server exposing stored data to Claude Code | **Allowed** (my reading): same data, same user, same machine; no third party | III.D.1.c | Read-only by default; no SQL; live searches only with the owner's stored queries. Claude is told not to compute derived figures from it (skill + server instructions). |
+| 51 | Local MCP server exposing stored data to Claude Code | **Unclear** (Google question 12). Correction 2026-12-14: an earlier version of this row said "no third party". That was wrong: Claude Code sends tool results to Anthropic's API as part of the conversation, so stored API data leaves the machine when the owner uses these tools. | III.A.2.e (disclosure); API Services Terms §7 (describe sharing with third parties) | Disclosed in the privacy policy. Read-only by default; no SQL; live searches only with the owner's stored queries. Claude is told not to compute derived figures from it (skill + server instructions). Don't register the server until you've decided on this. |
 | 52 | Video thumbnails shown on Creative References | **Allowed** (thumbnail URLs from the API, displayed with a link to the video) | R-DISPLAY | Not downloaded or modified. |
 | 53 | Recurring subjects across titles; audience questions from comments | **Not built**: Stage B, blocked | rows 37–38 | Briefs list them under "Missing evidence". |
 
@@ -243,6 +243,7 @@ Built under the "no derived metrics" decision. Each row says what the code does,
 9. Is choosing a fixed sentence based on whether more than one dated observation of a channel is stored (row 45), with no figure shown, a derived metric?
 10. May an API client keep a channel ID beyond 30 days solely to remember that the user chose to ignore that channel (row 50)?
 11. Is storing the position at which `search.list` returned a video (row 41) "API data" subject to the 30-day rule? (We treat it as such and delete it.)
+12. May the owner pass stored API data (titles, raw figures) to an AI assistant (Claude, run by Anthropic) for their own research, if this is disclosed in the privacy policy (row 51)? Neither the Developer Policies nor the API Services Terms (both last updated 2026-11-06) mention AI assistants; I searched both for "artificial intelligence", "machine learning", "train" and "third part".
 
 ## Open compliance to-dos (not yet done)
 

@@ -26,7 +26,7 @@ from .analyzers.performance import channel_video_performance, derived_approved, 
 from .api.routes import get_session
 from .config import get_settings
 from .models import (
-    CLASSIFICATIONS, NOTE_KINDS, Alert, Channel, DiscoveryHit, DiscoveryQuery, Niche,
+    AppSetting, CLASSIFICATIONS, NOTE_KINDS, Alert, Channel, DiscoveryHit, DiscoveryQuery, Niche,
     QuotaUsage, Report, ResearchJob, ResearchNote, ResearchTopic, Video, VideoSnapshot, utcnow,
 )
 from .services.discovery import (
@@ -317,6 +317,32 @@ def quota_page(request: Request, session: Session = Depends(get_session)):
 @router.get("/settings", response_class=HTMLResponse)
 def settings_page(request: Request, session: Session = Depends(get_session)):
     return _page(request, "settings.html", {"s": get_settings()}, session)
+
+
+PRIVACY_VERSION = "2026-12-14"
+PRIVACY_KEY = "privacy_policy_accepted"
+
+
+def privacy_accepted(session: Session) -> str | None:
+    """Acceptance time if the current policy version was agreed to, else None."""
+    row = session.get(AppSetting, PRIVACY_KEY)
+    if row and row.value and row.value.startswith(PRIVACY_VERSION + "|"):
+        return row.value.split("|", 1)[1]
+    return None
+
+
+@router.get("/privacy", response_class=HTMLResponse)
+def privacy_page(request: Request, session: Session = Depends(get_session)):
+    return _page(request, "privacy.html", {"accepted": privacy_accepted(session), "version": PRIVACY_VERSION},
+                 session)
+
+
+@router.post("/ui/privacy/accept")
+def ui_privacy_accept(session: Session = Depends(get_session)):
+    row = session.get(AppSetting, PRIVACY_KEY) or AppSetting(key=PRIVACY_KEY)
+    row.value = f"{PRIVACY_VERSION}|{utcnow().strftime('%Y-%m-%d %H:%M UTC')}"
+    session.add(row)
+    return _back("/", "Privacy policy accepted")
 
 
 # ---- form handlers ---------------------------------------------------------------

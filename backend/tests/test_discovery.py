@@ -4,7 +4,7 @@ from datetime import date, datetime, timedelta, timezone
 import pytest
 from sqlalchemy import func, select
 
-from backend.app.models import Alert, Channel, ChannelSnapshot, DiscoveryHit, DiscoveryQuery, Video
+from backend.app.models import Alert, Channel, ChannelSnapshot, DiscoveryHit, Video
 from backend.app.services.discovery import (
     InvalidQuery, add_query, due_queries, evidence_statement, list_emerging, refresh_observed_channels,
     run_discovery,

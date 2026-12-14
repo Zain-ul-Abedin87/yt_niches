@@ -1,0 +1,37 @@
+{% extends "base.html" %}{% block title %}Privacy policy{% endblock %}{% block body %}
+<h1>Privacy policy</h1>
+<p class="muted">Version {{ version }}. Applies to this local copy of YT Intelligence, run by its owner on their own computer.</p>
+{% if not accepted %}<p class="msg">Please read and agree to this policy before using the dashboard (YouTube API Developer Policies III.A.2).</p>{% endif %}
+
+<h2>This tool uses YouTube API Services</h2>
+<p>It reads public data through the YouTube Data API v3. By using it you agree to be bound by the
+<a href="https://www.youtube.com/t/terms" rel="noopener">YouTube Terms of Service</a>. Google's handling of data is described in the
+<a href="http://www.google.com/policies/privacy" rel="noopener">Google Privacy Policy</a>.</p>
+
+<h2>What it accesses, collects and stores</h2>
+<ul>
+<li><strong>Public YouTube data</strong>, through an API key and no Google login: titles, descriptions, IDs, publish dates, durations, thumbnail URLs, public subscriber, view and video counts of channels and videos, and the results of searches you enter. It does not access YouTube Analytics, private videos or any user's account (no OAuth, so no "Authorized Data").</li>
+<li><strong>What you enter</strong>: channel profiles, classifications, research notes, saved searches and topics.</li>
+<li><strong>The tool's own records</strong>: job history, API quota usage and log files (<code>logs\</code>, deleted after 30 days).</li>
+<li><strong>Your API key</strong>, in the <code>.env</code> file on this computer. It is never shown in the dashboard, logs or tool outputs.</li>
+</ul>
+<p>Everything is stored on this computer, in <code>data\yti.db</code> (SQLite), <code>logs\</code> and <code>database\backups\</code>. The dashboard sets no cookies.</p>
+
+<h2>How long it keeps data</h2>
+<p>YouTube data is deleted or refreshed within 30 days, as the YouTube API Developer Policies require: statistics snapshots, search results, alerts and reports older than 30 days are deleted, and channel details not refreshed for 30 days are removed. Your own notes, profiles and searches stay until you delete them.</p>
+
+<h2>How it uses and shares data</h2>
+<ul>
+<li>Data is used only to show research to the owner of this computer. Nothing is sold, and no advertising is shown or served.</li>
+<li><strong>Google/YouTube</strong> receives the API requests: your search words, channel and video IDs, and your API key.</li>
+<li><strong>Your browser</strong> loads video thumbnails directly from YouTube's image servers when a page shows them.</li>
+<li><strong>Anthropic (Claude)</strong>: only if you connect Claude Code to this tool's MCP server. Whatever the tools return (stored titles, raw figures, your notes) becomes part of your Claude conversation and is sent to Anthropic. That's off unless you register the server (docs/MCP_SETUP.md).</li>
+<li>No other third party receives data from this tool.</li>
+</ul>
+
+<h2>Deleting data</h2>
+<p>Stop the dashboard and delete <code>data\yti.db</code> and the files in <code>database\backups\</code> and <code>logs\</code>. That removes everything the tool stored. Individual channels can be deleted through the API (<code>DELETE /api/channels/{id}</code>).</p>
+
+{% if not accepted %}<form method="post" action="/ui/privacy/accept"><button>I have read and agree to this privacy policy</button></form>
+{% else %}<p class="muted">Agreed on {{ accepted }}.</p>{% endif %}
+{% endblock %}

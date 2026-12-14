@@ -1,8 +1,13 @@
 # Connecting Claude Code to the research database (local MCP server)
 
 The platform ships a local MCP server (`backend/app/mcp_server.py`). Claude Code starts it
-on your PC and talks to it over stdin/stdout. Nothing listens on a network port and nothing
-leaves your machine except the YouTube API calls the platform already makes.
+on your PC and talks to it over stdin/stdout. Nothing listens on a network port.
+
+**Data does leave your PC when you use it:** whatever a tool returns (titles, raw figures, your
+notes) becomes part of your Claude conversation and is sent to Anthropic's API, like anything
+else you show Claude. Whether YouTube's policies allow passing stored API data to an AI
+assistant is an open question (POLICY_COMPLIANCE.md, row 51 and Google question 12). Decide
+on that before registering the server. The privacy policy page discloses it.
 
 ## What Claude can and can't do through it
 
