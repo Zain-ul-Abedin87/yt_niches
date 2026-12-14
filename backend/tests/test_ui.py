@@ -177,3 +177,70 @@ def test_video_observations_api(tc, fake, session):
     body = tc.get(f"/api/channels/{ch.id}/video-observations").json()
     assert len(body["dates"]) == 1 and body["videos"][0]["views_by_date"] == [120]
     assert tc.get("/api/channels/9999/video-observations").status_code == 404
+
+
+def test_search_youtube_now_from_video_research(tc, fake, session):
+    from backend.app.models import DiscoveryHit, DiscoveryQuery
+    fake.add_channel(A, "newgun", subs="4321")
+    fake.add_video(A, "AAAAAAAAAA1", 1234, _iso(3), duration="PT1H2M3S")
+    fake.add_video(A, "AAAAAAAAAA2", 55, _iso(4))
+    fake.search_results["lever action"] = ["AAAAAAAAAA2", "AAAAAAAAAA1"]
+    form = {"query_text": "lever action", "region_code": "US", "relevance_language": "en",
+            "published_within_days": "", "max_results": "10", "order": "viewCount", "video_duration": "long"}
+    r = tc.post("/ui/videos/search", data=form, follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"].startswith("/videos?search=")
+    page = tc.get(r.headers["location"]).text
+    assert "Searched YouTube: 2 results" in page and "1 search unit used" in page
+    # API order kept (AAAAAAAAAA2 was returned first), raw figures and duration shown
+    assert page.index("Video AAAAAAAAAA2") < page.index("Video AAAAAAAAAA1")
+    assert "1,234" in page and "1:02:03" in page and "4,321 subscribers" in page and "Track (collect uploads daily)" in page
+    search_call = [p for res, p in fake.calls if res == "search"][-1]
+    assert search_call["order"] == "viewCount" and search_call["videoDuration"] == "long"
+    assert "publishedAfter" not in search_call and search_call["maxResults"] == "10"
+    q = session.scalar(select(DiscoveryQuery))
+    assert q.schedule == "manual" and q.video_duration == "long" and q.created_by == "user"
+
+    # the same search again within 20 h spends nothing and shows the stored results
+    n_search = sum(1 for res, _ in fake.calls if res == "search")
+    page = tc.post("/ui/videos/search", data=form, follow_redirects=True).text
+    assert "no quota was spent" in page and "Video AAAAAAAAAA1" in page
+    assert sum(1 for res, _ in fake.calls if res == "search") == n_search
+    # changed settings run it, and the saved search takes the new settings
+    page = tc.post("/ui/videos/search", data=form | {"video_duration": "any", "order": "date"},
+                   follow_redirects=True).text
+    assert "settings were updated" in page
+    assert sum(1 for res, _ in fake.calls if res == "search") == n_search + 1
+    assert "videoDuration" not in [p for res, p in fake.calls if res == "search"][-1]
+    # "Search again" forces a fresh run; earlier runs stay reachable
+    page = tc.post("/ui/videos/search", data=form | {"again": "1"}, follow_redirects=True).text
+    assert "Searched YouTube" in page and "Earlier runs of this search" in page
+    session.expire_all()
+    assert session.query(DiscoveryHit).count() == 6
+    assert tc.get(f"/videos?search={q.id}&run=2").status_code == 200
+    # bad input saves nothing
+    page = tc.post("/ui/videos/search", data=form | {"query_text": "x", "video_duration": "huge"},
+                   follow_redirects=True).text
+    assert "Search not run" in page and session.query(DiscoveryQuery).count() == 1
+
+
+def test_query_api_accepts_video_duration(tc, fake):
+    r = tc.post("/api/discovery/queries", json={"query_text": "lever action", "video_duration": "medium",
+                                                "order": "viewCount"})
+    assert r.status_code == 201, r.text
+    assert r.json()["video_duration"] == "medium" and r.json()["order"] == "viewCount"
+
+
+def test_cli_search_prints_results_in_api_order(monkeypatch, client, fake, capsys):
+    import backend.app.cli as cli
+    import backend.app.services.runtime as runtime
+    monkeypatch.setattr(runtime, "build_client", lambda *a, **k: client)
+    fake.add_channel(A, "newgun")
+    fake.add_video(A, "AAAAAAAAAA1", 1234, _iso(3))
+    fake.add_video(A, "AAAAAAAAAA2", 55, _iso(4))
+    fake.search_results["lever action"] = ["AAAAAAAAAA2", "AAAAAAAAAA1"]
+    assert cli.main(["search", "lever action", "--region", "", "--length", "medium"]) == 0
+    out = capsys.readouterr().out
+    assert "Searched YouTube: 2 results" in out and out.index("AAAAAAAAAA2") < out.index("AAAAAAAAAA1")
+    assert "1,234" in out and "/videos?search=" in out
+    call = [p for res, p in fake.calls if res == "search"][-1]
+    assert "regionCode" not in call and call["videoDuration"] == "medium"

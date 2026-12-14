@@ -44,7 +44,7 @@ def query(q: DiscoveryQuery) -> dict:
     return {"id": q.id, "query": q.query_text, "niche": q.niche.name if q.niche else None,
             "region": q.region_code, "language": q.relevance_language,
             "published_within_days": q.published_within_days, "max_results": q.max_results, "order": q.order,
-            "schedule": q.schedule, "enabled": q.enabled, "created_by": q.created_by,
+            "video_duration": q.video_duration or "any", "schedule": q.schedule, "enabled": q.enabled, "created_by": q.created_by,
             "last_run_at": iso(q.last_run_at)}
 
 

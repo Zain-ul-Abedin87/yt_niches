@@ -1,5 +1,49 @@
-{% extends "base.html" %}{% from "_macros.html" import dt %}{% block title %}Video Research{% endblock %}{% block body %}
+{% extends "base.html" %}{% from "_macros.html" import dt, dur, n, review_buttons %}{% block title %}Video Research{% endblock %}{% block body %}
 <h1>Video Research</h1>
+
+<h2>Search YouTube now</h2>
+<form method="post" action="/ui/videos/search" class="card">
+<div class="row"><input name="query_text" placeholder="the words you'd type into YouTube" size="44" required maxlength="256"
+ value="{{ live.query.query_text if live else '' }}">
+<button>Search YouTube</button></div>
+<div class="row">
+<label>Region <input name="region_code" value="{{ live.query.region_code or '' if live else 'US' }}" size="3"></label>
+<label>Language <input name="relevance_language" value="{{ live.query.relevance_language or '' if live else 'en' }}" size="3"></label>
+<label>Published in the last <input name="published_within_days" value="{{ (live.query.published_within_days or '') if live else 30 }}" size="4"> days</label>
+<label>Length <select name="video_duration">{% for k, label in durations.items() %}<option value="{{ k or 'any' }}"{% if live and live.query.video_duration == k %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+<label>Order <select name="order">{% for k, label in orders.items() %}<option value="{{ k }}"{% if live and live.query.order == k %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+<label>Results <input name="max_results" value="{{ live.query.max_results if live else 25 }}" size="3"></label>
+<input name="niche" placeholder="niche (optional)" list="niches" value="{{ live.query.niche.name if live and live.query.niche else '' }}"><datalist id="niches">{% for x in niches %}<option value="{{ x }}">{% endfor %}</datalist>
+</div>
+<p class="muted">One search costs 1 unit of the separate search allowance ({{ search_left }} of {{ search_budget }} left today, Pacific time), plus about 2 ordinary units to read the videos and channels it returns. The same search within 20 hours shows the stored results instead of spending again. Leave "days" empty (or 0) for no date limit. Length and order are YouTube's own search filters.</p>
+</form>
+
+{% if live %}
+<h2>Results for "{{ live.query.query_text }}"</h2>
+<p class="muted">{{ live.query.region_code or "any region" }} · {{ live.query.relevance_language or "any language" }} · {{ durations[live.query.video_duration] }} · order: {{ orders.get(live.query.order, live.query.order) }}{% if live.observed_at %} · searched {{ dt(live.observed_at) }} UTC{% endif %}
+ · <a href="/keywords/{{ live.query.id }}">saved search</a></p>
+{% if live.runs|length > 1 %}<p class="muted">Earlier runs of this search: {% for r in live.runs %}{% if loop.index0 == run %}<strong>{{ dt(r) }}</strong>{% else %}<a href="/videos?search={{ live.query.id }}&run={{ loop.index0 }}">{{ dt(r) }}</a>{% endif %}{% if not loop.last %} · {% endif %}{% endfor %}</p>{% endif %}
+<form method="post" action="/ui/videos/search" class="inline">
+{% for f, v in [("query_text", live.query.query_text), ("region_code", live.query.region_code or ""), ("relevance_language", live.query.relevance_language or ""), ("published_within_days", live.query.published_within_days or ""), ("max_results", live.query.max_results), ("order", live.query.order), ("video_duration", live.query.video_duration or "any")] %}<input type="hidden" name="{{ f }}" value="{{ v }}">{% endfor %}
+<input type="hidden" name="again" value="1"><button>Search again now (1 search unit)</button></form>
+<div class="tbl"><table><tr><th class="num">Pos.</th><th>Video</th><th>Length</th><th>Published (UTC)</th><th class="num">Views</th><th class="num">Likes</th><th class="num">Comments</th><th>Channel</th></tr>
+{% for r in live.rows %}{% set s = r.video_snapshot %}{% set c = r.channel %}{% set cs = r.channel_snapshot %}<tr>
+<td class="num">{{ r.position }}</td>
+<td>{% if r.video and r.video.thumbnail_url %}<img src="{{ r.video.thumbnail_url }}" alt="" width="120" loading="lazy"><br>{% endif %}<a href="https://www.youtube.com/watch?v={{ r.youtube_video_id }}" rel="noopener">{{ r.title or r.youtube_video_id }}</a></td>
+<td>{{ dur(r.video.duration_seconds) if r.video else "—" }}</td>
+<td>{{ dt(r.published_at) }}</td>
+<td class="num">{{ n(s.view_count) if s else "—" }}</td><td class="num">{{ n(s.like_count) if s else "—" }}</td><td class="num">{{ n(s.comment_count) if s else "—" }}{% if s %}<br><span class="muted">collected {{ dt(s.collected_at) }}</span>{% endif %}</td>
+<td>{% if c %}<a href="/channels/{{ c.id }}">{{ c.title or c.youtube_channel_id }}</a> <span class="tag">{{ c.tracking_status }}</span>
+{% if cs %}<br><span class="muted">{% if cs.subscriber_count_hidden %}subscribers hidden{% else %}{{ n(cs.subscriber_count) }} subscribers{% endif %} · {{ n(cs.video_count) }} videos · {{ dt(cs.collected_at) }}</span>{% endif %}
+{% if not c.is_owned %}<br>{{ review_buttons(c, "/videos?search=" ~ live.query.id) }}{% endif %}
+{% else %}<span class="muted">{{ r.youtube_channel_id }}</span>{% endif %}</td></tr>
+{% else %}<tr><td colspan="8" class="muted">No results stored for this search (it hasn't run, returned nothing, or its results are older than 30 days and were deleted).</td></tr>{% endfor %}</table></div>
+<p class="muted">Shown in the order YouTube returned them. Every figure is the raw public value with the time it was collected; nothing is compared, scored or re-sorted. Ignored channels' videos aren't read, so their figures show "—".</p>
+{% endif %}
+
+{% if recent %}<h2>Recent searches</h2>
+<p>{% for rq in recent %}<a href="/videos?search={{ rq.id }}">{{ rq.query_text }}</a> <span class="muted">({{ rq.region_code or "any" }}, {{ dt(rq.last_run_at) }})</span>{% if not loop.last %} · {% endif %}{% endfor %}</p>{% endif %}
+
 <h2>Search videos already collected</h2>
 <form method="get" class="row"><input name="q" value="{{ q }}" placeholder="words in title or description" size="40"><button>Search stored videos</button></form>
 <p class="muted">Searches the local database only. Costs no quota.</p>
@@ -7,15 +51,5 @@
 {% for v, s in rows %}<tr><td>{% if v.thumbnail_url %}<img src="{{ v.thumbnail_url }}" alt="" width="120" loading="lazy"><br>{% endif %}<a href="https://www.youtube.com/watch?v={{ v.youtube_video_id }}" rel="noopener">{{ v.title }}</a></td>
 <td><a href="/channels/{{ v.channel_id }}">{{ v.channel.title }}</a></td><td>{{ dt(v.published_at) }}</td>
 <td class="num">{{ "{:,}".format(s.view_count) if s and s.view_count is not none else "—" }}</td><td>{{ dt(s.collected_at) if s else "—" }}</td></tr>
-{% else %}<tr><td colspan="5" class="muted">No stored video matches "{{ q }}". Search YouTube below to collect some.</td></tr>{% endfor %}</table></div>{% endif %}
-<h2>Search YouTube (1 search unit)</h2>
-<form method="post" action="/ui/queries" class="row card">
-<input name="query_text" placeholder="your search words" size="40" required>
-<input name="niche" placeholder="niche" list="niches"><datalist id="niches">{% for n in niches %}<option value="{{ n }}">{% endfor %}</datalist>
-<label>Region <input name="region_code" value="US" size="3"></label><label>Language <input name="relevance_language" value="en" size="3"></label>
-<label>Published within days <input name="published_within_days" value="30" size="4"></label>
-<select name="order"><option value="relevance">relevance</option><option value="date">newest</option></select>
-<input type="hidden" name="max_results" value="25"><input type="hidden" name="schedule" value="manual"><input type="hidden" name="run_now" value="1">
-<button>Search and save results</button></form>
-<p class="muted">Uses the official search.list endpoint. The search is saved on Keyword Research so you can repeat or schedule it.</p>
+{% else %}<tr><td colspan="5" class="muted">No stored video matches "{{ q }}". Search YouTube above to collect some.</td></tr>{% endfor %}</table></div>{% endif %}
 {% endblock %}

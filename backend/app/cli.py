@@ -9,6 +9,7 @@
     python -m backend.app.cli add-query "bug out bag" --markets US,GB,CA,AU   # one search, several markets
     python -m backend.app.cli compare-markets "bug out bag"   # latest results per market, no quota
     python -m backend.app.cli discover               # run due scheduled queries (quota-aware)
+    python -m backend.app.cli search "lever action rifle" --length long   # search YouTube now, print results
     python -m backend.app.cli refresh-observed       # daily raw observation of discovered channels
     python -m backend.app.cli report emerging_discovery
     python -m backend.app.cli daily                  # everything the scheduled task runs
@@ -80,8 +81,21 @@ def _main(argv: list[str] | None) -> int:
     aq.add_argument("--language", default="en")
     aq.add_argument("--within-days", type=int, default=30, help="publishedAfter window; 0 = no filter")
     aq.add_argument("--max-results", type=int, default=25)
-    aq.add_argument("--order", default="relevance", choices=["relevance", "date"])
+    aq.add_argument("--order", default="relevance", choices=["relevance", "date", "viewCount"])
+    aq.add_argument("--length", default="any", choices=["any", "short", "medium", "long"],
+                    help="YouTube's videoDuration filter: short < 4 min, medium 4-20 min, long > 20 min")
     aq.add_argument("--schedule", default="manual", choices=["manual", "daily", "weekly"])
+    se = sub.add_parser("search", help="Search YouTube now with words you type and print the results in API order "
+                                       "(1 search unit; the same search within 20 h shows stored results)")
+    se.add_argument("text")
+    se.add_argument("--region", default="US", help="two-letter country code, or '' for any region")
+    se.add_argument("--language", default="en", help="relevanceLanguage, or '' for any language")
+    se.add_argument("--within-days", type=int, default=30, help="publishedAfter window; 0 = no filter")
+    se.add_argument("--max-results", type=int, default=25)
+    se.add_argument("--order", default="relevance", choices=["relevance", "date", "viewCount"])
+    se.add_argument("--length", default="any", choices=["any", "short", "medium", "long"])
+    se.add_argument("--niche")
+    se.add_argument("--again", action="store_true", help="spend 1 search unit even if it ran in the last 20 hours")
     sub.add_parser("list-queries", help="List stored discovery queries")
     cm = sub.add_parser("compare-markets", help="Latest stored results of one search in each market it was saved for")
     cm.add_argument("text")
@@ -237,6 +251,28 @@ def _main(argv: list[str] | None) -> int:
         print(json.dumps(asdict(r), indent=2, default=str))
         return 0 if r.status == "succeeded" else 2
 
+    if args.cmd == "search":
+        from .services.discovery import InvalidQuery
+        from .services.video_search import latest_run_results, live_search
+        with session_scope() as s:
+            try:
+                ls = live_search(s, client, args.text, niche=args.niche, region_code=args.region or None,
+                                 relevance_language=args.language or None,
+                                 published_within_days=args.within_days or None, max_results=args.max_results,
+                                 order=args.order, video_duration=args.length, again=args.again)
+            except InvalidQuery as exc:
+                print(f"Not run: {exc}", file=sys.stderr)
+                return 2
+            print(ls.message)
+            res = latest_run_results(s, ls.query.id)
+            for r in res.rows if res else []:
+                vs, c = r.video_snapshot, r.channel
+                views = f"{vs.view_count:,}" if vs and vs.view_count is not None else "-"
+                print(f"{r.position:>3}  {r.youtube_video_id}  views {views:>12}  "
+                      f"{(c.title if c else r.youtube_channel_id)[:40]:<40}  {(r.title or '')[:70]}")
+            print(f"Saved as search #{ls.query.id}; dashboard: /videos?search={ls.query.id}")
+        return 0 if ls.result is None or not ls.result.errors else 2
+
     if args.cmd == "refresh-observed":
         from .services.discovery import refresh_observed_channels
         with session_scope() as s:
@@ -380,7 +416,8 @@ def _offline(args) -> int:
             q, created = add_query(s, args.text, niche=args.niche, region_code=args.region,
                                    relevance_language=args.language,
                                    published_within_days=args.within_days or None,
-                                   max_results=args.max_results, order=args.order, schedule=args.schedule)
+                                   max_results=args.max_results, order=args.order, schedule=args.schedule,
+                                   video_duration=args.length)
             print(f"{'Added' if created else 'Already stored'}: #{q.id} \"{q.query_text}\" ({q.schedule})")
         return 0
     if args.cmd == "list-queries":

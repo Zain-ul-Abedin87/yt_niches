@@ -9,7 +9,7 @@ Each column means exactly this:
 - **Live validated**: run against the real YouTube API with the owner's key. Only the owner's PC has the key, and **nothing below is live validated yet.**
 - **Awaiting approval**: blocked on Google or on the owner.
 
-Test suite: 206 tests passing on Python 3.12.3 and 3.13.18 (at commit time).
+Test suite: 209 tests passing on Python 3.12.3 and 3.13.18 (at commit time).
 
 ## Feature matrix
 
@@ -25,6 +25,7 @@ Test suite: 206 tests passing on Python 3.12.3 and 3.13.18 (at commit time).
 | Classification, review actions, relationships, notes | yes | yes | yes | n/a (no API) | — |
 | Discovery: user searches → channels, hits, alerts | yes | yes | yes | **no** | — |
 | Daily raw observation of discovered channels | yes | yes | yes | no | — |
+| Search YouTube now from Video Research (and `cli search`): typed words, YouTube's own length filter and order (relevance, newest, view count), results in API order with raw views, likes, comments, length and channel figures, Track/Ignore on each channel, earlier runs kept; the same search within 20 h shows stored results instead of spending | yes | yes | yes | **no** | — |
 | Track a discovered channel: its uploads are collected daily; "Collect uploads now" button (one channel, about 3 units); tracked count and daily quota estimate on Emerging Channels | yes | yes | yes | no | — |
 | Raw view counts by collection date (channel page, `GET /api/channels/{id}/video-observations`): one column per day, raw values only | yes | yes | yes | no | — |
 | Emerging Channels page with evidence wording | yes | yes | yes (+ browser render) | no | Google Q9 (the "multiple observations" sentence) |

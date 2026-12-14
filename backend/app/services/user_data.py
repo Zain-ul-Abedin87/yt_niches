@@ -59,10 +59,12 @@ RESTORED_TITLE = "(restored from export: details load on the next collect)"
 PROFILE_FIELDS = ("purpose", "content_pillars", "target_audience", "title_guidelines",
                   "thumbnail_guidelines", "script_guidelines", "editing_guidelines")
 CHANNEL_LABEL_FIELDS = ("category_label", "niche_label", "target_markets", "source_url", "discovery_source")
-QUERY_FIELDS = ("published_within_days", "max_results", "order", "schedule", "enabled", "created_by")
+QUERY_FIELDS = ("published_within_days", "max_results", "order", "schedule", "enabled", "created_by",
+                "video_duration")
 SUBJECT_TYPES = ("channel", "video", "topic", "general")
 TOPIC_STATUSES = ("open", "parked", "done")
 SCHEDULES = ("manual", "daily", "weekly")
+ORDERS = ("relevance", "date", "viewCount")
 
 
 class UserDataError(ValueError):
@@ -256,8 +258,10 @@ def _check(doc: Any) -> dict:
     for i, q in enumerate(data.get("discovery_queries", [])):
         if not str(q.get("query_text") or "").strip():
             raise UserDataError(f"discovery_queries[{i}]: query_text is empty")
-        if q.get("schedule", "manual") not in SCHEDULES or q.get("order", "relevance") not in ("relevance", "date"):
+        if q.get("schedule", "manual") not in SCHEDULES or q.get("order", "relevance") not in ORDERS:
             raise UserDataError(f"discovery_queries[{i}]: bad schedule or order")
+        if q.get("video_duration") not in (None, "short", "medium", "long"):
+            raise UserDataError(f"discovery_queries[{i}]: bad video_duration")
     for i, n in enumerate(data.get("research_notes", [])):
         if n.get("subject_type") not in SUBJECT_TYPES or n.get("kind", "note") not in NOTE_KINDS:
             raise UserDataError(f"research_notes[{i}]: bad subject_type or kind")

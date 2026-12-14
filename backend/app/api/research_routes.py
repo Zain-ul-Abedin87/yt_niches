@@ -49,8 +49,9 @@ class QueryCreate(BaseModel):
     relevance_language: str | None = Field(default="en", max_length=8)
     published_within_days: int | None = Field(default=30, ge=1, le=3650)
     max_results: int = Field(default=25, ge=1, le=50)
-    order: Literal["relevance", "date"] = "relevance"
+    order: Literal["relevance", "date", "viewCount"] = "relevance"
     schedule: Literal["manual", "daily", "weekly"] = "manual"
+    video_duration: Literal["any", "short", "medium", "long"] | None = None
 
 
 class QueryUpdate(BaseModel):
@@ -74,7 +75,7 @@ def create_query(body: QueryCreate, session: Session = Depends(get_session)):
         q, created = add_query(session, body.query_text, niche=body.niche, region_code=body.region_code,
                                relevance_language=body.relevance_language,
                                published_within_days=body.published_within_days, max_results=body.max_results,
-                               order=body.order, schedule=body.schedule)
+                               order=body.order, schedule=body.schedule, video_duration=body.video_duration)
     except InvalidQuery as exc:
         raise _bad(exc) from exc
     return {**ser.query(q), "created": created}
@@ -107,7 +108,7 @@ class MarketQueriesCreate(BaseModel):
     niche: str | None = Field(default=None, max_length=128)
     published_within_days: int | None = Field(default=30, ge=1, le=3650)
     max_results: int = Field(default=25, ge=1, le=50)
-    order: Literal["relevance", "date"] = "relevance"
+    order: Literal["relevance", "date", "viewCount"] = "relevance"
     schedule: Literal["manual", "daily", "weekly"] = "manual"
 
 

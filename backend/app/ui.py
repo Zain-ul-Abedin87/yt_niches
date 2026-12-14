@@ -42,6 +42,7 @@ from .services.research import (
     get_profile, is_web_url, notes_for, relationships_for, remove_relationship, review_channel, upsert_profile,
 )
 from .services.observations import tracking_quota_estimate, video_observations
+from .services.video_search import DURATION_LABELS, ORDER_LABELS, latest_run_results, live_search, recent_searches
 from .services.runtime import build_client, build_quota
 
 templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
@@ -242,14 +243,40 @@ def emerging(request: Request, niche: str = "", status: str = "", created_after:
 
 
 @router.get("/videos", response_class=HTMLResponse)
-def videos(request: Request, q: str = "", session: Session = Depends(get_session)):
+def videos(request: Request, q: str = "", search: int | None = None, run: int = 0,
+           session: Session = Depends(get_session)):
     rows = []
     if q.strip():
         for v in search_stored_videos(session, q):
             snap = session.scalar(select(VideoSnapshot).where(VideoSnapshot.video_id == v.id)
                                   .order_by(VideoSnapshot.collected_at.desc()).limit(1))
             rows.append((v, snap))
-    return _page(request, "videos.html", {"q": q, "rows": rows, "niches": niche_names(session)}, session)
+    live = latest_run_results(session, search, run) if search else None
+    return _page(request, "videos.html", {
+        "q": q, "rows": rows, "niches": niche_names(session), "live": live, "run": run,
+        "recent": recent_searches(session), "durations": DURATION_LABELS, "orders": ORDER_LABELS,
+        "search_left": build_quota().remaining_today("search"),
+        "search_budget": get_settings().search_daily_budget,
+    }, session)
+
+
+@router.post("/ui/videos/search")
+def ui_video_search(query_text: str = Form(...), niche: str = Form(""), region_code: str = Form(""),
+                    relevance_language: str = Form(""), published_within_days: str = Form(""),
+                    max_results: int = Form(25), order: str = Form("relevance"), video_duration: str = Form("any"),
+                    again: str = Form(""), session: Session = Depends(get_session)):
+    """Search YouTube now with the typed words and show the results on Video Research."""
+    try:
+        ls = live_search(session, build_client(), query_text, niche=_opt(niche), region_code=_opt(region_code),
+                         relevance_language=_opt(relevance_language),
+                         # Empty or 0 = no date limit. (FastAPI turns an empty form field into the default,
+                         # so the default here is "" rather than 30; the page pre-fills 30.)
+                         published_within_days=_opt_int(published_within_days, "Published within (days)") or None,
+                         max_results=max_results, order=order, video_duration=video_duration, again=bool(again))
+    except Exception as exc:
+        session.rollback()
+        return _back("/videos", f"Search not run: {exc}")
+    return _back(f"/videos?search={ls.query.id}", ls.message)
 
 
 @router.get("/topics", response_class=HTMLResponse)
@@ -518,15 +545,16 @@ def ui_add_note(body: str = Form(...), subject_type: str = Form("general"), subj
 
 
 @router.post("/ui/queries")
-def ui_add_query(query_text: str = Form(...), niche: str = Form(""), region_code: str = Form("US"),
-                 relevance_language: str = Form("en"), published_within_days: str = Form("30"),
+def ui_add_query(query_text: str = Form(...), niche: str = Form(""), region_code: str = Form(""),
+                 relevance_language: str = Form(""), published_within_days: str = Form(""),
                  max_results: int = Form(25), order: str = Form("relevance"), schedule: str = Form("manual"),
-                 run_now: str = Form(""), session: Session = Depends(get_session)):
+                 video_duration: str = Form("any"), run_now: str = Form(""), session: Session = Depends(get_session)):
     try:
         q, created = add_query(session, query_text, niche=_opt(niche), region_code=_opt(region_code),
                                relevance_language=_opt(relevance_language),
-                               published_within_days=_opt_int(published_within_days, "Published within (days)"),
-                               max_results=max_results, order=order, schedule=schedule)
+                               published_within_days=_opt_int(published_within_days, "Published within (days)") or None,
+                               max_results=max_results, order=order, schedule=schedule,
+                               video_duration=video_duration)
         session.commit()
     except Exception as exc:
         session.rollback()
@@ -538,7 +566,7 @@ def ui_add_query(query_text: str = Form(...), niche: str = Form(""), region_code
 
 @router.post("/ui/queries/markets")
 def ui_add_market_queries(query_text: str = Form(...), markets: list[str] = Form([]), niche: str = Form(""),
-                          relevance_language: str = Form("en"), published_within_days: str = Form("30"),
+                          relevance_language: str = Form("en"), published_within_days: str = Form(""),
                           max_results: int = Form(25), order: str = Form("relevance"),
                           schedule: str = Form("manual"), run_now: str = Form(""),
                           session: Session = Depends(get_session)):
@@ -547,7 +575,7 @@ def ui_add_market_queries(query_text: str = Form(...), markets: list[str] = Form
             raise ValueError("pick at least one market")
         pairs = add_market_queries(
             session, query_text, markets, language=_opt(relevance_language), niche=_opt(niche),
-            published_within_days=_opt_int(published_within_days, "Published within (days)"),
+            published_within_days=_opt_int(published_within_days, "Published within (days)") or None,
             max_results=max_results, order=order, schedule=schedule)
         session.commit()
     except Exception as exc:

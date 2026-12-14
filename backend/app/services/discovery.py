@@ -42,6 +42,10 @@ from .parsing import parse_dt, parse_int
 log = logging.getLogger(__name__)
 
 SCHEDULES = ("manual", "daily", "weekly")
+# search.list `order` values offered. viewCount is YouTube's own ordering, not a ranking by this tool.
+ORDERS = ("relevance", "date", "viewCount")
+# search.list `videoDuration`: YouTube's own buckets (short < 4 min, medium 4-20 min, long > 20 min).
+VIDEO_DURATIONS = ("short", "medium", "long")
 # How long after the last run a scheduled query is due again. Slightly under the
 # nominal period so a task that fires a few minutes early still runs.
 DUE_AFTER = {"daily": timedelta(hours=20), "weekly": timedelta(days=6, hours=12)}
@@ -75,6 +79,7 @@ def add_query(
     session: Session, query_text: str, *, niche: str | None = None, region_code: str | None = "US",
     relevance_language: str | None = "en", published_within_days: int | None = 30,
     max_results: int = 25, order: str = "relevance", schedule: str = "manual",
+    video_duration: str | None = None,
 ) -> tuple[DiscoveryQuery, bool]:
     """Store a user-entered query. Returns (query, created). Same text+region+language = same query."""
     text = " ".join((query_text or "").split())
@@ -84,8 +89,13 @@ def add_query(
         raise InvalidQuery(f"Query is longer than {MAX_QUERY_LENGTH} characters.")
     if schedule not in SCHEDULES:
         raise InvalidQuery(f"schedule must be one of {SCHEDULES}")
-    if order not in ("relevance", "date"):
-        raise InvalidQuery("order must be 'relevance' or 'date'")
+    if order not in ORDERS:
+        raise InvalidQuery(f"order must be one of {ORDERS}")
+    video_duration = (video_duration or "").strip() or None
+    if video_duration == "any":
+        video_duration = None
+    if video_duration is not None and video_duration not in VIDEO_DURATIONS:
+        raise InvalidQuery(f"video length must be any or one of {VIDEO_DURATIONS}")
     if published_within_days is not None and not 1 <= published_within_days <= 3650:
         raise InvalidQuery("published_within_days must be 1-3650 or empty")
     region_code = (region_code or "").strip().upper() or None
@@ -107,7 +117,7 @@ def add_query(
     q = DiscoveryQuery(
         query_text=text, region_code=region_code, relevance_language=relevance_language,
         published_within_days=published_within_days, max_results=max(1, min(50, max_results)),
-        order=order, schedule=schedule, enabled=True, created_by="user",
+        order=order, schedule=schedule, enabled=True, created_by="user", video_duration=video_duration,
         niche_id=get_or_create_niche(session, niche).id if niche else None,
     )
     session.add(q)
@@ -155,6 +165,8 @@ def _source_text(q: DiscoveryQuery, when: datetime) -> str:
     if q.relevance_language:
         parts.append(f"relevanceLanguage={q.relevance_language}")
     parts.append(f"order={q.order}")
+    if q.video_duration:
+        parts.append(f"videoDuration={q.video_duration}")
     return ", ".join(parts) + f" on {when.strftime('%Y-%m-%d %H:%M')} UTC"
 
 
@@ -190,7 +202,8 @@ def run_discovery(
             try:
                 items = client.search_videos(
                     q.query_text, max_results=q.max_results, region_code=q.region_code,
-                    relevance_language=q.relevance_language, published_after=published_after, order=q.order)
+                    relevance_language=q.relevance_language, published_after=published_after, order=q.order,
+                    video_duration=q.video_duration)
             except (QuotaBudgetExceeded, QuotaExhaustedByGoogle) as exc:
                 # Search quota is its own bucket: stop searching, but still record the channels
                 # the queries that already ran found (channels.list uses the default bucket).

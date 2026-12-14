@@ -229,7 +229,10 @@ class DiscoveryQuery(Base):
     # explicit None ("any region", "no filter").
     published_within_days: Mapped[int | None] = mapped_column(Integer)
     max_results: Mapped[int] = mapped_column(Integer, default=25)
-    order: Mapped[str] = mapped_column(String(16), default="relevance")  # relevance | date
+    order: Mapped[str] = mapped_column(String(16), default="relevance")  # relevance | date | viewCount
+    # search.list videoDuration: short (<4 min), medium (4-20 min), long (>20 min). None = any.
+    # YouTube's own filter; the tool doesn't classify videos itself.
+    video_duration: Mapped[str | None] = mapped_column(String(8))
     schedule: Mapped[str] = mapped_column(String(16), default="manual")  # manual | daily | weekly
     enabled: Mapped[bool] = mapped_column(Boolean, default=True)
     created_by: Mapped[str] = mapped_column(String(16), default="user")

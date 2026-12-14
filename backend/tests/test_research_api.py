@@ -132,9 +132,12 @@ def test_api_output_has_no_derived_figures(api, fake):
                 walk(v)
     walk(api.get("/api/emerging").json())
     walk(api.get("/api/discovery/queries").json())
+    import re
+    # Whole words of the key ("video_duration" contains "ratio" but isn't one).
+    banned = re.compile(r"(^|_)(per_day|avg|average|ratios?|scores?|growth|rank(ing)?s?|outliers?|rpm|estimates?)(_|$)")
     for k in keys:
-        for banned in ("per_day", "avg", "average", "ratio", "score", "growth", "rank", "outlier", "rpm", "estimate"):
-            assert banned not in k, k
+        assert not banned.search(k), k
+    assert banned.search("engagement_ratio") and banned.search("views_per_day") and banned.search("rank")
 
 
 # ---- local-server protection --------------------------------------------------
