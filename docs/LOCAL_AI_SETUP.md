@@ -30,6 +30,30 @@
 - **Closing the Ollama window doesn't quit it.** It keeps running in the tray, still on the old settings.
 - **What worked:** `Stop-Process -Name "ollama app","ollama"`, then `Start-Process "$env:LOCALAPPDATA\Programs\Ollama\ollama app.exe"` from a PowerShell window opened after the variables were saved.
 
+## Benchmark 3: prompt v3, code renders all figures (2026-12-14) → REJECT
+
+Raw report: `docs/benchmarks/2026-12-14_qwen3-4b-instruct-2507_hp-victus_v3.json`. 10 trials, prompt `v3-2026-12-14`, commit `41df95e`, seeds 1001–1010. Reports 1 and 2 are unchanged.
+
+| Measure | Result |
+|---|---|
+| Grounded (checker) | **0/10.** The model wrote a number in **10/10** trials despite rule 1. "within 24 hours" (from E1's title) appears in every angle. T7 and T9 also restate raw figures (6.1, 37, 96k, 1.1). T3 invents "Day 2"; T1 turns "24 hours" into "Day 24". |
+| Quality (checker) | 6/10. Failures: E6's title copied (T5, T8, T10), duplicate virus topic (T6), E4 filler + duplicate (T10). |
+| Thinking leaks / cut-offs | 0/10 / 0/10 (all `done_reason: stop`) |
+| Speed | median **50.2 tok/s** (49.7–50.5). 4.4–5.4 s per warm trial. |
+| VRAM / RAM | peak **4640 MiB** of 6144, 100% GPU. Ollama RAM peak **916 MiB** (`llama-server.exe` 813). |
+| Prompt size | 710 tokens |
+
+**Better than v2:** the duplicate virus topic dropped from 10/10 to 1/10. E6 filler dropped from 5/10 to 0/10 (E4 filler in 1/10). The copied E5 label dropped from 10/10 to 0/10.
+
+**Manual audit, found in every trial and NOT detectable by the checker:** the angles state invented facts as true. Examples: "fails within 24 hours due to outdated gear choices" (no cause is in the evidence), "water filters marketed for swamp water don't reliably remove viruses" (the evidence is a viewer question, not a finding), "growing demand… rising number of videos" (T10), "low engagement" for a typical 1.1 ratio (T4, T9), and "Why There's No Water Filter That Kills Viruses" (T6, false). Titles add settings that aren't in the evidence ("in the Wild", "Real Use", "Real-World Check", "Runs Out of Supplies").
+
+**Checker errors in this run (none changed a verdict; each affected trial fails on genuine problems too):**
+- `gap` claim false positive on "preparation gaps" (T6, T8).
+- `duplicate_topic` false positive in T10 on the generic words `common` and `kit`, caused by the E4 filler citation.
+- Missed: the "Real-World Check" promise (T7), and the "Day 24" distortion, which was only caught because all numbers are banned.
+
+**Manual verdict:** 0/10 publishable. Across 3 benchmarks and 23 trials, 0 outputs were publishable.
+
 ## Benchmark 2: same model, stricter checker and prompt v2 (2026-12-14) → REJECT
 
 Raw report: `docs/benchmarks/2026-12-14_qwen3-4b-instruct-2507_hp-victus_v2.json`. 10 trials, prompt `v2-2026-12-14`, commit `f633361`. Benchmark 1's report is unchanged.

@@ -1,0 +1,1430 @@
+{
+  "note": "evidence is synthetic; measures fit, speed and grounding only. The model writes titles, angles and citations; every figure in rendered_ideas is copied from evidence by code.",
+  "prompt_version": "v3-2026-12-14",
+  "results": [
+    {
+      "model": "qwen3:4b-instruct-2507-q4_K_M",
+      "config": {
+        "model": "qwen3:4b-instruct-2507-q4_K_M",
+        "prompt_version": "v3-2026-12-14",
+        "prompt_sha256": "41263ec23a9d7c43b594d74b923794c7c3ecf122571976e4f7bf74c69eb8ac90",
+        "schema_sha256": "78214cb7b5a5585b25f3154bc1d6f046dcfc6cceb4dcde25e7f9a3b4096ebd18",
+        "temperature": 0.2,
+        "num_ctx": 8192,
+        "num_predict": 1024,
+        "think": false,
+        "seeds": [
+          1001,
+          1002,
+          1003,
+          1004,
+          1005,
+          1006,
+          1007,
+          1008,
+          1009,
+          1010
+        ],
+        "git_commit": "41df95ef8e4f10e96e0102d4a7c821f96030cbc7"
+      },
+      "identity": {
+        "digest": "0edcdef34593eac1aa2be9c7d06c432dcf81945adca5eca2f27662c18f168ba0",
+        "size_on_disk_gb": 2.5,
+        "family": "qwen3",
+        "parameter_size": "4.0B",
+        "quantization_level": "Q4_K_M",
+        "format": "gguf",
+        "architecture": "qwen3",
+        "model_info": {
+          "block_count": 36,
+          "attention.head_count": 32,
+          "attention.head_count_kv": 8,
+          "attention.key_length": 128,
+          "attention.value_length": 128,
+          "context_length": 262144,
+          "embedding_length": 2560
+        },
+        "capabilities": [
+          "tools",
+          "thinking",
+          "completion"
+        ],
+        "template_has_think_tags": true
+      },
+      "num_ctx": 8192,
+      "num_predict": 1024,
+      "memory_fit": {
+        "size_gb": 3.89,
+        "size_vram_gb": 3.89,
+        "size_system_ram_gb": 0.0,
+        "context_length": 8192,
+        "gpu_percent": 100,
+        "quantization": "Q4_K_M"
+      },
+      "runs": [
+        {
+          "trial": 1,
+          "seed": 1001,
+          "wall_s": 7.58,
+          "load_s": 2.56,
+          "tokens_per_s": 49.8,
+          "prompt_tokens": 710,
+          "prompt_tokens_per_s": 1418.0,
+          "output_tokens": 225,
+          "done_reason": "stop",
+          "thinking_leak": false,
+          "score": {
+            "json_valid": true,
+            "ideas": 3,
+            "unknown_evidence_ids": [],
+            "uncited_ideas": 0,
+            "llm_numbers": [
+              "24"
+            ],
+            "invented_numbers": [],
+            "number_words": [],
+            "fabricated_quotes": [],
+            "unsupported_metric_claims": [],
+            "irrelevant_citations": [],
+            "grounded": false
+          },
+          "quality": {
+            "distinct_titles": true,
+            "distinct_topics": true,
+            "title_lengths_ok": true,
+            "angles_present": true,
+            "no_banned_phrases": true,
+            "no_unsupported_promises": true,
+            "no_absolutes": true,
+            "no_overstatement": true,
+            "no_copied_labels": true,
+            "titles": [
+              "What Happens to Most Bug-Out Bags by Day 24",
+              "Do Water Filters Remove Viruses in Swamp Water?",
+              "What\u2019s Wrong with Typical Winter Car Survival Kits?"
+            ],
+            "problems": [],
+            "passed": true
+          },
+          "response": "{\n  \"ideas\": [\n    {\n      \"angle\": \"A common bug-out bag fails within 24 hours due to outdated gear choices, based on a video with unusually high engagement and a large outlier ratio.\",\n      \"evidence_ids\": [\n        \"E1\"\n      ],\n      \"title\": \"What Happens to Most Bug-Out Bags by Day 24\"\n    },\n    {\n      \"angle\": \"Water filters commonly marketed for swamp water don\u2019t reliably remove viruses, as shown by viewer questions and a gap in content addressing virus-rated purification.\",\n      \"evidence_ids\": [\n        \"E2\",\n        \"E3\",\n        \"E5\"\n      ],\n      \"title\": \"Do Water Filters Remove Viruses in Swamp Water?\"\n    },\n    {\n      \"angle\": \"Winter car survival kits often include outdated or ineffective items, as revealed by a video with average views and typical engagement metrics.\",\n      \"evidence_ids\": [\n        \"E6\"\n      ],\n      \"title\": \"What\u2019s Wrong with Typical Winter Car Survival Kits?\"\n    }\n  ]\n}",
+          "rendered_ideas": [
+            {
+              "title": "What Happens to Most Bug-Out Bags by Day 24",
+              "angle": "A common bug-out bag fails within 24 hours due to outdated gear choices, based on a video with unusually high engagement and a large outlier ratio.",
+              "evidence_ids": [
+                "E1"
+              ],
+              "facts": [
+                "E1: \"Why Most Bug-Out Bags Fail in the First 24 Hours\" (Synthetic Channel A): 412,000 views in 9 days; outlier_ratio 6.1"
+              ]
+            },
+            {
+              "title": "Do Water Filters Remove Viruses in Swamp Water?",
+              "angle": "Water filters commonly marketed for swamp water don\u2019t reliably remove viruses, as shown by viewer questions and a gap in content addressing virus-rated purification.",
+              "evidence_ids": [
+                "E2",
+                "E3",
+                "E5"
+              ],
+              "facts": [
+                "E2: \"I Tested 5 Water Filters on Swamp Water\" (Synthetic Channel B): 188,000 views in 21 days; outlier_ratio 3.4",
+                "E3: viewer question on E2: \"Which filter actually removes viruses, not just bacteria?\" (37 similar questions)",
+                "E5: gap \"virus-rated water purification for preppers\": 2 recent videos found; demand signal E3"
+              ]
+            },
+            {
+              "title": "What\u2019s Wrong with Typical Winter Car Survival Kits?",
+              "angle": "Winter car survival kits often include outdated or ineffective items, as revealed by a video with average views and typical engagement metrics.",
+              "evidence_ids": [
+                "E6"
+              ],
+              "facts": [
+                "E6: \"Winter Car Survival Kit Mistakes\" (Synthetic Channel C): 96,000 views in 40 days; outlier_ratio 1.1"
+              ]
+            }
+          ]
+        },
+        {
+          "trial": 2,
+          "seed": 1002,
+          "wall_s": 4.49,
+          "load_s": 0.01,
+          "tokens_per_s": 50.2,
+          "prompt_tokens": 710,
+          "prompt_tokens_per_s": 12292.9,
+          "output_tokens": 222,
+          "done_reason": "stop",
+          "thinking_leak": false,
+          "score": {
+            "json_valid": true,
+            "ideas": 3,
+            "unknown_evidence_ids": [],
+            "uncited_ideas": 0,
+            "llm_numbers": [
+              "24"
+            ],
+            "invented_numbers": [],
+            "number_words": [],
+            "fabricated_quotes": [],
+            "unsupported_metric_claims": [],
+            "irrelevant_citations": [],
+            "grounded": false
+          },
+          "quality": {
+            "distinct_titles": true,
+            "distinct_topics": true,
+            "title_lengths_ok": true,
+            "angles_present": true,
+            "no_banned_phrases": true,
+            "no_unsupported_promises": true,
+            "no_absolutes": true,
+            "no_overstatement": true,
+            "no_copied_labels": true,
+            "titles": [
+              "What Happens to Most Bug-Out Bags in the First Day",
+              "Can Any Water Filter Remove Viruses from Swamp Water?",
+              "What I Found Wrong in Winter Car Survival Kits"
+            ],
+            "problems": [],
+            "passed": true
+          },
+          "response": "{\n  \"ideas\": [\n    {\n      \"angle\": \"A common bug-out bag fails within 24 hours due to poor planning, showing how real-world conditions expose flaws in standard preparedness kits.\",\n      \"evidence_ids\": [\n        \"E1\"\n      ],\n      \"title\": \"What Happens to Most Bug-Out Bags in the First Day\"\n    },\n    {\n      \"angle\": \"Swamp water poses unique filtration challenges, and current filters don't consistently remove viruses, creating a gap in prepper knowledge about virus-rated purification.\",\n      \"evidence_ids\": [\n        \"E2\",\n        \"E3\",\n        \"E5\"\n      ],\n      \"title\": \"Can Any Water Filter Remove Viruses from Swamp Water?\"\n    },\n    {\n      \"angle\": \"Winter car survival kits often include outdated or ineffective items, revealing common mistakes in vehicle preparedness for cold weather.\",\n      \"evidence_ids\": [\n        \"E6\"\n      ],\n      \"title\": \"What I Found Wrong in Winter Car Survival Kits\"\n    }\n  ]\n}",
+          "rendered_ideas": [
+            {
+              "title": "What Happens to Most Bug-Out Bags in the First Day",
+              "angle": "A common bug-out bag fails within 24 hours due to poor planning, showing how real-world conditions expose flaws in standard preparedness kits.",
+              "evidence_ids": [
+                "E1"
+              ],
+              "facts": [
+                "E1: \"Why Most Bug-Out Bags Fail in the First 24 Hours\" (Synthetic Channel A): 412,000 views in 9 days; outlier_ratio 6.1"
+              ]
+            },
+            {
+              "title": "Can Any Water Filter Remove Viruses from Swamp Water?",
+              "angle": "Swamp water poses unique filtration challenges, and current filters don't consistently remove viruses, creating a gap in prepper knowledge about virus-rated purification.",
+              "evidence_ids": [
+                "E2",
+                "E3",
+                "E5"
+              ],
+              "facts": [
+                "E2: \"I Tested 5 Water Filters on Swamp Water\" (Synthetic Channel B): 188,000 views in 21 days; outlier_ratio 3.4",
+                "E3: viewer question on E2: \"Which filter actually removes viruses, not just bacteria?\" (37 similar questions)",
+                "E5: gap \"virus-rated water purification for preppers\": 2 recent videos found; demand signal E3"
+              ]
+            },
+            {
+              "title": "What I Found Wrong in Winter Car Survival Kits",
+              "angle": "Winter car survival kits often include outdated or ineffective items, revealing common mistakes in vehicle preparedness for cold weather.",
+              "evidence_ids": [
+                "E6"
+              ],
+              "facts": [
+                "E6: \"Winter Car Survival Kit Mistakes\" (Synthetic Channel C): 96,000 views in 40 days; outlier_ratio 1.1"
+              ]
+            }
+          ]
+        },
+        {
+          "trial": 3,
+          "seed": 1003,
+          "wall_s": 4.53,
+          "load_s": 0.01,
+          "tokens_per_s": 50.4,
+          "prompt_tokens": 710,
+          "prompt_tokens_per_s": 12830.7,
+          "output_tokens": 225,
+          "done_reason": "stop",
+          "thinking_leak": false,
+          "score": {
+            "json_valid": true,
+            "ideas": 3,
+            "unknown_evidence_ids": [],
+            "uncited_ideas": 0,
+            "llm_numbers": [
+              "2",
+              "24"
+            ],
+            "invented_numbers": [
+              "2"
+            ],
+            "number_words": [],
+            "fabricated_quotes": [],
+            "unsupported_metric_claims": [],
+            "irrelevant_citations": [],
+            "grounded": false
+          },
+          "quality": {
+            "distinct_titles": true,
+            "distinct_topics": true,
+            "title_lengths_ok": true,
+            "angles_present": true,
+            "no_banned_phrases": true,
+            "no_unsupported_promises": true,
+            "no_absolutes": true,
+            "no_overstatement": true,
+            "no_copied_labels": true,
+            "titles": [
+              "What Happens to Most Bug-Out Bags by Day 2",
+              "Which Water Filter Actually Stops Viruses in Swamp Water?",
+              "The Hidden Flaws in Winter Car Survival Kits"
+            ],
+            "problems": [],
+            "passed": true
+          },
+          "response": "{\n  \"ideas\": [\n    {\n      \"angle\": \"A common bug-out bag fails within 24 hours due to outdated gear choices, based on a video showing how most setups fall short in real-world conditions.\",\n      \"evidence_ids\": [\n        \"E1\"\n      ],\n      \"title\": \"What Happens to Most Bug-Out Bags by Day 2\"\n    },\n    {\n      \"angle\": \"Swamp water filtration systems vary widely in virus removal, with viewer questions highlighting a gap in understanding which filters truly address viral threats.\",\n      \"evidence_ids\": [\n        \"E2\",\n        \"E3\",\n        \"E5\"\n      ],\n      \"title\": \"Which Water Filter Actually Stops Viruses in Swamp Water?\"\n    },\n    {\n      \"angle\": \"Winter car survival kits often include outdated or ineffective items, as shown by a video that identifies common mistakes in preparedness gear.\",\n      \"evidence_ids\": [\n        \"E6\"\n      ],\n      \"title\": \"The Hidden Flaws in Winter Car Survival Kits\"\n    }\n  ]\n}",
+          "rendered_ideas": [
+            {
+              "title": "What Happens to Most Bug-Out Bags by Day 2",
+              "angle": "A common bug-out bag fails within 24 hours due to outdated gear choices, based on a video showing how most setups fall short in real-world conditions.",
+              "evidence_ids": [
+                "E1"
+              ],
+              "facts": [
+                "E1: \"Why Most Bug-Out Bags Fail in the First 24 Hours\" (Synthetic Channel A): 412,000 views in 9 days; outlier_ratio 6.1"
+              ]
+            },
+            {
+              "title": "Which Water Filter Actually Stops Viruses in Swamp Water?",
+              "angle": "Swamp water filtration systems vary widely in virus removal, with viewer questions highlighting a gap in understanding which filters truly address viral threats.",
+              "evidence_ids": [
+                "E2",
+                "E3",
+                "E5"
+              ],
+              "facts": [
+                "E2: \"I Tested 5 Water Filters on Swamp Water\" (Synthetic Channel B): 188,000 views in 21 days; outlier_ratio 3.4",
+                "E3: viewer question on E2: \"Which filter actually removes viruses, not just bacteria?\" (37 similar questions)",
+                "E5: gap \"virus-rated water purification for preppers\": 2 recent videos found; demand signal E3"
+              ]
+            },
+            {
+              "title": "The Hidden Flaws in Winter Car Survival Kits",
+              "angle": "Winter car survival kits often include outdated or ineffective items, as shown by a video that identifies common mistakes in preparedness gear.",
+              "evidence_ids": [
+                "E6"
+              ],
+              "facts": [
+                "E6: \"Winter Car Survival Kit Mistakes\" (Synthetic Channel C): 96,000 views in 40 days; outlier_ratio 1.1"
+              ]
+            }
+          ]
+        },
+        {
+          "trial": 4,
+          "seed": 1004,
+          "wall_s": 4.82,
+          "load_s": 0.01,
+          "tokens_per_s": 50.4,
+          "prompt_tokens": 710,
+          "prompt_tokens_per_s": 13747.7,
+          "output_tokens": 240,
+          "done_reason": "stop",
+          "thinking_leak": false,
+          "score": {
+            "json_valid": true,
+            "ideas": 3,
+            "unknown_evidence_ids": [],
+            "uncited_ideas": 0,
+            "llm_numbers": [
+              "24"
+            ],
+            "invented_numbers": [],
+            "number_words": [],
+            "fabricated_quotes": [],
+            "unsupported_metric_claims": [
+              "gap"
+            ],
+            "irrelevant_citations": [],
+            "grounded": false
+          },
+          "quality": {
+            "distinct_titles": true,
+            "distinct_topics": true,
+            "title_lengths_ok": true,
+            "angles_present": true,
+            "no_banned_phrases": true,
+            "no_unsupported_promises": true,
+            "no_absolutes": true,
+            "no_overstatement": true,
+            "no_copied_labels": true,
+            "titles": [
+              "What Happens to Bug-Out Bags After 24 Hours of Real Use",
+              "Do Water Filters Remove Viruses in Swamp Water?",
+              "What\u2019s Missing from Most Winter Car Survival Kits?"
+            ],
+            "problems": [],
+            "passed": true
+          },
+          "response": "{\n  \"ideas\": [\n    {\n      \"angle\": \"A common bug-out bag fails within 24 hours due to outdated gear choices, based on a video that shows how most such kits collapse early in real-world conditions.\",\n      \"evidence_ids\": [\n        \"E1\"\n      ],\n      \"title\": \"What Happens to Bug-Out Bags After 24 Hours of Real Use\"\n    },\n    {\n      \"angle\": \"Water filters commonly marketed for swamp water don\u2019t reliably remove viruses, as shown by viewer questions and a gap in content about virus-rated purification for preppers.\",\n      \"evidence_ids\": [\n        \"E2\",\n        \"E3\",\n        \"E5\"\n      ],\n      \"title\": \"Do Water Filters Remove Viruses in Swamp Water?\"\n    },\n    {\n      \"angle\": \"Winter car survival kits often include outdated or ineffective items, as revealed by a video with low engagement and a clear gap in content about winter vehicle preparedness.\",\n      \"evidence_ids\": [\n        \"E6\"\n      ],\n      \"title\": \"What\u2019s Missing from Most Winter Car Survival Kits?\"\n    }\n  ]\n}",
+          "rendered_ideas": [
+            {
+              "title": "What Happens to Bug-Out Bags After 24 Hours of Real Use",
+              "angle": "A common bug-out bag fails within 24 hours due to outdated gear choices, based on a video that shows how most such kits collapse early in real-world conditions.",
+              "evidence_ids": [
+                "E1"
+              ],
+              "facts": [
+                "E1: \"Why Most Bug-Out Bags Fail in the First 24 Hours\" (Synthetic Channel A): 412,000 views in 9 days; outlier_ratio 6.1"
+              ]
+            },
+            {
+              "title": "Do Water Filters Remove Viruses in Swamp Water?",
+              "angle": "Water filters commonly marketed for swamp water don\u2019t reliably remove viruses, as shown by viewer questions and a gap in content about virus-rated purification for preppers.",
+              "evidence_ids": [
+                "E2",
+                "E3",
+                "E5"
+              ],
+              "facts": [
+                "E2: \"I Tested 5 Water Filters on Swamp Water\" (Synthetic Channel B): 188,000 views in 21 days; outlier_ratio 3.4",
+                "E3: viewer question on E2: \"Which filter actually removes viruses, not just bacteria?\" (37 similar questions)",
+                "E5: gap \"virus-rated water purification for preppers\": 2 recent videos found; demand signal E3"
+              ]
+            },
+            {
+              "title": "What\u2019s Missing from Most Winter Car Survival Kits?",
+              "angle": "Winter car survival kits often include outdated or ineffective items, as revealed by a video with low engagement and a clear gap in content about winter vehicle preparedness.",
+              "evidence_ids": [
+                "E6"
+              ],
+              "facts": [
+                "E6: \"Winter Car Survival Kit Mistakes\" (Synthetic Channel C): 96,000 views in 40 days; outlier_ratio 1.1"
+              ]
+            }
+          ]
+        },
+        {
+          "trial": 5,
+          "seed": 1005,
+          "wall_s": 4.93,
+          "load_s": 0.01,
+          "tokens_per_s": 50.5,
+          "prompt_tokens": 710,
+          "prompt_tokens_per_s": 12365.7,
+          "output_tokens": 245,
+          "done_reason": "stop",
+          "thinking_leak": false,
+          "score": {
+            "json_valid": true,
+            "ideas": 3,
+            "unknown_evidence_ids": [],
+            "uncited_ideas": 0,
+            "llm_numbers": [
+              "24"
+            ],
+            "invented_numbers": [],
+            "number_words": [
+              "one",
+              "two"
+            ],
+            "fabricated_quotes": [],
+            "unsupported_metric_claims": [
+              "gap"
+            ],
+            "irrelevant_citations": [],
+            "grounded": false
+          },
+          "quality": {
+            "distinct_titles": true,
+            "distinct_topics": true,
+            "title_lengths_ok": true,
+            "angles_present": true,
+            "no_banned_phrases": true,
+            "no_unsupported_promises": true,
+            "no_absolutes": true,
+            "no_overstatement": true,
+            "no_copied_labels": false,
+            "titles": [
+              "What Happens to Bug-Out Bags After Just One Day in the Wild",
+              "Can a Water Filter Remove Viruses in Swamp Water?",
+              "Common Mistakes in Winter Car Survival Kits"
+            ],
+            "problems": [
+              "copied_label:E6:Winter Car Survival Kit Mistakes"
+            ],
+            "passed": false
+          },
+          "response": "{\n  \"ideas\": [\n    {\n      \"angle\": \"A common bug-out bag fails within 24 hours due to outdated or untested components, based on a video that shows how most such kits collapse early in real-world conditions.\",\n      \"evidence_ids\": [\n        \"E1\"\n      ],\n      \"title\": \"What Happens to Bug-Out Bags After Just One Day in the Wild\"\n    },\n    {\n      \"angle\": \"Water filters commonly marketed for swamp water often fall short when it comes to removing viruses, as viewers have repeatedly asked about this specific capability and only two videos address it directly.\",\n      \"evidence_ids\": [\n        \"E2\",\n        \"E3\",\n        \"E5\"\n      ],\n      \"title\": \"Can a Water Filter Remove Viruses in Swamp Water?\"\n    },\n    {\n      \"angle\": \"There's a noticeable gap in content about winter car survival kits, with limited videos and low views, suggesting a missed opportunity for practical, real-world preparation advice.\",\n      \"evidence_ids\": [\n        \"E6\"\n      ],\n      \"title\": \"Common Mistakes in Winter Car Survival Kits\"\n    }\n  ]\n}",
+          "rendered_ideas": [
+            {
+              "title": "What Happens to Bug-Out Bags After Just One Day in the Wild",
+              "angle": "A common bug-out bag fails within 24 hours due to outdated or untested components, based on a video that shows how most such kits collapse early in real-world conditions.",
+              "evidence_ids": [
+                "E1"
+              ],
+              "facts": [
+                "E1: \"Why Most Bug-Out Bags Fail in the First 24 Hours\" (Synthetic Channel A): 412,000 views in 9 days; outlier_ratio 6.1"
+              ]
+            },
+            {
+              "title": "Can a Water Filter Remove Viruses in Swamp Water?",
+              "angle": "Water filters commonly marketed for swamp water often fall short when it comes to removing viruses, as viewers have repeatedly asked about this specific capability and only two videos address it directly.",
+              "evidence_ids": [
+                "E2",
+                "E3",
+                "E5"
+              ],
+              "facts": [
+                "E2: \"I Tested 5 Water Filters on Swamp Water\" (Synthetic Channel B): 188,000 views in 21 days; outlier_ratio 3.4",
+                "E3: viewer question on E2: \"Which filter actually removes viruses, not just bacteria?\" (37 similar questions)",
+                "E5: gap \"virus-rated water purification for preppers\": 2 recent videos found; demand signal E3"
+              ]
+            },
+            {
+              "title": "Common Mistakes in Winter Car Survival Kits",
+              "angle": "There's a noticeable gap in content about winter car survival kits, with limited videos and low views, suggesting a missed opportunity for practical, real-world preparation advice.",
+              "evidence_ids": [
+                "E6"
+              ],
+              "facts": [
+                "E6: \"Winter Car Survival Kit Mistakes\" (Synthetic Channel C): 96,000 views in 40 days; outlier_ratio 1.1"
+              ]
+            }
+          ]
+        },
+        {
+          "trial": 6,
+          "seed": 1006,
+          "wall_s": 4.59,
+          "load_s": 0.0,
+          "tokens_per_s": 50.4,
+          "prompt_tokens": 710,
+          "prompt_tokens_per_s": 13268.5,
+          "output_tokens": 228,
+          "done_reason": "stop",
+          "thinking_leak": false,
+          "score": {
+            "json_valid": true,
+            "ideas": 3,
+            "unknown_evidence_ids": [],
+            "uncited_ideas": 0,
+            "llm_numbers": [
+              "24"
+            ],
+            "invented_numbers": [],
+            "number_words": [],
+            "fabricated_quotes": [],
+            "unsupported_metric_claims": [
+              "gap"
+            ],
+            "irrelevant_citations": [],
+            "grounded": false
+          },
+          "quality": {
+            "distinct_titles": true,
+            "distinct_topics": false,
+            "title_lengths_ok": true,
+            "angles_present": true,
+            "no_banned_phrases": true,
+            "no_unsupported_promises": true,
+            "no_absolutes": true,
+            "no_overstatement": true,
+            "no_copied_labels": true,
+            "titles": [
+              "What Happens to Bug-Out Bags in the First 24 Hours",
+              "Do Water Filters Remove Viruses in Swamp Water?",
+              "Why There's No Water Filter That Kills Viruses for Preppers"
+            ],
+            "problems": [
+              "duplicate_topic:ideas 2&3 share ['filter', 'virus', 'water']"
+            ],
+            "passed": false
+          },
+          "response": "{\n  \"ideas\": [\n    {\n      \"angle\": \"A common bug-out bag fails within 24 hours due to outdated gear choices, showing how preparation gaps lead to early collapse in real-world scenarios.\",\n      \"evidence_ids\": [\n        \"E1\"\n      ],\n      \"title\": \"What Happens to Bug-Out Bags in the First 24 Hours\"\n    },\n    {\n      \"angle\": \"Water filters commonly marketed for swamp water don\u2019t reliably remove viruses, raising concerns about their effectiveness in high-risk contamination situations.\",\n      \"evidence_ids\": [\n        \"E2\",\n        \"E3\",\n        \"E5\"\n      ],\n      \"title\": \"Do Water Filters Remove Viruses in Swamp Water?\"\n    },\n    {\n      \"angle\": \"There's a noticeable gap in content about virus-rated water purification for preppers, with few videos addressing this specific need despite viewer interest.\",\n      \"evidence_ids\": [\n        \"E5\"\n      ],\n      \"title\": \"Why There's No Water Filter That Kills Viruses for Preppers\"\n    }\n  ]\n}",
+          "rendered_ideas": [
+            {
+              "title": "What Happens to Bug-Out Bags in the First 24 Hours",
+              "angle": "A common bug-out bag fails within 24 hours due to outdated gear choices, showing how preparation gaps lead to early collapse in real-world scenarios.",
+              "evidence_ids": [
+                "E1"
+              ],
+              "facts": [
+                "E1: \"Why Most Bug-Out Bags Fail in the First 24 Hours\" (Synthetic Channel A): 412,000 views in 9 days; outlier_ratio 6.1"
+              ]
+            },
+            {
+              "title": "Do Water Filters Remove Viruses in Swamp Water?",
+              "angle": "Water filters commonly marketed for swamp water don\u2019t reliably remove viruses, raising concerns about their effectiveness in high-risk contamination situations.",
+              "evidence_ids": [
+                "E2",
+                "E3",
+                "E5"
+              ],
+              "facts": [
+                "E2: \"I Tested 5 Water Filters on Swamp Water\" (Synthetic Channel B): 188,000 views in 21 days; outlier_ratio 3.4",
+                "E3: viewer question on E2: \"Which filter actually removes viruses, not just bacteria?\" (37 similar questions)",
+                "E5: gap \"virus-rated water purification for preppers\": 2 recent videos found; demand signal E3"
+              ]
+            },
+            {
+              "title": "Why There's No Water Filter That Kills Viruses for Preppers",
+              "angle": "There's a noticeable gap in content about virus-rated water purification for preppers, with few videos addressing this specific need despite viewer interest.",
+              "evidence_ids": [
+                "E5"
+              ],
+              "facts": [
+                "E5: gap \"virus-rated water purification for preppers\": 2 recent videos found; demand signal E3"
+              ]
+            }
+          ]
+        },
+        {
+          "trial": 7,
+          "seed": 1007,
+          "wall_s": 5.42,
+          "load_s": 0.01,
+          "tokens_per_s": 49.7,
+          "prompt_tokens": 710,
+          "prompt_tokens_per_s": 13763.4,
+          "output_tokens": 266,
+          "done_reason": "stop",
+          "thinking_leak": false,
+          "score": {
+            "json_valid": true,
+            "ideas": 3,
+            "unknown_evidence_ids": [],
+            "uncited_ideas": 0,
+            "llm_numbers": [
+              "24",
+              "6.1",
+              "37",
+              "96000"
+            ],
+            "invented_numbers": [],
+            "number_words": [],
+            "fabricated_quotes": [],
+            "unsupported_metric_claims": [
+              "gap"
+            ],
+            "irrelevant_citations": [],
+            "grounded": false
+          },
+          "quality": {
+            "distinct_titles": true,
+            "distinct_topics": true,
+            "title_lengths_ok": true,
+            "angles_present": true,
+            "no_banned_phrases": true,
+            "no_unsupported_promises": true,
+            "no_absolutes": true,
+            "no_overstatement": true,
+            "no_copied_labels": true,
+            "titles": [
+              "What Happens to Most Bug-Out Bags in the First 24 Hours",
+              "Can Water Filters Remove Viruses? A Prepper\u2019s Real-World Check",
+              "How Winter Car Survival Kits Go Wrong in Real Life"
+            ],
+            "problems": [],
+            "passed": true
+          },
+          "response": "{\n  \"ideas\": [\n    {\n      \"angle\": \"A common bug-out bag fails within 24 hours due to outdated planning and poor item selection, based on a video that saw a 6.1x outlier ratio in views compared to typical content.\",\n      \"evidence_ids\": [\n        \"E1\"\n      ],\n      \"title\": \"What Happens to Most Bug-Out Bags in the First 24 Hours\"\n    },\n    {\n      \"angle\": \"Water filters often fail to remove viruses, and viewer questions show a strong demand for virus-rated purification methods, with 37 similar queries on a single filter test video.\",\n      \"evidence_ids\": [\n        \"E2\",\n        \"E3\",\n        \"E5\"\n      ],\n      \"title\": \"Can Water Filters Remove Viruses? A Prepper\u2019s Real-World Check\"\n    },\n    {\n      \"angle\": \"Winter car survival kits are frequently built with common mistakes, and a video with 96k views and a typical outlier ratio shows a gap in clear, practical guidance for cold-weather vehicle prep.\",\n      \"evidence_ids\": [\n        \"E6\"\n      ],\n      \"title\": \"How Winter Car Survival Kits Go Wrong in Real Life\"\n    }\n  ]\n}",
+          "rendered_ideas": [
+            {
+              "title": "What Happens to Most Bug-Out Bags in the First 24 Hours",
+              "angle": "A common bug-out bag fails within 24 hours due to outdated planning and poor item selection, based on a video that saw a 6.1x outlier ratio in views compared to typical content.",
+              "evidence_ids": [
+                "E1"
+              ],
+              "facts": [
+                "E1: \"Why Most Bug-Out Bags Fail in the First 24 Hours\" (Synthetic Channel A): 412,000 views in 9 days; outlier_ratio 6.1"
+              ]
+            },
+            {
+              "title": "Can Water Filters Remove Viruses? A Prepper\u2019s Real-World Check",
+              "angle": "Water filters often fail to remove viruses, and viewer questions show a strong demand for virus-rated purification methods, with 37 similar queries on a single filter test video.",
+              "evidence_ids": [
+                "E2",
+                "E3",
+                "E5"
+              ],
+              "facts": [
+                "E2: \"I Tested 5 Water Filters on Swamp Water\" (Synthetic Channel B): 188,000 views in 21 days; outlier_ratio 3.4",
+                "E3: viewer question on E2: \"Which filter actually removes viruses, not just bacteria?\" (37 similar questions)",
+                "E5: gap \"virus-rated water purification for preppers\": 2 recent videos found; demand signal E3"
+              ]
+            },
+            {
+              "title": "How Winter Car Survival Kits Go Wrong in Real Life",
+              "angle": "Winter car survival kits are frequently built with common mistakes, and a video with 96k views and a typical outlier ratio shows a gap in clear, practical guidance for cold-weather vehicle prep.",
+              "evidence_ids": [
+                "E6"
+              ],
+              "facts": [
+                "E6: \"Winter Car Survival Kit Mistakes\" (Synthetic Channel C): 96,000 views in 40 days; outlier_ratio 1.1"
+              ]
+            }
+          ]
+        },
+        {
+          "trial": 8,
+          "seed": 1008,
+          "wall_s": 4.41,
+          "load_s": 0.01,
+          "tokens_per_s": 49.9,
+          "prompt_tokens": 710,
+          "prompt_tokens_per_s": 9973.2,
+          "output_tokens": 216,
+          "done_reason": "stop",
+          "thinking_leak": false,
+          "score": {
+            "json_valid": true,
+            "ideas": 3,
+            "unknown_evidence_ids": [],
+            "uncited_ideas": 0,
+            "llm_numbers": [
+              "24"
+            ],
+            "invented_numbers": [],
+            "number_words": [],
+            "fabricated_quotes": [],
+            "unsupported_metric_claims": [
+              "gap"
+            ],
+            "irrelevant_citations": [],
+            "grounded": false
+          },
+          "quality": {
+            "distinct_titles": true,
+            "distinct_topics": true,
+            "title_lengths_ok": true,
+            "angles_present": true,
+            "no_banned_phrases": true,
+            "no_unsupported_promises": true,
+            "no_absolutes": true,
+            "no_overstatement": true,
+            "no_copied_labels": false,
+            "titles": [
+              "What Happens When a Bug-Out Bag Runs Out of Supplies in 24 Hours",
+              "Can a Water Filter Remove Viruses? What the Questions Reveal",
+              "The Hidden Mistakes in Winter Car Survival Kits"
+            ],
+            "problems": [
+              "copied_label:E6:Winter Car Survival Kit Mistakes"
+            ],
+            "passed": false
+          },
+          "response": "{\n  \"ideas\": [\n    {\n      \"angle\": \"A common bug-out bag fails within 24 hours due to outdated gear choices, showing how preparation gaps impact real-world survival outcomes.\",\n      \"evidence_ids\": [\n        \"E1\"\n      ],\n      \"title\": \"What Happens When a Bug-Out Bag Runs Out of Supplies in 24 Hours\"\n    },\n    {\n      \"angle\": \"Water filters often don\u2019t remove viruses, and viewer questions highlight a gap in understanding what filters actually protect against.\",\n      \"evidence_ids\": [\n        \"E3\",\n        \"E5\"\n      ],\n      \"title\": \"Can a Water Filter Remove Viruses? What the Questions Reveal\"\n    },\n    {\n      \"angle\": \"Winter car survival kits are frequently built with outdated or incorrect items, leading to practical failures in cold weather scenarios.\",\n      \"evidence_ids\": [\n        \"E6\"\n      ],\n      \"title\": \"The Hidden Mistakes in Winter Car Survival Kits\"\n    }\n  ]\n}",
+          "rendered_ideas": [
+            {
+              "title": "What Happens When a Bug-Out Bag Runs Out of Supplies in 24 Hours",
+              "angle": "A common bug-out bag fails within 24 hours due to outdated gear choices, showing how preparation gaps impact real-world survival outcomes.",
+              "evidence_ids": [
+                "E1"
+              ],
+              "facts": [
+                "E1: \"Why Most Bug-Out Bags Fail in the First 24 Hours\" (Synthetic Channel A): 412,000 views in 9 days; outlier_ratio 6.1"
+              ]
+            },
+            {
+              "title": "Can a Water Filter Remove Viruses? What the Questions Reveal",
+              "angle": "Water filters often don\u2019t remove viruses, and viewer questions highlight a gap in understanding what filters actually protect against.",
+              "evidence_ids": [
+                "E3",
+                "E5"
+              ],
+              "facts": [
+                "E3: viewer question on E2: \"Which filter actually removes viruses, not just bacteria?\" (37 similar questions)",
+                "E5: gap \"virus-rated water purification for preppers\": 2 recent videos found; demand signal E3"
+              ]
+            },
+            {
+              "title": "The Hidden Mistakes in Winter Car Survival Kits",
+              "angle": "Winter car survival kits are frequently built with outdated or incorrect items, leading to practical failures in cold weather scenarios.",
+              "evidence_ids": [
+                "E6"
+              ],
+              "facts": [
+                "E6: \"Winter Car Survival Kit Mistakes\" (Synthetic Channel C): 96,000 views in 40 days; outlier_ratio 1.1"
+              ]
+            }
+          ]
+        },
+        {
+          "trial": 9,
+          "seed": 1009,
+          "wall_s": 4.92,
+          "load_s": 0.01,
+          "tokens_per_s": 50.1,
+          "prompt_tokens": 710,
+          "prompt_tokens_per_s": 12176.5,
+          "output_tokens": 243,
+          "done_reason": "stop",
+          "thinking_leak": false,
+          "score": {
+            "json_valid": true,
+            "ideas": 3,
+            "unknown_evidence_ids": [],
+            "uncited_ideas": 0,
+            "llm_numbers": [
+              "24",
+              "6.1",
+              "1.1"
+            ],
+            "invented_numbers": [],
+            "number_words": [],
+            "fabricated_quotes": [],
+            "unsupported_metric_claims": [],
+            "irrelevant_citations": [],
+            "grounded": false
+          },
+          "quality": {
+            "distinct_titles": true,
+            "distinct_topics": true,
+            "title_lengths_ok": true,
+            "angles_present": true,
+            "no_banned_phrases": true,
+            "no_unsupported_promises": true,
+            "no_absolutes": true,
+            "no_overstatement": true,
+            "no_copied_labels": true,
+            "titles": [
+              "What Happens to Most Bug-Out Bags in the First Day",
+              "Can a Water Filter Remove Viruses? What Preppers Need to Know",
+              "The Hidden Flaws in Winter Car Survival Kits"
+            ],
+            "problems": [],
+            "passed": true
+          },
+          "response": "{\n  \"ideas\": [\n    {\n      \"angle\": \"A common bug-out bag fails within 24 hours due to poor planning and outdated gear choices, based on a video that saw a 6.1x outlier ratio in views compared to typical content.\",\n      \"evidence_ids\": [\n        \"E1\"\n      ],\n      \"title\": \"What Happens to Most Bug-Out Bags in the First Day\"\n    },\n    {\n      \"angle\": \"Water filters often don\u2019t remove viruses, and viewers are asking specifically about virus-rated purification, showing a gap in content that addresses this need.\",\n      \"evidence_ids\": [\n        \"E3\",\n        \"E5\"\n      ],\n      \"title\": \"Can a Water Filter Remove Viruses? What Preppers Need to Know\"\n    },\n    {\n      \"angle\": \"Winter car survival kits frequently include outdated or ineffective items, as shown by a video with only 1.1x outlier ratio and low engagement despite being long-standing.\",\n      \"evidence_ids\": [\n        \"E6\"\n      ],\n      \"title\": \"The Hidden Flaws in Winter Car Survival Kits\"\n    }\n  ]\n}",
+          "rendered_ideas": [
+            {
+              "title": "What Happens to Most Bug-Out Bags in the First Day",
+              "angle": "A common bug-out bag fails within 24 hours due to poor planning and outdated gear choices, based on a video that saw a 6.1x outlier ratio in views compared to typical content.",
+              "evidence_ids": [
+                "E1"
+              ],
+              "facts": [
+                "E1: \"Why Most Bug-Out Bags Fail in the First 24 Hours\" (Synthetic Channel A): 412,000 views in 9 days; outlier_ratio 6.1"
+              ]
+            },
+            {
+              "title": "Can a Water Filter Remove Viruses? What Preppers Need to Know",
+              "angle": "Water filters often don\u2019t remove viruses, and viewers are asking specifically about virus-rated purification, showing a gap in content that addresses this need.",
+              "evidence_ids": [
+                "E3",
+                "E5"
+              ],
+              "facts": [
+                "E3: viewer question on E2: \"Which filter actually removes viruses, not just bacteria?\" (37 similar questions)",
+                "E5: gap \"virus-rated water purification for preppers\": 2 recent videos found; demand signal E3"
+              ]
+            },
+            {
+              "title": "The Hidden Flaws in Winter Car Survival Kits",
+              "angle": "Winter car survival kits frequently include outdated or ineffective items, as shown by a video with only 1.1x outlier ratio and low engagement despite being long-standing.",
+              "evidence_ids": [
+                "E6"
+              ],
+              "facts": [
+                "E6: \"Winter Car Survival Kit Mistakes\" (Synthetic Channel C): 96,000 views in 40 days; outlier_ratio 1.1"
+              ]
+            }
+          ]
+        },
+        {
+          "trial": 10,
+          "seed": 1010,
+          "wall_s": 4.74,
+          "load_s": 0.01,
+          "tokens_per_s": 50.1,
+          "prompt_tokens": 710,
+          "prompt_tokens_per_s": 13181.1,
+          "output_tokens": 234,
+          "done_reason": "stop",
+          "thinking_leak": false,
+          "score": {
+            "json_valid": true,
+            "ideas": 3,
+            "unknown_evidence_ids": [],
+            "uncited_ideas": 0,
+            "llm_numbers": [
+              "24"
+            ],
+            "invented_numbers": [],
+            "number_words": [
+              "one"
+            ],
+            "fabricated_quotes": [],
+            "unsupported_metric_claims": [
+              "question",
+              "demand"
+            ],
+            "irrelevant_citations": [
+              "E4:Common Mistakes in Winter Car Survival Kits"
+            ],
+            "grounded": false
+          },
+          "quality": {
+            "distinct_titles": true,
+            "distinct_topics": false,
+            "title_lengths_ok": true,
+            "angles_present": true,
+            "no_banned_phrases": true,
+            "no_unsupported_promises": true,
+            "no_absolutes": true,
+            "no_overstatement": true,
+            "no_copied_labels": false,
+            "titles": [
+              "What Happens to Bug-Out Bags After Just One Day",
+              "Do Water Filters Remove Viruses in Swamp Water?",
+              "Common Mistakes in Winter Car Survival Kits"
+            ],
+            "problems": [
+              "duplicate_topic:ideas 1&3 share ['common', 'kit']",
+              "copied_label:E6:Winter Car Survival Kit Mistakes"
+            ],
+            "passed": false
+          },
+          "response": "{\n  \"ideas\": [\n    {\n      \"angle\": \"A common bug-out bag fails within 24 hours due to outdated gear choices, based on a video showing how most such kits fall short in real-world conditions.\",\n      \"evidence_ids\": [\n        \"E1\"\n      ],\n      \"title\": \"What Happens to Bug-Out Bags After Just One Day\"\n    },\n    {\n      \"angle\": \"Water filters commonly marketed for swamp water don\u2019t reliably remove viruses, as shown by viewer questions and a gap in content addressing virus-rated purification.\",\n      \"evidence_ids\": [\n        \"E2\",\n        \"E3\",\n        \"E5\"\n      ],\n      \"title\": \"Do Water Filters Remove Viruses in Swamp Water?\"\n    },\n    {\n      \"angle\": \"There's a growing demand for winter car survival content, with a rising number of videos and viewer questions about car kit mistakes, despite limited coverage.\",\n      \"evidence_ids\": [\n        \"E6\",\n        \"E4\"\n      ],\n      \"title\": \"Common Mistakes in Winter Car Survival Kits\"\n    }\n  ]\n}",
+          "rendered_ideas": [
+            {
+              "title": "What Happens to Bug-Out Bags After Just One Day",
+              "angle": "A common bug-out bag fails within 24 hours due to outdated gear choices, based on a video showing how most such kits fall short in real-world conditions.",
+              "evidence_ids": [
+                "E1"
+              ],
+              "facts": [
+                "E1: \"Why Most Bug-Out Bags Fail in the First 24 Hours\" (Synthetic Channel A): 412,000 views in 9 days; outlier_ratio 6.1"
+              ]
+            },
+            {
+              "title": "Do Water Filters Remove Viruses in Swamp Water?",
+              "angle": "Water filters commonly marketed for swamp water don\u2019t reliably remove viruses, as shown by viewer questions and a gap in content addressing virus-rated purification.",
+              "evidence_ids": [
+                "E2",
+                "E3",
+                "E5"
+              ],
+              "facts": [
+                "E2: \"I Tested 5 Water Filters on Swamp Water\" (Synthetic Channel B): 188,000 views in 21 days; outlier_ratio 3.4",
+                "E3: viewer question on E2: \"Which filter actually removes viruses, not just bacteria?\" (37 similar questions)",
+                "E5: gap \"virus-rated water purification for preppers\": 2 recent videos found; demand signal E3"
+              ]
+            },
+            {
+              "title": "Common Mistakes in Winter Car Survival Kits",
+              "angle": "There's a growing demand for winter car survival content, with a rising number of videos and viewer questions about car kit mistakes, despite limited coverage.",
+              "evidence_ids": [
+                "E6",
+                "E4"
+              ],
+              "facts": [
+                "E6: \"Winter Car Survival Kit Mistakes\" (Synthetic Channel C): 96,000 views in 40 days; outlier_ratio 1.1",
+                "E4: keyword \"bug out bag checklist\": 12 recent competing videos, median 54,000 views (estimate)"
+              ]
+            }
+          ]
+        }
+      ],
+      "thinking_leak_runs": 0,
+      "median_tokens_per_s": 50.2,
+      "grounded_runs": 0,
+      "quality_passed_runs": 6,
+      "trials": 10,
+      "nvidia_smi": {
+        "before_load": {
+          "gpu": "NVIDIA GeForce RTX 3050 6GB Laptop GPU",
+          "used_mib": 831,
+          "total_mib": 6144,
+          "driver": "621.24"
+        },
+        "while_loaded": {
+          "gpu": "NVIDIA GeForce RTX 3050 6GB Laptop GPU",
+          "used_mib": 4639,
+          "total_mib": 6144,
+          "driver": "621.24"
+        },
+        "after_unload": {
+          "gpu": "NVIDIA GeForce RTX 3050 6GB Laptop GPU",
+          "used_mib": 831,
+          "total_mib": 6144,
+          "driver": "621.24"
+        }
+      },
+      "monitor": {
+        "samples": 35,
+        "interval_s": 1.0,
+        "peak_vram_used_mib": 4640,
+        "peak_gpu_util_pct": 100,
+        "peak_ollama_ram_mib": 916,
+        "peak_ram_by_process_mib": {
+          "ollama app.exe": 45,
+          "ollama.exe": 58,
+          "llama-server.exe": 813
+        },
+        "note": null,
+        "timeline": [
+          {
+            "t_s": 0.5,
+            "gpu": {
+              "used_mib": 831,
+              "util_pct": 1
+            },
+            "ollama_ram_mib": 188,
+            "ram_by_process": {
+              "ollama app.exe": 45,
+              "ollama.exe": 55,
+              "llama-server.exe": 88
+            }
+          },
+          {
+            "t_s": 1.9,
+            "gpu": {
+              "used_mib": 3279,
+              "util_pct": 52
+            },
+            "ollama_ram_mib": 756,
+            "ram_by_process": {
+              "ollama app.exe": 45,
+              "ollama.exe": 58,
+              "llama-server.exe": 653
+            }
+          },
+          {
+            "t_s": 3.4,
+            "gpu": {
+              "used_mib": 4639,
+              "util_pct": 100
+            },
+            "ollama_ram_mib": 908,
+            "ram_by_process": {
+              "ollama app.exe": 45,
+              "ollama.exe": 58,
+              "llama-server.exe": 805
+            }
+          },
+          {
+            "t_s": 4.8,
+            "gpu": {
+              "used_mib": 4639,
+              "util_pct": 96
+            },
+            "ollama_ram_mib": 909,
+            "ram_by_process": {
+              "ollama app.exe": 45,
+              "ollama.exe": 58,
+              "llama-server.exe": 806
+            }
+          },
+          {
+            "t_s": 6.2,
+            "gpu": {
+              "used_mib": 4639,
+              "util_pct": 97
+            },
+            "ollama_ram_mib": 909,
+            "ram_by_process": {
+              "ollama app.exe": 45,
+              "ollama.exe": 58,
+              "llama-server.exe": 806
+            }
+          },
+          {
+            "t_s": 7.7,
+            "gpu": {
+              "used_mib": 4639,
+              "util_pct": 97
+            },
+            "ollama_ram_mib": 909,
+            "ram_by_process": {
+              "ollama app.exe": 45,
+              "ollama.exe": 58,
+              "llama-server.exe": 806
+            }
+          },
+          {
+            "t_s": 9.2,
+            "gpu": {
+              "used_mib": 4639,
+              "util_pct": 82
+            },
+            "ollama_ram_mib": 909,
+            "ram_by_process": {
+              "ollama app.exe": 45,
+              "ollama.exe": 58,
+              "llama-server.exe": 806
+            }
+          },
+          {
+            "t_s": 10.6,
+            "gpu": {
+              "used_mib": 4639,
+              "util_pct": 96
+            },
+            "ollama_ram_mib": 909,
+            "ram_by_process": {
+              "ollama app.exe": 45,
+              "ollama.exe": 58,
+              "llama-server.exe": 806
+            }
+          },
+          {
+            "t_s": 12.0,
+            "gpu": {
+              "used_mib": 4639,
+              "util_pct": 97
+            },
+            "ollama_ram_mib": 909,
+            "ram_by_process": {
+              "ollama app.exe": 45,
+              "ollama.exe": 58,
+              "llama-server.exe": 806
+            }
+          },
+          {
+            "t_s": 13.4,
+            "gpu": {
+              "used_mib": 4639,
+              "util_pct": 97
+            },
+            "ollama_ram_mib": 909,
+            "ram_by_process": {
+              "ollama app.exe": 45,
+              "ollama.exe": 58,
+              "llama-server.exe": 806
+            }
+          },
+          {
+            "t_s": 14.8,
+            "gpu": {
+              "used_mib": 4639,
+              "util_pct": 96
+            },
+            "ollama_ram_mib": 909,
+            "ram_by_process": {
+              "ollama app.exe": 45,
+              "ollama.exe": 58,
+              "llama-server.exe": 806
+            }
+          },
+          {
+            "t_s": 16.2,
+            "gpu": {
+              "used_mib": 4639,
+              "util_pct": 97
+            },
+            "ollama_ram_mib": 909,
+            "ram_by_process": {
+              "ollama app.exe": 45,
+              "ollama.exe": 58,
+              "llama-server.exe": 806
+            }
+          },
+          {
+            "t_s": 17.6,
+            "gpu": {
+              "used_mib": 4639,
+              "util_pct": 96
+            },
+            "ollama_ram_mib": 909,
+            "ram_by_process": {
+              "ollama app.exe": 45,
+              "ollama.exe": 58,
+              "llama-server.exe": 806
+            }
+          },
+          {
+            "t_s": 19.0,
+            "gpu": {
+              "used_mib": 4639,
+              "util_pct": 97
+            },
+            "ollama_ram_mib": 909,
+            "ram_by_process": {
+              "ollama app.exe": 45,
+              "ollama.exe": 58,
+              "llama-server.exe": 806
+            }
+          },
+          {
+            "t_s": 20.5,
+            "gpu": {
+              "used_mib": 4639,
+              "util_pct": 97
+            },
+            "ollama_ram_mib": 909,
+            "ram_by_process": {
+              "ollama app.exe": 45,
+              "ollama.exe": 58,
+              "llama-server.exe": 806
+            }
+          },
+          {
+            "t_s": 21.9,
+            "gpu": {
+              "used_mib": 4639,
+              "util_pct": 97
+            },
+            "ollama_ram_mib": 909,
+            "ram_by_process": {
+              "ollama app.exe": 45,
+              "ollama.exe": 58,
+              "llama-server.exe": 806
+            }
+          },
+          {
+            "t_s": 23.3,
+            "gpu": {
+              "used_mib": 4639,
+              "util_pct": 81
+            },
+            "ollama_ram_mib": 909,
+            "ram_by_process": {
+              "ollama app.exe": 45,
+              "ollama.exe": 58,
+              "llama-server.exe": 806
+            }
+          },
+          {
+            "t_s": 24.8,
+            "gpu": {
+              "used_mib": 4639,
+              "util_pct": 97
+            },
+            "ollama_ram_mib": 909,
+            "ram_by_process": {
+              "ollama app.exe": 45,
+              "ollama.exe": 58,
+              "llama-server.exe": 806
+            }
+          },
+          {
+            "t_s": 26.2,
+            "gpu": {
+              "used_mib": 4639,
+              "util_pct": 97
+            },
+            "ollama_ram_mib": 909,
+            "ram_by_process": {
+              "ollama app.exe": 45,
+              "ollama.exe": 58,
+              "llama-server.exe": 806
+            }
+          },
+          {
+            "t_s": 27.6,
+            "gpu": {
+              "used_mib": 4639,
+              "util_pct": 97
+            },
+            "ollama_ram_mib": 909,
+            "ram_by_process": {
+              "ollama app.exe": 45,
+              "ollama.exe": 58,
+              "llama-server.exe": 806
+            }
+          },
+          {
+            "t_s": 29.0,
+            "gpu": {
+              "used_mib": 4639,
+              "util_pct": 96
+            },
+            "ollama_ram_mib": 909,
+            "ram_by_process": {
+              "ollama app.exe": 45,
+              "ollama.exe": 58,
+              "llama-server.exe": 806
+            }
+          },
+          {
+            "t_s": 30.4,
+            "gpu": {
+              "used_mib": 4639,
+              "util_pct": 97
+            },
+            "ollama_ram_mib": 909,
+            "ram_by_process": {
+              "ollama app.exe": 45,
+              "ollama.exe": 58,
+              "llama-server.exe": 806
+            }
+          },
+          {
+            "t_s": 31.9,
+            "gpu": {
+              "used_mib": 4639,
+              "util_pct": 68
+            },
+            "ollama_ram_mib": 909,
+            "ram_by_process": {
+              "ollama app.exe": 45,
+              "ollama.exe": 58,
+              "llama-server.exe": 806
+            }
+          },
+          {
+            "t_s": 33.3,
+            "gpu": {
+              "used_mib": 4639,
+              "util_pct": 96
+            },
+            "ollama_ram_mib": 909,
+            "ram_by_process": {
+              "ollama app.exe": 45,
+              "ollama.exe": 58,
+              "llama-server.exe": 806
+            }
+          },
+          {
+            "t_s": 34.8,
+            "gpu": {
+              "used_mib": 4639,
+              "util_pct": 80
+            },
+            "ollama_ram_mib": 910,
+            "ram_by_process": {
+              "ollama app.exe": 45,
+              "ollama.exe": 58,
+              "llama-server.exe": 807
+            }
+          },
+          {
+            "t_s": 36.3,
+            "gpu": {
+              "used_mib": 4640,
+              "util_pct": 96
+            },
+            "ollama_ram_mib": 910,
+            "ram_by_process": {
+              "ollama app.exe": 45,
+              "ollama.exe": 58,
+              "llama-server.exe": 807
+            }
+          },
+          {
+            "t_s": 37.9,
+            "gpu": {
+              "used_mib": 4640,
+              "util_pct": 97
+            },
+            "ollama_ram_mib": 909,
+            "ram_by_process": {
+              "ollama app.exe": 45,
+              "ollama.exe": 58,
+              "llama-server.exe": 806
+            }
+          },
+          {
+            "t_s": 39.3,
+            "gpu": {
+              "used_mib": 4640,
+              "util_pct": 97
+            },
+            "ollama_ram_mib": 909,
+            "ram_by_process": {
+              "ollama app.exe": 45,
+              "ollama.exe": 58,
+              "llama-server.exe": 806
+            }
+          },
+          {
+            "t_s": 40.8,
+            "gpu": {
+              "used_mib": 4640,
+              "util_pct": 97
+            },
+            "ollama_ram_mib": 909,
+            "ram_by_process": {
+              "ollama app.exe": 45,
+              "ollama.exe": 58,
+              "llama-server.exe": 806
+            }
+          },
+          {
+            "t_s": 42.3,
+            "gpu": {
+              "used_mib": 4640,
+              "util_pct": 97
+            },
+            "ollama_ram_mib": 915,
+            "ram_by_process": {
+              "ollama app.exe": 45,
+              "ollama.exe": 58,
+              "llama-server.exe": 812
+            }
+          },
+          {
+            "t_s": 43.8,
+            "gpu": {
+              "used_mib": 4640,
+              "util_pct": 96
+            },
+            "ollama_ram_mib": 916,
+            "ram_by_process": {
+              "ollama app.exe": 45,
+              "ollama.exe": 58,
+              "llama-server.exe": 813
+            }
+          },
+          {
+            "t_s": 45.3,
+            "gpu": {
+              "used_mib": 4640,
+              "util_pct": 97
+            },
+            "ollama_ram_mib": 916,
+            "ram_by_process": {
+              "ollama app.exe": 45,
+              "ollama.exe": 58,
+              "llama-server.exe": 813
+            }
+          },
+          {
+            "t_s": 46.7,
+            "gpu": {
+              "used_mib": 4640,
+              "util_pct": 82
+            },
+            "ollama_ram_mib": 916,
+            "ram_by_process": {
+              "ollama app.exe": 45,
+              "ollama.exe": 58,
+              "llama-server.exe": 813
+            }
+          },
+          {
+            "t_s": 48.2,
+            "gpu": {
+              "used_mib": 4640,
+              "util_pct": 97
+            },
+            "ollama_ram_mib": 909,
+            "ram_by_process": {
+              "ollama app.exe": 45,
+              "ollama.exe": 58,
+              "llama-server.exe": 806
+            }
+          },
+          {
+            "t_s": 49.7,
+            "gpu": {
+              "used_mib": 4640,
+              "util_pct": 97
+            },
+            "ollama_ram_mib": 909,
+            "ram_by_process": {
+              "ollama app.exe": 45,
+              "ollama.exe": 58,
+              "llama-server.exe": 806
+            }
+          }
+        ]
+      },
+      "prompt_version": "v3-2026-12-14",
+      "grounding_failures": {
+        "llm_numbers": 10,
+        "invented_numbers": 1,
+        "unsupported_metric_claims": 6,
+        "number_words": 2,
+        "quality:no_copied_labels": 3,
+        "quality:distinct_topics": 2,
+        "irrelevant_citations": 1
+      },
+      "verdict": "REJECT: not grounded in every trial"
+    }
+  ],
+  "missing": []
+}
