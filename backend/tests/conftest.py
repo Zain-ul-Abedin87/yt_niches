@@ -5,6 +5,7 @@ import os
 os.environ.setdefault("YTI_YOUTUBE_API_KEY", "test-key")
 os.environ["YTI_DATABASE_URL"] = "sqlite:///:memory:"
 os.environ.setdefault("YTI_REQUIRE_PRIVACY_ACCEPTANCE", "false")  # tested explicitly in test_privacy.py
+os.environ.setdefault("YTI_ALLOWED_HOSTS", "127.0.0.1,localhost,[::1],testserver")  # TestClient sends Host: testserver
 
 import logging
 

@@ -53,6 +53,24 @@ Accepted inputs:
 - `/c/...` (it tries the matching handle)
 - any `watch`, `youtu.be`, `/shorts/` or `/live/` video URL
 
+### JSON API
+
+Full list and request bodies: `http://127.0.0.1:8000/docs`.
+
+- Channels: `/api/channels`, `/api/channels/{id}/performance`, `/api/jobs`, `/api/quota`
+- Discovery searches: `GET/POST /api/discovery/queries`, `PATCH /api/discovery/queries/{id}`, `GET /api/discovery/queries/{id}/hits`
+- Run searches: `POST /api/discovery/run`. **This spends quota:** 1 search unit per query run. A query that ran in the last 20 hours is skipped unless you send `"force": true`.
+- Review: `GET /api/emerging`, `POST /api/channels/{id}/classify`, `POST /api/channels/{id}/review`
+- Research: `GET/POST /api/notes` (a `fact` needs a `source_url`), `GET/POST /api/topics`
+- Reports: `GET/POST /api/reports`, `GET /api/reports/{id}`
+- Alerts: `GET /api/alerts`, `POST /api/alerts/{id}/read`
+
+The server only listens on 127.0.0.1. It also refuses two kinds of request:
+- any request whose `Host` header isn't in `YTI_ALLOWED_HOSTS`, which stops DNS-rebinding pages;
+- any POST, PATCH or DELETE sent from another website open in your browser.
+
+Scripts on your PC (PowerShell, Python, curl) are unaffected.
+
 ## Daily automation
 
 ```powershell

@@ -36,6 +36,8 @@ Test suite: 118 tests passing on Python 3.12.3 and 3.13.18 (at commit time).
 | `youtube-business-expert` skill | yes | n/a | not exercised in a separate session | no | — |
 | docs/OPEN_SOURCE_RESEARCH.md | yes | n/a | n/a | n/a | — |
 | docs/REFERENCE_CHANNEL_FUTURESTECH.md | framework only; **no analysis yet** | n/a | n/a | n/a | owner: watch videos (free) or approve vidIQ/NexLev credits |
+| JSON API: discovery queries/run/hits, emerging, classify/review, notes, topics, reports, alerts | yes | n/a | yes (mocked API) | no | — |
+| Local-server protection: Host allow-list + cross-site write refusal | yes | yes | yes: real Chromium against uvicorn; same-origin forms work, a cross-origin POST got 403 and stored nothing | no | — |
 | Privacy policy page (III.A.2) + accept-before-use gate | yes (`/privacy`, footer link on every page) | yes | yes: gate redirects until accepted; `/api` stays open; no response sets a cookie | no | owner: read and edit the text before any Google audit |
 
 ## Validation
@@ -72,7 +74,6 @@ Test suite: 118 tests passing on Python 3.12.3 and 3.13.18 (at commit time).
 
 ## Checkpoint (resume here)
 
-Last completed: research platform (profiles, discovery, reports, dashboard, MCP server, skill, docs) and the privacy page + gate.
+Last completed: research platform (profiles, discovery, reports, dashboard, MCP server, skill, docs), the privacy page + gate, the research JSON API and the local-server protection.
 Next engineering actions that don't need approval:
-1. A JSON API for discovery, notes and reports, mirroring the dashboard forms (currently `/api` covers channels, performance, jobs and quota only).
-2. Export and backup commands for user-entered data (profiles, notes, queries), so they survive a database restore.
+1. Export and backup commands for user-entered data (profiles, notes, queries), so they survive a database restore.

@@ -14,17 +14,16 @@ Run:  python -m backend.app.cli mcp     (stdio transport; see docs/MCP_SETUP.md)
 from __future__ import annotations
 
 import functools
-from datetime import date, datetime
-from typing import Any
 
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from sqlalchemy import or_, select
 
+from . import serializers as ser
 from .config import REPO_ROOT, get_settings
 from .db import session_scope
 from .models import (
-    Channel, ChannelSnapshot, DiscoveryQuery, ResearchTopic, Video, VideoSnapshot,
+    Channel, DiscoveryQuery, ResearchTopic, Video, VideoSnapshot,
 )
 
 INSTRUCTIONS = (
@@ -59,27 +58,7 @@ def _writes_allowed() -> None:
                              "and restart the MCP server.")
 
 
-def _iso(v: Any) -> Any:
-    if isinstance(v, datetime | date):
-        return v.isoformat()
-    return v
-
-
-def _snap(s: ChannelSnapshot | None) -> dict | None:
-    if s is None:
-        return None
-    return {"collected_at": _iso(s.collected_at), "subscriber_count": s.subscriber_count,
-            "subscriber_count_hidden": s.subscriber_count_hidden, "view_count": s.view_count,
-            "video_count": s.video_count, "source": s.source}
-
-
-def _channel_brief(c: Channel) -> dict:
-    return {"id": c.id, "youtube_channel_id": c.youtube_channel_id, "title": c.title, "handle": c.handle,
-            "url": f"https://www.youtube.com/channel/{c.youtube_channel_id}", "classification": c.classification,
-            "review_status": c.tracking_status, "niche": c.niche_label, "target_markets": c.target_markets,
-            "owned": c.is_owned, "channel_created_at": _iso(c.channel_created_at),
-            "discovered_at": _iso(c.discovered_at), "discovery_source": c.discovery_source,
-            "latest_observation": _snap(c.snapshots[-1] if c.snapshots else None)}
+_iso, _snap, _channel_brief = ser.iso, ser.snap, ser.channel_brief
 
 
 def _find_channel(session, channel: str) -> Channel:

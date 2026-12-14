@@ -44,6 +44,9 @@ class Settings(BaseSettings):
     # Developer Policies III.A.2: users must agree to the privacy policy before using
     # the dashboard. Only switch off for automated tests.
     require_privacy_acceptance: bool = True
+    # Host names the dashboard answers to. Blocks DNS-rebinding pages from reaching the
+    # local server. Add your PC's LAN name/IP only if you open the dashboard from another device.
+    allowed_hosts: str = "127.0.0.1,localhost,[::1]"
     log_level: str = "INFO"
 
     # ---- Hardware profile: HP Victus 15-fa1xxx -------------------------------
