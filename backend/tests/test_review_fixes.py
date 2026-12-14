@@ -312,3 +312,32 @@ def test_weekly_report_day_uses_local_offset(session, client, fake, monkeypatch)
     finally:
         get_settings.cache_clear()
     assert {r["type"] for r in out["reports"]} >= {"weekly_competitor", "quota"}
+
+
+def test_retention_on_a_database_file_with_loaded_rows(tmp_path):
+    """SQLite returns stored timestamps without a time zone. With snapshots loaded in the
+    session, the bulk deletes used to fail comparing them to an aware cutoff."""
+    from datetime import timedelta
+
+    from sqlalchemy import create_engine, select
+    from sqlalchemy.orm import sessionmaker
+
+    from backend.app.db import Base
+    from backend.app.models import Channel, ChannelSnapshot, utcnow
+    from backend.app.services.collection import enforce_retention
+    eng = create_engine(f"sqlite:///{(tmp_path / 'r.db').as_posix()}")
+    Base.metadata.create_all(eng)
+    S = sessionmaker(bind=eng, expire_on_commit=False)
+    with S() as s:
+        ch = Channel(youtube_channel_id="UC" + "z" * 22, title="t", is_owned=True, last_scanned_at=utcnow())
+        ch.snapshots.append(ChannelSnapshot(collected_at=utcnow() - timedelta(days=40), subscriber_count=1))
+        ch.snapshots.append(ChannelSnapshot(collected_at=utcnow(), subscriber_count=2))
+        s.add(ch)
+        s.commit()
+    with S() as s:
+        loaded = s.scalars(select(Channel)).one()
+        assert len(loaded.snapshots) == 2  # rows from the file are now in the session
+        out = enforce_retention(s, 30)
+        s.commit()
+        assert out["snapshots_deleted"] == 1
+    eng.dispose()

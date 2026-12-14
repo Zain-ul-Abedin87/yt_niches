@@ -9,7 +9,7 @@ Each column means exactly this:
 - **Live validated**: run against the real YouTube API with the owner's key. Only the owner's PC has the key, and **nothing below is live validated yet.**
 - **Awaiting approval**: blocked on Google or on the owner.
 
-Test suite: 190 tests passing on Python 3.12.3 and 3.13.18 (at commit time).
+Test suite: 204 tests passing on Python 3.12.3 and 3.13.18 (at commit time).
 
 ## Feature matrix
 
@@ -19,6 +19,8 @@ Test suite: 190 tests passing on Python 3.12.3 and 3.13.18 (at commit time).
 | `is_short_guess` no longer generated (historical values kept) | yes | yes | yes | n/a | owner: when to delete old values |
 | Derived metrics (outlier, views/24h, channel avg, age) hidden | yes | yes | yes | n/a | Google: derived-metrics approval |
 | Channel profiles + `seed-profiles` with channel ID check | yes | yes | mocked | **no** | owner: confirm the FuturesTech channel ID it prints |
+| `seed-profiles` re-runs keep your edits (profile text, classification, niche, market only fill empty fields) | yes | yes | mocked | n/a | — |
+| One-command live check (`scripts\live_check.ps1` / `cli live-check`), Day 1 + Day 2 | yes | yes | yes (fake API, real database files) | **no**: needs your key | — |
 | Add competitor / reference channel by URL | yes | yes | yes | no | — |
 | Classification, review actions, relationships, notes | yes | yes | yes | n/a (no API) | — |
 | Discovery: user searches → channels, hits, alerts | yes | yes | yes | **no** | — |
@@ -85,28 +87,51 @@ What only your PC can confirm: the exact error you saw, that `backup` and `expor
 
 ## Validation
 
-- **Day 1: not done.** It needs the API key, so it runs on your PC:
-  `.venv\Scripts\python scripts\validate_live.py --key-env YTI_YOUTUBE_API_KEY --out day1.json '@SurvivalPulseZone' '@TheSurvivalLegacy'`
-  (quote the handles in PowerShell; see the script's docstring).
-- **Day 2: not done.** Run the same command again 20+ hours after Day 1, with the same `--db`, as the script specifies. Don't shorten the wait.
-- `day1.json`, `day2.json` and the validation database hold API data that the tool does not clean up. Delete them within 30 days of the run.
+- **Day 1: not done. Day 2: not done.** Both need your API key, so they run on your PC with one command:
+  `.\scripts\live_check.ps1` (add `-Query "a search you would use"` if you haven't saved a search yet).
+  Run the same line again 20+ hours later for Day 2; it tells you the earliest time. Don't shorten the wait.
+- It works in its own database, `data\live_check\validation.db`, never in yours, and runs the real daily job there:
+  your three channels from `config/channel_profiles.json`, 60 uploads per owned channel (forces the second playlist page),
+  one of your searches, raw observation of discovered channels, all four reports, retention. It also checks error handling
+  (unknown handle, nonexistent video, invalid key), that every dashboard and API page loads, that no derived figure appears,
+  and that the key is in no response, log, database or output file.
+- Day 2 checks that a second raw snapshot exists for each channel and video, that your search ran again without duplicate
+  videos or channels, that the daily report says what changed since the previous one, and that discovered channels carry the
+  fixed "growth is not calculated" wording. Two snapshots are two observations, not growth.
+- Output: `data\live_check\dayN_summary.txt` (PASS/FAIL, counts, channel IDs, error reasons; no key, no titles; copied to
+  your clipboard) and `dayN_report_<time>.json` (full record with API data; stays on your PC). Files older than 30 days are
+  deleted by the check itself and by the daily run.
+- After Day 1 passes it adds your three channels to your own database (fill-empty only, so it never changes anything you
+  edited). `-NoSeed` skips that.
+- The check spends some of today's quota; the summary prints the exact units by endpoint. Your real database's quota
+  counter doesn't see those units.
+- `scripts/validate_live.py` (the older two-channel script) still works, but `live_check.ps1` replaces it.
 - Nothing in this repo was run against the live API from the cloud session. All "integration tested" results use a mocked API.
+
+### Fault found while building the live check
+
+The live check runs against real SQLite files, and on Day 1 it showed that **retention crashed inside collection on a database
+file**: SQLite returns stored times without a time zone, and once the session held snapshots read from the file, the bulk delete
+compared them to a time-zone-aware cutoff (`can't compare offset-naive and offset-aware datetimes`). The in-memory test database
+never hit it. On your PC this would have logged "retention failed" on every collection. Fixed in `services/collection.py`;
+`test_retention_on_a_database_file_with_loaded_rows` fails without the fix.
 
 ## Your next steps (in order)
 
-1. `git pull`, then `.venv\Scripts\pip install -r requirements.txt` (adds `mcp`).
-2. `.venv\Scripts\python -m backend.app.cli init-db` (applies migrations `4ec016654b26` and `3439610a1a9e`; the daily task also backs up the database first). The first time you open the dashboard it shows the privacy page. Read it and accept it.
-3. `.venv\Scripts\python -m backend.app.cli seed-profiles`. Check that:
-   - both owned channels say `added` or `refreshed`, not `mismatch`;
-   - the FuturesTech line shows the channel ID and title you expect. Record them in `docs/REFERENCE_CHANNEL_FUTURESTECH.md`.
-4. Add your own discovery searches (Keyword Research page, or `cli add-query ... --schedule daily`). None are pre-filled: searches must come from you.
-5. Run Day 1 validation, then `cli daily` once by hand, and check the Emerging Channels page.
-6. Register the MCP server (`docs/MCP_SETUP.md`, steps 3–4) and note whether `claude mcp list` shows Connected.
-7. Run `.venv\Scripts\python -m backend.app.cli backup` once by hand. It cleans the backups the old script made, which can hold API data older than 30 days. Check that it prints no FAILED line.
-8. Run `.venv\Scripts\python -m backend.app.cli db-info`. Check the first line: it is the database file every command and the dashboard use. If it is not the file you expect, or "Other database files" lists the one that holds your data, set `YTI_DATABASE_URL` in `.env` to that file and run `db-info` again. Then run `export-user-data`: it now prints the same path and warns if every count is 0.
-9. Optional: on Keyword Research, save one of your searches for several markets ("Same search in several English-speaking markets") and run it. Each market costs 1 search unit per run. Check that the per-market page shows results for each country.
-10. Add `YTI_LOCAL_UTC_OFFSET_HOURS=5` to `.env` so the weekly report lands on your Monday, not UTC's.
-11. Re-register the scheduled task if it was registered before 2026-12-14. `run_daily.ps1` now calls `daily` instead of `collect`; the task itself doesn't need changing, because it calls the script.
+1. `git pull`, then `.venv\Scripts\pip install -r requirements.txt`.
+2. Check that `.env` in the repo folder has `YTI_YOUTUBE_API_KEY=...` (it is gitignored). Never paste the key into a chat.
+3. `.\scripts\live_check.ps1 -Query "a search you would use"` (leave out `-Query` if you already saved a search). Paste the
+   summary back; it is on your clipboard. If it says `mismatch` for an owned channel, or the FuturesTech ID isn't the channel you
+   meant, say so.
+4. 20+ hours later, run `.\scripts\live_check.ps1` again for Day 2 and paste that summary back.
+5. `.venv\Scripts\python -m backend.app.cli db-info`. The first line is the database every command and the dashboard use.
+   If "Other database files" lists one that holds your data, set `YTI_DATABASE_URL` in `.env` to it and run `db-info` again.
+6. Open the dashboard (`cli serve`), read and accept the privacy page, and save your own discovery searches (Keyword Research,
+   or `cli add-query ... --schedule daily`). None are pre-filled: searches must come from you.
+7. Register the MCP server (`docs/MCP_SETUP.md`, steps 3–4) and note whether `claude mcp list` shows Connected.
+8. Run `.venv\Scripts\python -m backend.app.cli backup` once by hand and check that it prints no FAILED line.
+9. Add `YTI_LOCAL_UTC_OFFSET_HOURS=5` to `.env` so the weekly report lands on your Monday, not UTC's.
+10. Re-register the scheduled task if it was registered before 2026-12-14 (`run_daily.ps1` now calls `daily`).
 
 ## Waiting on decisions
 

@@ -16,6 +16,7 @@
     python -m backend.app.cli export-user-data       # your profiles, notes, queries -> database/exports/*.json
     python -m backend.app.cli import-user-data FILE --dry-run   # show what a restore would add, change nothing
     python -m backend.app.cli db-info                # which database file is in use, and what it holds
+    python -m backend.app.cli live-check             # live API check, Day 1 now and Day 2 20+ hours later
 """
 from __future__ import annotations
 
@@ -112,6 +113,12 @@ def _main(argv: list[str] | None) -> int:
     di = sub.add_parser("db-info", help="Show which database file is in use, where that path comes from, "
                                         "and how many rows each table holds. Safe to paste: no key, no API content.")
     di.add_argument("--json", action="store_true")
+    lc = sub.add_parser("live-check", help="Check the app against the real YouTube API in a separate database "
+                                           "(Day 1, then Day 2 20+ hours later). Prints a paste-safe summary.")
+    lc.add_argument("--query", help="a search to test discovery with (default: your first saved query)")
+    lc.add_argument("--restart", action="store_true", help="discard the check's own database and start at Day 1")
+    lc.add_argument("--no-seed", action="store_true",
+                    help="after a passing Day 1, don't add your channels to your own database")
     sub.add_parser("init-db", help="Apply database migrations (alembic upgrade head)")
     srv = sub.add_parser("serve", help="Run the dashboard")
     srv.add_argument("--host", default="127.0.0.1")
@@ -137,6 +144,16 @@ def _main(argv: list[str] | None) -> int:
     upgrade_to_head()
     if args.cmd == "db-info":
         return _db_info(settings, db_existed, as_json=args.json)
+    if args.cmd == "live-check":
+        from .services.dbinfo import setting_source
+        from .services.live_check import run_live_check
+        out = run_live_check(key=settings.youtube_api_key, key_source=setting_source("YTI_YOUTUBE_API_KEY"),
+                             real_db_url=settings.resolved_database_url(), query=args.query,
+                             restart=args.restart, seed_real_db=not args.no_seed)
+        print("\n".join(out.lines))
+        if out.summary_path:
+            print(f"\nSummary saved to {out.summary_path}")
+        return out.exit_code
     if args.cmd == "init-db":
         print("Database is at the latest migration.")
         return 0

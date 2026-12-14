@@ -47,6 +47,7 @@ copy .env.example .env             # then put your API key in .env
 .venv\Scripts\python -m backend.app.cli backup                             # back up + apply the 30-day rule to all backups, + user-data export
 .venv\Scripts\python -m backend.app.cli export-user-data                   # your own data only -> database\exports\*.json
 .venv\Scripts\python -m backend.app.cli db-info                            # which database file is in use, and what it holds
+.\scripts\live_check.ps1 -Query "your search"                              # live API check: Day 1 now, Day 2 20+ hours later
 .venv\Scripts\python -m backend.app.cli import-user-data FILE --dry-run    # see what a restore would add; drop --dry-run to apply
 .venv\Scripts\python -m backend.app.cli daily                              # what the scheduled task runs (after backup)
 .venv\Scripts\python -m backend.app.cli mcp                                # MCP server for Claude Code (see docs/MCP_SETUP.md)

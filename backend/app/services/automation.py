@@ -45,6 +45,8 @@ def run_daily(session: Session, client: YouTubeClient | None, settings: Settings
     def retention():
         r = enforce_retention(session, settings.snapshot_retention_days)
         session.commit()
+        from .live_check import purge_old_files  # the live check's own files follow the same rule
+        r["live_check_files_deleted"] = purge_old_files(days=settings.snapshot_retention_days)
         return {"status": "succeeded", **r}
     step("retention", retention)
 

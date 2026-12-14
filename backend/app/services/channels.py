@@ -88,10 +88,12 @@ def add_owned_channel(
     niche_label: str | None = None,
     target_markets: str | None = None,
     expected_channel_id: str | None = None,
+    keep_existing_labels: bool = False,
 ) -> tuple[Channel, bool]:
     """Returns (channel, created). Re-adding an existing channel updates it.
 
     expected_channel_id: if given, the API's answer must match it or nothing is stored.
+    keep_existing_labels: only fill category, niche and market where they are empty.
     """
     item = resolve_channel_resource(client, raw_url)
     yt_id = item["id"]
@@ -107,11 +109,12 @@ def add_owned_channel(
     channel.tracking_status = "owned"
     channel.classification = "owned"
     channel.is_enabled = True
-    if category_label is not None:
+    keep = keep_existing_labels
+    if category_label is not None and (not keep or not channel.category_label):
         channel.category_label = category_label
-    if niche_label is not None:
+    if niche_label is not None and (not keep or not channel.niche_label):
         channel.niche_label = niche_label
-    if target_markets is not None:
+    if target_markets is not None and (not keep or not channel.target_markets):
         channel.target_markets = target_markets
     apply_channel_resource(channel, item)
     now = utcnow()
@@ -134,11 +137,13 @@ EXTERNAL_CLASSIFICATIONS = ("direct_competitor", "niche_competitor", "emerging_c
 def add_external_channel(
     session: Session, client: YouTubeClient, raw_url: str, *, classification: str = "unclassified",
     niche_label: str | None = None, target_markets: str | None = None, track: bool = True,
-    expected_channel_id: str | None = None,
+    expected_channel_id: str | None = None, keep_existing_labels: bool = False,
 ) -> tuple[Channel, bool]:
     """Add a channel you don't own (competitor or reference), resolved through the API.
 
     expected_channel_id: if given, the API's answer must match it or nothing is stored.
+    keep_existing_labels: for a channel already stored, keep its classification, tracking
+    choice, niche and market as the owner left them (used by seed-profiles re-runs).
     An owned channel is never downgraded here.
     """
     if classification not in EXTERNAL_CLASSIFICATIONS:
@@ -155,12 +160,13 @@ def add_external_channel(
         session.add(channel)
     if channel.is_owned:
         raise ValueError(f"{yt_id} is one of your owned channels; it can't be added as {classification}.")
-    channel.classification = classification
-    channel.tracking_status = "tracked" if track else "reviewed"
-    channel.is_enabled = track
-    if niche_label is not None:
+    if created or not keep_existing_labels:
+        channel.classification = classification
+        channel.tracking_status = "tracked" if track else "reviewed"
+        channel.is_enabled = track
+    if niche_label is not None and (not keep_existing_labels or not channel.niche_label):
         channel.niche_label = niche_label
-    if target_markets is not None:
+    if target_markets is not None and (not keep_existing_labels or not channel.target_markets):
         channel.target_markets = target_markets
     apply_channel_resource(channel, item)
     now = utcnow()

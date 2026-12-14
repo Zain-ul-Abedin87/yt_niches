@@ -109,10 +109,14 @@ def upsert_video(session: Session, channel: Channel, item: dict, now) -> tuple[V
     return video, created
 
 
+# synchronize_session="fetch": SQLite hands back stored timestamps without a time zone, so
+# SQLAlchemy's default in-Python matching of loaded objects against an aware cutoff fails
+# ("can't compare offset-naive and offset-aware datetimes") once the session holds rows
+# read from a database file. "fetch" matches in SQL instead.
 def purge_old_snapshots(session: Session, retention_days: int) -> int:
     cutoff = utcnow() - timedelta(days=retention_days)
-    n1 = session.execute(delete(VideoSnapshot).where(VideoSnapshot.collected_at < cutoff)).rowcount or 0
-    n2 = session.execute(delete(ChannelSnapshot).where(ChannelSnapshot.collected_at < cutoff)).rowcount or 0
+    n1 = session.execute(delete(VideoSnapshot).where(VideoSnapshot.collected_at < cutoff).execution_options(synchronize_session="fetch")).rowcount or 0
+    n2 = session.execute(delete(ChannelSnapshot).where(ChannelSnapshot.collected_at < cutoff).execution_options(synchronize_session="fetch")).rowcount or 0
     return n1 + n2
 
 
@@ -150,13 +154,13 @@ def enforce_retention(session: Session, retention_days: int) -> dict[str, int]:
     out["stale_channels_scrubbed"] = len(stale_channels)
     # Search hits, alerts and report bodies quote API titles/IDs: same 30-day rule.
     out["discovery_hits_deleted"] = session.execute(
-        delete(DiscoveryHit).where(DiscoveryHit.observed_at < cutoff)).rowcount or 0
-    out["alerts_deleted"] = session.execute(delete(Alert).where(Alert.created_at < cutoff)).rowcount or 0
+        delete(DiscoveryHit).where(DiscoveryHit.observed_at < cutoff).execution_options(synchronize_session="fetch")).rowcount or 0
+    out["alerts_deleted"] = session.execute(delete(Alert).where(Alert.created_at < cutoff).execution_options(synchronize_session="fetch")).rowcount or 0
     out["reports_deleted"] = session.execute(
-        delete(Report).where(Report.created_at < cutoff, Report.contains_api_data.is_(True))).rowcount or 0
+        delete(Report).where(Report.created_at < cutoff, Report.contains_api_data.is_(True)).execution_options(synchronize_session="fetch")).rowcount or 0
     # Job records can quote channel titles in error messages.
     out["old_jobs_deleted"] = session.execute(
-        delete(ResearchJob).where(ResearchJob.started_at < cutoff, ResearchJob.status != "running")).rowcount or 0
+        delete(ResearchJob).where(ResearchJob.started_at < cutoff, ResearchJob.status != "running").execution_options(synchronize_session="fetch")).rowcount or 0
     return out
 
 

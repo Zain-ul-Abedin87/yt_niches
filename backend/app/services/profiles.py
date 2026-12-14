@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from ..collectors.youtube_client import YouTubeClient
 from ..config import REPO_ROOT
+from ..models import ChannelProfile
 from .channels import ChannelIdentityMismatch, ChannelNotFound, add_external_channel, add_owned_channel
 from .discovery import get_or_create_niche
 from .research import upsert_profile
@@ -41,7 +42,10 @@ def load_profiles(path: Path | None = None) -> dict:
 def seed_profiles(session: Session, client: YouTubeClient, path: Path | None = None) -> SeedResult:
     """Resolve each channel by its URL through the API. Where an expected channel ID is
     given, a different answer stores nothing. Where none is given (FuturesTech), the
-    resolved ID is reported back so the owner can confirm it."""
+    resolved ID is reported back so the owner can confirm it.
+
+    Safe to re-run: labels and profile text only fill empty fields, so nothing the owner
+    edited (classification, niche, market, profile text) is overwritten."""
     data = load_profiles(path)
     for n in data.get("niches", []):
         get_or_create_niche(session, n["name"], n.get("description"))
@@ -53,14 +57,19 @@ def seed_profiles(session: Session, client: YouTubeClient, path: Path | None = N
             if entry["classification"] == "owned":
                 ch, created = add_owned_channel(
                     session, client, entry["url"], niche_label=entry.get("niche"),
-                    target_markets=entry.get("target_markets"), expected_channel_id=entry.get("expected_channel_id"))
+                    target_markets=entry.get("target_markets"), expected_channel_id=entry.get("expected_channel_id"),
+                    keep_existing_labels=True)
             else:
                 ch, created = add_external_channel(
                     session, client, entry["url"], classification=entry["classification"],
                     niche_label=entry.get("niche"), target_markets=entry.get("target_markets"), track=True,
-                    expected_channel_id=entry.get("expected_channel_id"))
-            prof = {k: v for k, v in (entry.get("profile") or {}).items() if v is not None}
-            upsert_profile(session, ch.id, **prof)
+                    expected_channel_id=entry.get("expected_channel_id"), keep_existing_labels=True)
+            # Fill only empty profile fields: a re-run never overwrites text the owner edited.
+            existing = session.get(ChannelProfile, ch.id)
+            prof = {k: v for k, v in (entry.get("profile") or {}).items()
+                    if v is not None and not (existing is not None and getattr(existing, k, None))}
+            if prof:
+                upsert_profile(session, ch.id, **prof)
             session.commit()
             detail = "" if entry.get("expected_channel_id") else (
                 "No expected ID was supplied: confirm this channel ID and title are the channel you meant.")

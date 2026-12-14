@@ -182,6 +182,32 @@ def test_seed_profiles_verifies_ids(session, client, fake, tmp_path):
     assert session.scalar(select(func.count()).select_from(DiscoveryQuery)) == 0  # no queries seeded
 
 
+def test_seed_profiles_rerun_keeps_owner_edits(session, client, fake):
+    from backend.app.models import ChannelProfile
+    from backend.app.services.profiles import seed_profiles
+    fake.add_channel("UC3mTsRpmU2NX3nlN2x1ojSA", "SurvivalPulseZone")
+    fake.add_channel("UCjEnj2fYaflPDtcA5ZY-Rew", "TheSurvivalLegacy")
+    fake.add_channel("UC" + "f" * 22, "futurestech")
+    assert seed_profiles(session, client).ok
+    spz = session.scalar(select(Channel).where(Channel.youtube_channel_id == "UC3mTsRpmU2NX3nlN2x1ojSA"))
+    fut = session.scalar(select(Channel).where(Channel.youtube_channel_id == "UC" + "f" * 22))
+    prof = session.get(ChannelProfile, spz.id)
+    prof.content_pillars = "My own pillars"
+    prof.target_audience = None  # cleared by the owner: a re-run may fill it again
+    spz.niche_label, spz.target_markets = "guns", "US,CA"
+    fut.classification, fut.tracking_status, fut.is_enabled = "inspiration", "reviewed", False
+    session.commit()
+    assert seed_profiles(session, client).ok
+    session.expire_all()
+    prof = session.get(ChannelProfile, spz.id)
+    assert prof.content_pillars == "My own pillars"
+    assert prof.target_audience.startswith("DRAFT")
+    spz = session.get(Channel, spz.id)
+    assert (spz.niche_label, spz.target_markets) == ("guns", "US,CA")
+    fut = session.get(Channel, fut.id)
+    assert (fut.classification, fut.tracking_status, fut.is_enabled) == ("inspiration", "reviewed", False)
+
+
 def test_daily_run_steps_and_reports(session, client, fake):
     from backend.app.config import get_settings
     from backend.app.services.automation import run_daily
