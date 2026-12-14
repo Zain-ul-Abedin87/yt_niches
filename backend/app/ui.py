@@ -33,6 +33,9 @@ from .services.discovery import (
     SCHEDULES, add_query, evidence_statement, hits_for_query, list_emerging, niche_names, run_discovery,
     search_stored_videos,
 )
+from .services.markets import (
+    ENGLISH_MARKETS, add_market_queries, compare_markets, market_name, market_search_texts, search_cost,
+)
 from .services.reports import REPORT_TYPES, build_report
 from .services.research import (
     PROFILE_FIELDS, RELATIONSHIP_TYPES, add_note, add_relationship, classify_channel, create_topic,
@@ -233,7 +236,19 @@ def topic_page(request: Request, topic_id: int, session: Session = Depends(get_s
 def keywords(request: Request, session: Session = Depends(get_session)):
     return _page(request, "keywords.html", {
         "queries": session.scalars(select(DiscoveryQuery).order_by(DiscoveryQuery.created_at.desc())).all(),
-        "niches": niche_names(session), "schedules": SCHEDULES}, session)
+        "niches": niche_names(session), "schedules": SCHEDULES, "markets": ENGLISH_MARKETS,
+        "market_searches": market_search_texts(session)}, session)
+
+
+@router.get("/keywords/markets", response_class=HTMLResponse)
+def markets_page(request: Request, text: str = "", lang: str = "en", session: Session = Depends(get_session)):
+    if not text.strip():
+        return _back("/keywords", "Pick a search to compare across markets")
+    cmp = compare_markets(session, text, lang or None)
+    if not cmp.markets:
+        return _back("/keywords", f"No stored search \"{text}\" ({lang or 'any language'})")
+    return _page(request, "markets.html", {"cmp": cmp, "market_name": market_name,
+                                           "cost": search_cost(len(cmp.markets))}, session)
 
 
 @router.get("/keywords/{query_id}", response_class=HTMLResponse)
@@ -445,6 +460,42 @@ def ui_add_query(query_text: str = Form(...), niche: str = Form(""), region_code
     if run_now:
         return _run_queries(session, [q.id], f"/keywords/{q.id}")
     return _back("/keywords", f"{'Saved' if created else 'Already stored'}: \"{q.query_text}\"")
+
+
+@router.post("/ui/queries/markets")
+def ui_add_market_queries(query_text: str = Form(...), markets: list[str] = Form([]), niche: str = Form(""),
+                          relevance_language: str = Form("en"), published_within_days: str = Form("30"),
+                          max_results: int = Form(25), order: str = Form("relevance"),
+                          schedule: str = Form("manual"), run_now: str = Form(""),
+                          session: Session = Depends(get_session)):
+    try:
+        if not markets:
+            raise ValueError("pick at least one market")
+        pairs = add_market_queries(
+            session, query_text, markets, language=_opt(relevance_language), niche=_opt(niche),
+            published_within_days=int(published_within_days) if published_within_days.strip() else None,
+            max_results=max_results, order=order, schedule=schedule)
+        session.commit()
+    except Exception as exc:
+        session.rollback()
+        return _back("/keywords", f"Could not save searches: {exc}")
+    q0 = pairs[0][0]
+    back = f"/keywords/markets?text={quote(q0.query_text)}&lang={quote(q0.relevance_language or '')}"
+    if run_now:
+        return _run_queries(session, [q.id for q, _ in pairs], back)
+    added = sum(1 for _, created in pairs if created)
+    return _back(back, f"Saved \"{q0.query_text}\" for {len(pairs)} market(s), {added} new. "
+                       f"Running them costs {search_cost(len(pairs))}.")
+
+
+@router.post("/ui/queries/markets/run")
+def ui_run_market_queries(text: str = Form(...), lang: str = Form("en"), force: str = Form(""),
+                          session: Session = Depends(get_session)):
+    cmp = compare_markets(session, text, lang or None)
+    back = f"/keywords/markets?text={quote(cmp.query_text)}&lang={quote(cmp.language or '')}"
+    if not cmp.markets:
+        return _back("/keywords", "No stored search to run")
+    return _run_queries(session, [m.query.id for m in cmp.markets], back, force=bool(force))
 
 
 def _run_queries(session: Session, ids: list[int], back: str, force: bool = False) -> RedirectResponse:

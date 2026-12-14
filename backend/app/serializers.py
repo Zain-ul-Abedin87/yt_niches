@@ -72,3 +72,14 @@ def report(r: Report, with_body: bool = False) -> dict:
 def alert(a: Alert) -> dict:
     return {"id": a.id, "alert_type": a.alert_type, "channel_id": a.channel_id, "message": a.message,
             "created_at": iso(a.created_at), "read_at": iso(a.read_at), "delivered_via": a.delivered_via}
+
+
+def market_comparison(cmp) -> dict:
+    """Latest run per market for one search text. Positions are the API's order, not a ranking."""
+    return {"query": cmp.query_text, "language": cmp.language,
+            "note": ("What YouTube search returned per regionCode on each market's latest run. "
+                     "Not search volume, demand or audience location."),
+            "markets": [{"region": m.market, "query_id": m.query.id, "latest_run_observed_at": iso(m.observed_at),
+                         "results": [hit(h) for h in m.hits]} for m in cmp.markets],
+            "channels_by_market": [{"channel_id": cid, "title": c.title if c else None,
+                                    "positions": where} for cid, c, where in cmp.presence_rows()]}

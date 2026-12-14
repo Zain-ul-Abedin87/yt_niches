@@ -9,7 +9,7 @@ Each column means exactly this:
 - **Live validated**: run against the real YouTube API with the owner's key. Only the owner's PC has the key, and **nothing below is live validated yet.**
 - **Awaiting approval**: blocked on Google or on the owner.
 
-Test suite: 146 tests passing on Python 3.12.3 and 3.13.18 (at commit time).
+Test suite: 154 tests passing on Python 3.12.3 and 3.13.18 (at commit time).
 
 ## Feature matrix
 
@@ -32,7 +32,7 @@ Test suite: 146 tests passing on Python 3.12.3 and 3.13.18 (at commit time).
 | Dashboard, 14 sections, responsive | yes | yes | yes; checked in Chromium at 1280 px and 390 px with mock data, no console errors | no | — |
 | Automation: `cli daily`, `run_daily.ps1`, Task Scheduler | yes | yes (`run_daily`) | partly: PowerShell not run (no Windows here) | **no** | — |
 | In-app alerts (no e-mail/push integration) | yes | yes | yes | no | — |
-| Local MCP server (15 tools, read-only default) | yes | yes | yes: real stdio subprocess; `claude mcp list` → Connected (Claude Code 2.1.346, Linux) | **no**: not checked on Windows | owner + Google: tool results go to Anthropic as part of the chat (POLICY_COMPLIANCE row 51, question 12) |
+| Local MCP server (16 tools, read-only default) | yes | yes | yes: real stdio subprocess; `claude mcp list` → Connected (Claude Code 2.1.346, Linux) | **no**: not checked on Windows | owner + Google: tool results go to Anthropic as part of the chat (POLICY_COMPLIANCE row 51, question 12) |
 | `youtube-business-expert` skill | yes | n/a | not exercised in a separate session | no | — |
 | docs/OPEN_SOURCE_RESEARCH.md | yes | n/a | n/a | n/a | — |
 | docs/REFERENCE_CHANNEL_FUTURESTECH.md | framework only; **no analysis yet** | n/a | n/a | n/a | owner: watch videos (free) or approve vidIQ/NexLev credits |
@@ -40,6 +40,7 @@ Test suite: 146 tests passing on Python 3.12.3 and 3.13.18 (at commit time).
 | Local-server protection: Host allow-list + cross-site write refusal | yes | yes | yes: real Chromium against uvicorn; same-origin forms work, a cross-origin POST got 403 and stored nothing | no | — |
 | Backups follow the 30-day rule (`cli backup`, used by `run_daily.ps1`); daily VACUUM of the live DB | yes | yes | yes: CLI run on a file DB; a test proves the VACUUM matters (fails without it) | **no**: PowerShell not run here | — |
 | User-data export/import (`export-user-data`, `import-user-data --dry-run`; `backup` also writes an export) | yes | yes | yes: real CLI subprocesses on file databases (export, dry-run, restore into an empty DB, re-import changes nothing, bad file refused) | **no**: not run on Windows | — |
+| Market research: one typed search stored per English-speaking market (US, GB, CA, AU, NZ, IE; `regionCode`), side-by-side latest results per market (Keyword Research page, `/api/discovery/markets`, `add-query --markets`, `compare-markets`, MCP `compare_search_markets`) | yes | yes | yes (mocked API; real CLI subprocesses) | **no**: never run against the live API | — |
 | Privacy policy page (III.A.2) + accept-before-use gate | yes (`/privacy`, footer link on every page) | yes | yes: gate redirects until accepted; `/api` stays open; no response sets a cookie | no | owner: read and edit the text before any Google audit |
 
 ## Validation
@@ -62,7 +63,8 @@ Test suite: 146 tests passing on Python 3.12.3 and 3.13.18 (at commit time).
 6. Register the MCP server (`docs/MCP_SETUP.md`, steps 3–4) and note whether `claude mcp list` shows Connected.
 7. Run `.venv\Scripts\python -m backend.app.cli backup` once by hand. It cleans the backups the old script made, which can hold API data older than 30 days. Check that it prints no FAILED line.
 8. Run `.venv\Scripts\python -m backend.app.cli export-user-data` once and check that the counts it prints match what you entered (channels you labelled, queries, notes).
-9. Re-register the scheduled task if it was registered before 2026-12-14. `run_daily.ps1` now calls `daily` instead of `collect`; the task itself doesn't need changing, because it calls the script.
+9. Optional: on Keyword Research, save one of your searches for several markets ("Same search in several English-speaking markets") and run it. Each market costs 1 search unit per run. Check that the per-market page shows results for each country.
+10. Re-register the scheduled task if it was registered before 2026-12-14. `run_daily.ps1` now calls `daily` instead of `collect`; the task itself doesn't need changing, because it calls the script.
 
 ## Waiting on decisions
 
@@ -79,6 +81,8 @@ Test suite: 146 tests passing on Python 3.12.3 and 3.13.18 (at commit time).
 ## Checkpoint (resume here)
 
 Last completed: research platform (profiles, discovery, reports, dashboard, MCP server, skill, docs), the privacy page + gate, the research JSON API, the local-server protection, and backups that follow the 30-day rule.
-Also done: user-data export/import (branch `claude/user-data-export`).
+Also done (branch `claude/user-data-export`): user-data export/import; spec audit (2026-12-14); per-market search research.
+Audit result: emerging channel discovery, dated history views, review actions, topic briefs, reports, alerts, the MCP tools and the 14 dashboard sections already exist. Growth labels and observation counts stay unbuilt (need Google approval). Day 1/Day 2 validation needs your API key on your PC.
 Next engineering actions that don't need approval:
-1. Audit the repo against the full spec (2026-12-14) and build the policy-safe gaps, emerging channel discovery and history views first.
+1. FuturesTech creative reference analysis from public sources (docs/REFERENCE_CHANNEL_FUTURESTECH.md).
+2. Phase 7 report archive retention design (POLICY_COMPLIANCE open to-do 3).

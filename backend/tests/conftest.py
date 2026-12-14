@@ -50,7 +50,7 @@ class FakeYouTube:
         self.videos: dict[str, dict] = {}
         self.calls: list[tuple[str, dict]] = []
         self.fail_next: list[tuple[int, str]] = []
-        self.search_results: dict[str, list[str]] = {}  # query text -> video IDs
+        self.search_results: dict[str, list[str]] = {}  # "query text" or "query text|REGION" -> video IDs
 
     def handler(self, request: httpx.Request) -> httpx.Response:
         resource = request.url.path.rsplit("/", 1)[-1]
@@ -78,7 +78,8 @@ class FakeYouTube:
                 body["nextPageToken"] = str(start + n)
             return httpx.Response(200, json=body)
         if resource == "search":
-            ids = self.search_results.get(p["q"], [])[: int(p["maxResults"])]
+            ids = self.search_results.get(f'{p["q"]}|{p.get("regionCode", "")}',
+                                          self.search_results.get(p["q"], []))[: int(p["maxResults"])]
             items = []
             for vid in ids:
                 sn = self.videos[vid]["snippet"]

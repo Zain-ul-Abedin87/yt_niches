@@ -40,6 +40,8 @@ copy .env.example .env             # then put your API key in .env
 .venv\Scripts\python -m backend.app.cli serve        # dashboard at http://127.0.0.1:8000, API docs at /docs
 .venv\Scripts\python -m backend.app.cli seed-profiles                      # your 3 channels from config/channel_profiles.json
 .venv\Scripts\python -m backend.app.cli add-query "lever action rifle" --niche firearms --schedule daily
+.venv\Scripts\python -m backend.app.cli add-query "bug out bag" --markets US,GB,CA,AU   # same search per market (1 search unit each per run)
+.venv\Scripts\python -m backend.app.cli compare-markets "bug out bag"                   # latest results per market, no quota
 .venv\Scripts\python -m backend.app.cli discover --query 1                 # run a stored search now (1 search unit)
 .venv\Scripts\python -m backend.app.cli report emerging_discovery          # or daily_research, weekly_competitor, quota
 .venv\Scripts\python -m backend.app.cli backup                             # back up + apply the 30-day rule to all backups, + user-data export

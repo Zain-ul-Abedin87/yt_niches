@@ -24,6 +24,7 @@ from ..models import Alert, DiscoveryQuery, Report, ResearchNote, ResearchTopic,
 from ..services.discovery import (
     InvalidQuery, add_query, hits_for_query, list_emerging, run_discovery,
 )
+from ..services.markets import add_market_queries, compare_markets
 from ..services.reports import REPORT_TYPES, build_report
 from ..services.research import (
     NOTE_KINDS, REVIEW_ACTIONS, SUBJECT_TYPES, ResearchError, add_note, classify_channel, create_topic,
@@ -96,6 +97,41 @@ def query_hits(query_id: int, limit: int = Query(200, ge=1, le=1000), session: S
     if session.get(DiscoveryQuery, query_id) is None:
         raise HTTPException(404, "query not found")
     return [ser.hit(h) for h in hits_for_query(session, query_id, limit)]
+
+
+class MarketQueriesCreate(BaseModel):
+    query_text: str = Field(min_length=1, max_length=200)
+    markets: list[str] = Field(default=["US", "GB", "CA", "AU", "NZ", "IE"], min_length=1, max_length=20)
+    language: str | None = Field(default="en", max_length=8)
+    niche: str | None = Field(default=None, max_length=128)
+    published_within_days: int | None = Field(default=30, ge=1, le=3650)
+    max_results: int = Field(default=25, ge=1, le=50)
+    order: Literal["relevance", "date"] = "relevance"
+    schedule: Literal["manual", "daily", "weekly"] = "manual"
+
+
+@router.post("/discovery/markets", status_code=201)
+def create_market_queries(body: MarketQueriesCreate, session: Session = Depends(get_session)):
+    """Store the same typed search once per market (regionCode). Running them costs 1 search unit each."""
+    try:
+        pairs = add_market_queries(session, body.query_text, body.markets, language=body.language,
+                                   niche=body.niche, published_within_days=body.published_within_days,
+                                   max_results=body.max_results, order=body.order, schedule=body.schedule)
+        session.commit()
+    except InvalidQuery as exc:
+        raise _bad(exc) from exc
+    return [ser.query(q) | {"created": created} for q, created in pairs]
+
+
+@router.get("/discovery/markets")
+def market_comparison(query_text: str, language: str | None = "en", session: Session = Depends(get_session)):
+    try:
+        cmp = compare_markets(session, query_text, language)
+    except InvalidQuery as exc:
+        raise _bad(exc) from exc
+    if not cmp.markets:
+        raise HTTPException(404, "no stored search with that text and language")
+    return ser.market_comparison(cmp)
 
 
 @router.post("/discovery/run")

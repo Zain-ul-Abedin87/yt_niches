@@ -71,6 +71,13 @@ owner supplies them.
 5. New searches: only the owner adds them (dashboard → Keyword Research). You may suggest
    search phrases in chat, clearly as suggestions.
 
+### Market (geographic/language) research
+1. `list_discovery_queries` shows which searches the owner saved for more than one region.
+2. `compare_search_markets` gives each market's latest results in YouTube's order. Report what
+   differs between markets (which channels and videos appear where), with the run times.
+3. A regionCode result is what search returned for that region filter. It is not search volume,
+   demand, or where viewers live. Never turn it into a count, score or ranking.
+
 ### Topic brief
 Use `references/templates.md` → "Topic brief". Pull evidence with `get_saved_research_topics`
 and `search_public_videos`. A content gap is a hypothesis unless the evidence shows it

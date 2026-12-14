@@ -24,6 +24,7 @@ on that before registering the server. The privacy policy page discloses it.
 | `search_public_videos` | read | Searches videos **already stored** locally (no quota) |
 | `get_saved_research_topics` | read | Topics, their search and notes |
 | `list_discovery_queries` | read | Your stored searches and their ids |
+| `compare_search_markets` | read | Latest results of one of your searches in each market it was saved for (no quota) |
 | `get_quota_status` | read | Today's units against your budgets (never the key) |
 | `create_research_note` | write | Saves a note marked `created_by=mcp` |
 | `discover_emerging_channels` | write, spends quota | Runs **your stored** searches (1 search unit each) |
@@ -72,7 +73,7 @@ and Claude Code is installed.
    ```
 
    Expect `yt-intelligence: ... - √ Connected`. Inside Claude Code, `/mcp` shows the server and
-   its 15 tools.
+   its 16 tools.
 
 5. Optional, write tools: add `YTI_MCP_ALLOW_WRITES=true` to `.env`, then restart Claude Code.
 

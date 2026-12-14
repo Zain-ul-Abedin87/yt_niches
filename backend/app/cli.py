@@ -6,6 +6,8 @@
     python -m backend.app.cli serve
     python -m backend.app.cli seed-profiles          # add the channels in config/channel_profiles.json
     python -m backend.app.cli add-query "ar-15 build" --niche firearms --schedule daily
+    python -m backend.app.cli add-query "bug out bag" --markets US,GB,CA,AU   # one search, several markets
+    python -m backend.app.cli compare-markets "bug out bag"   # latest results per market, no quota
     python -m backend.app.cli discover               # run due scheduled queries (quota-aware)
     python -m backend.app.cli refresh-observed       # daily raw observation of discovered channels
     python -m backend.app.cli report emerging_discovery
@@ -44,12 +46,17 @@ def main(argv: list[str] | None = None) -> int:
     aq.add_argument("text")
     aq.add_argument("--niche")
     aq.add_argument("--region", default="US")
+    aq.add_argument("--markets", help="Store the same search for several regions, e.g. US,GB,CA,AU,NZ,IE "
+                                      "(1 search unit per market per run). Overrides --region.")
     aq.add_argument("--language", default="en")
     aq.add_argument("--within-days", type=int, default=30, help="publishedAfter window; 0 = no filter")
     aq.add_argument("--max-results", type=int, default=25)
     aq.add_argument("--order", default="relevance", choices=["relevance", "date"])
     aq.add_argument("--schedule", default="manual", choices=["manual", "daily", "weekly"])
     sub.add_parser("list-queries", help="List stored discovery queries")
+    cm = sub.add_parser("compare-markets", help="Latest stored results of one search in each market it was saved for")
+    cm.add_argument("text")
+    cm.add_argument("--language", default="en")
     d = sub.add_parser("discover", help="Run due scheduled discovery queries (or --query ID ...)")
     d.add_argument("--query", type=int, nargs="*")
     d.add_argument("--force", action="store_true", help="run even if it ran in the last 20 hours")
@@ -139,7 +146,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f"{b}: {q.used_today(b)}/{q.budgets[b]} units used today (Pacific day)")
         return 0
 
-    if args.cmd in ("add-query", "list-queries", "report"):
+    if args.cmd in ("add-query", "list-queries", "compare-markets", "report"):
         return _offline(args)
 
     client = build_client(settings)
@@ -227,6 +234,39 @@ def _user_data(args) -> int:
 
 def _offline(args) -> int:
     """Commands that need no API key."""
+    if args.cmd == "add-query" and args.markets:
+        from .services.discovery import InvalidQuery
+        from .services.markets import add_market_queries, search_cost
+        with session_scope() as s:
+            try:
+                pairs = add_market_queries(s, args.text, args.markets, language=args.language, niche=args.niche,
+                                           published_within_days=args.within_days or None,
+                                           max_results=args.max_results, order=args.order,
+                                           schedule=args.schedule)
+            except InvalidQuery as exc:
+                print(f"Not saved: {exc}", file=sys.stderr)
+                return 2
+            for q, created in pairs:
+                print(f"{'Added' if created else 'Already stored'}: #{q.id} \"{q.query_text}\" "
+                      f"region={q.region_code} ({q.schedule})")
+            print(f"Running these costs {search_cost(len(pairs))}.")
+        return 0
+    if args.cmd == "compare-markets":
+        from .services.markets import compare_markets, market_name
+        with session_scope() as s:
+            cmp = compare_markets(s, args.text, args.language)
+            if not cmp.markets:
+                print(f'No stored search "{args.text}" ({args.language or "any language"}).', file=sys.stderr)
+                return 1
+            print(f'"{cmp.query_text}" by market. Positions are YouTube\'s order for that run, not a ranking, '
+                  "and not search volume or audience location.")
+            for m in cmp.markets:
+                when = f"{m.observed_at:%Y-%m-%d %H:%M} UTC" if m.observed_at else "never run"
+                print(f"\n{market_name(m.market)} ({m.market}), query #{m.query.id}, latest run {when}")
+                for h in m.hits:
+                    ch = cmp.channels.get(h.youtube_channel_id)
+                    print(f"  {h.result_position:>2}. {h.video_title}  [{ch.title if ch else h.youtube_channel_id}]")
+        return 0
     if args.cmd == "add-query":
         from .services.discovery import add_query
         with session_scope() as s:

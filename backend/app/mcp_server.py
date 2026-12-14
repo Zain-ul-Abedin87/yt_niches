@@ -235,6 +235,19 @@ def list_discovery_queries() -> list[dict]:
 
 
 @tool
+def compare_search_markets(query: str, language: str | None = "en") -> dict:
+    """The latest stored results of one owner search in each market (regionCode) it was saved for,
+    e.g. US, GB, CA, AU. Costs no quota. Positions are YouTube's order for that run, not a ranking,
+    and regionCode results are not search volume, demand or audience location."""
+    from .services.markets import compare_markets
+    with session_scope() as s:
+        cmp = compare_markets(s, query, language)
+        if not cmp.markets:
+            raise LookupError(f'No stored search "{query}" ({language or "any language"}).')
+        return ser.market_comparison(cmp)
+
+
+@tool
 def get_quota_status() -> dict:
     """Today's API units used against this tool's own budgets (Pacific-time day). Never returns the key."""
     from .services.runtime import build_quota
@@ -286,7 +299,8 @@ def generate_research_report(report_type: str, topic_id: int | None = None) -> d
 TOOL_NAMES = (
     "list_tracked_channels", "get_channel_profile", "get_reference_channel_profile", "get_recent_channel_uploads",
     "get_video_metadata", "get_video_snapshots", "get_channel_observations", "list_emerging_channels",
-    "search_public_videos", "get_saved_research_topics", "list_discovery_queries", "get_quota_status",
+    "search_public_videos", "get_saved_research_topics", "list_discovery_queries", "compare_search_markets",
+    "get_quota_status",
     "create_research_note", "discover_emerging_channels", "generate_research_report",
 )
 WRITE_TOOLS = ("create_research_note", "discover_emerging_channels", "generate_research_report")
