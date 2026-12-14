@@ -1,0 +1,173 @@
+# Implementation roadmap: Phases 2–8
+
+Status as of 2026-12-14. The product is **not complete** until every acceptance test in §4 passes against real API data.
+
+## 1. Where we are
+
+| Phase | State |
+|---|---|
+| 0: Audit | Done (`docs/PHASE0_AUDIT.md`) |
+| 1: Foundation | Code done. Live validation in progress: day 1 pending, day 2 due after 2026-12-15 06:36 UTC. Windows untested. |
+| 2–8 | Not started. Gated on Phase 1 validation. |
+
+## 2. Hard constraints every phase designs around
+
+API facts below were verified on 2026-12-14 against developers.google.com pages fetched directly.
+
+| Constraint | Fact | Consequence |
+|---|---|---|
+| Search budget | `search.list`: own bucket, **100 calls/day**, 1 unit each | Every "search YouTube for X" across Modules 02/03/04/05/08 shares ~100 calls. Needs a central scheduler. |
+| Cheap expansion | `channels.list`, `videos.list`, `playlistItems.list`: 1 unit from 10,000/day | After a search finds IDs, everything else is cheap. |
+| Stats refresh | `videos.batchGetStats`: own bucket, 10,000 calls/day, 50 IDs each, API key OK | Up to 500k video stat refreshes a day without touching the main bucket. |
+| Comments | `commentThreads.list`: 1 unit, 1–100 per page | Audience questions for content gaps are affordable. |
+| Transcripts | `captions.download` "requires permission to edit the video's captions" | **No competitor transcripts via the API.** Content gaps use titles, descriptions, tags and comments only. Scraping transcripts violates the YouTube ToS. |
+| Retention | Non-authorized statistics: max 30 days | Growth windows capped at 30 days unless approved (36 months after approval). |
+| Derived metrics | Developer Policies III.E: must not "create new or derived data or metrics" | Scores, ratios and rankings need approval under III.L. See §3, risk R1. |
+| Aggregation | "Do not aggregate API Data" across content owners | Cross-competitor niche rankings need approval. See R1. |
+| Keyword volume | No official public source | Keyword scores are our own estimates from observable signals, always labelled as such. |
+| Google Trends | Official API is a limited alpha; `pytrends` archived 2025-04-17 | Optional input only if accepted. Never a dependency. |
+| RPM | No public per-niche or per-country source | Module 09 outputs sourced tiers, never dollar figures for other creators. |
+
+## 3. Risks, ranked
+
+| # | Risk | Impact | Mitigation | Owner |
+|---|---|---|---|---|
+| R1 | **Policy: derived metrics and aggregation without Google approval.** Competitor scoring, niche ranking and outlier ratios all derive metrics from multiple owners' data. | API key suspension; the core product can't legally run on the API | Apply **now** via the quota extension form, use case "Analytics & Reporting", accepting the derived-metrics amendment. Until approved: personal, non-distributed use; 30-day retention; every derived number labelled "calculated by this tool, not YouTube data". Approval time is unknown. | **You** |
+| R2 | Search budget too small for "discover everything daily" | Shallow discovery | Search scheduler with per-module allocation, rotate topics across days, de-duplicate queries, cache results 7 days, expand via 1-unit calls | Me |
+| R3 | Local LLM quality and hardware | Weak or hallucinated recommendations | LLM only writes text from structured evidence; every claim must cite a DB row; deterministic scoring does the ranking. Needs your RAM/GPU specs to pick a model. | Both |
+| R4 | No keyword volume data | Keyword scores could mislead | Estimates from result counts, recency, view distribution and repetition across competitors, labelled as estimates with confidence | Me |
+| R5 | RPM tiers can't be fully sourced | Module 09 weakest | Ship it only with a cited source table (publisher, date, URL). Unsourced cells show "no data". | Me + your review |
+| R6 | I can't run live API tests myself (key isn't in this session's environment) | Slow validation loop | Either add the key as an env var `YTI_YOUTUBE_API_KEY` on environment **yt_niches** (new sessions pick it up), or keep running `scripts/validate_*.py` in Codespaces | **You** |
+| R7 | Windows untested | Scheduler or reporting may break locally | First local run is the Windows test. Every phase adds Windows-specific checks you run. | Both |
+| R8 | Ollama can't be tested here (model registry blocked) | AI features validated only on your PC | Stub LLM in CI-style tests; real-model acceptance run on your machine | Both |
+| R9 | 30-day window limits trend durability scoring | "Evergreen vs fad" is weak in month 1 | Report durability as "insufficient history" until 30 days; better after approval | Me |
+
+## 4. Phases, dependencies, acceptance tests
+
+Each phase ends with a **live validation gate**: a `scripts/validate_phaseN.py` run against the real API, output reviewed before the next phase starts. Time-based metrics need at least two collection days; trend metrics need at least 7.
+
+### Phase 2: Competitor intelligence (Module 02 + search infrastructure)
+Depends on Phase 1 validated. Strongly depends on R1 (apply before go-live).
+
+Build:
+- **Search scheduler:** shared 100/day budget, per-module allocation, query de-duplication and a 7-day result cache.
+- **Topic extraction:** from my channels' recent titles, descriptions and tags, using TF-IDF n-grams. No LLM yet.
+- **Competitor discovery:** search the topics, collect the channels that appear, then score each one. Score inputs are topic overlap, search-appearance frequency and recency. The weights are visible.
+- **Tiers:** direct / emerging / small-with-breakout / established leader / adjacent.
+- **Approval states:** approve / ignore / track. Approved competitors join the daily collection.
+- **Breakout feed:** new uploads from tracked competitors, plus outlier detection.
+- **Visibility:** dashboard page, and quota report per module.
+
+Acceptance:
+- For each of your 2 channels, at least 10 discovered competitors with evidence: which queries found them, and the overlap terms.
+- You manually rate the top 10 as relevant or not. Target: at least 7 rated relevant.
+- Search usage at or under the allocation.
+- Re-runs reuse cached searches.
+
+### Phase 3: Keywords and content gaps (Modules 05, 06, 07-lite)
+Depends on Phase 2: the competitor corpus.
+
+Build:
+- **Keyword extraction:** from competitor titles, descriptions and tags.
+- **Clustering:** TF-IDF plus agglomerative clustering, using scikit-learn.
+- **Keyword fields:** intent classification by rules, and a competition estimate (result density, top-result view distribution, recency).
+- **Comment mining:** question extraction from comments on top competitor videos.
+- **Content gaps:** demand signals (views, comment questions) without good coverage (few recent or high-performing videos).
+- **Title analysis:** length, structure and keyword presence, plus a similarity check.
+
+Acceptance:
+- Every keyword shows its evidence and the label "estimate".
+- At least 10 gaps per channel, each citing demand evidence and coverage evidence.
+- Zero gaps with no demand evidence.
+
+### Phase 4: New channels and niche discovery (Modules 03, 04)
+Depends on Phase 2's scheduler and Phase 3's clustering.
+
+Build:
+- **Seed rotation:** a broad category list (blueprint §4 categories).
+- **Recent searches:** `publishedAfter` filtered searches with `order=viewCount`. The docs warn these give incomplete results, so they're treated as a sample.
+- **New-vs-old separation:** channel age (`publishedAt`) kept separate from video age.
+- **Breakout criteria:** at least 2 outlier uploads, and growth sustained over at least 3 snapshots.
+- **Niche scoring:** the blueprint §6 weights, with transparent sub-scores.
+- **Trend labels:** fad / seasonal / evergreen / emerging / saturated.
+
+Acceptance:
+- A single viral video never qualifies a channel.
+- Every niche shows at least 3 creators and at least 5 recent videos as evidence.
+- Fad vs durable shows "insufficient history" before 7 days.
+
+### Phase 5: Countries and languages (Module 08, Module 09)
+Depends on Phase 4's niches.
+
+Build:
+- **Regional search:** `regionCode` and `relevanceLanguage` searches for US/UK/CA/AU/DE/CH/FR/NL, with EN/DE/FR/NL.
+- **Language detection:** offline language ID library for titles.
+- **Local competitors:** discovery per market.
+- **Localization difficulty:** a checklist.
+- **Monetization:** RPM/market tier table, sourced, with confidence. Low-priority markets are deprioritized by config, per blueprint.
+
+Acceptance:
+- Each market opportunity lists local competitors and recent videos.
+- No market is recommended on views alone.
+- Every tier cell cites a source or says "no data".
+
+### Phase 6: AI recommendation engine (Modules 07, 10)
+Depends on Phases 2–5 data. Depends on R3, your hardware.
+
+Build:
+- **Ollama client:** with a model chosen to fit your RAM.
+- **Prompts:** fed only structured evidence JSON.
+- **Output check:** the output must reference evidence IDs. Uncited claims are rejected.
+- **Recommendation outputs:** titles (5–10 per idea, with keywords and angle), next-video recommendations, and new-channel recommendations, each with a confidence level.
+
+Acceptance:
+- Hallucination test: claims that don't trace to a DB record count as failures; target zero.
+- Titles avoid the banned patterns listed in blueprint Module 07.
+
+### Phase 7: Automation and reporting (Module 11)
+Depends on all modules.
+
+Build:
+- **Daily pipeline:** with per-step checkpoints, so a resumed run skips finished steps.
+- **Daily report:** the 10-section report in HTML. PDF via headless Microsoft Edge `--print-to-pdf`, which ships with Windows, so no extra install.
+- **CSV exports.**
+- **Telegram:** optional.
+- **Report archive.**
+
+Acceptance:
+- 7 consecutive scheduled runs on your Windows PC.
+- A killed mid-run job resumes without repeating finished steps.
+- Reports generated each day.
+
+### Phase 8: Hardening
+Covers:
+- quota audit
+- duplicate detection
+- LLM hallucination regression tests
+- scoring stability, i.e. rank changes from noise alone
+- DB size and the SQLite→PostgreSQL decision
+- Windows resource usage
+
+## 5. Milestones (realistic)
+
+I can't promise calendar dates: three gates depend on things outside the code (Google's approval timing, your live test runs, elapsed days for snapshots). What can be estimated is **build effort** plus the **minimum calendar wait** each gate imposes.
+
+| Milestone | Build effort | Minimum calendar wait | Blocking dependency |
+|---|---|---|---|
+| M1: Phase 1 validated | done | day 2 run (2026-12-15) | your day1/day2 runs |
+| M2: Competitor discovery live | ~1–2 sessions | 2 collection days | M1; R1 application submitted |
+| M3: Keywords and content gaps | ~2 sessions | 2 days | M2 corpus |
+| M4: New channels and niches | ~2–3 sessions | **7 days** of snapshots for durability | M2, M3 |
+| M5: Countries, languages, RPM tiers | ~2 sessions | 2 days + your review of the source table | M4 |
+| M6: AI recommendations | ~2 sessions | your local Ollama test | M2–M5; your hardware specs |
+| M7: Daily automation and reports | ~1–2 sessions | **7 consecutive days** on Windows | M6 |
+| M8: Hardening, product complete | ~1–2 sessions | — | M7 |
+
+Earliest honest "complete": about 3–4 weeks of calendar time after M1. That assumes fast live-test turnaround and no blocking surprises from Google's policy review. If Google refuses approval, Modules 02/04/09 must be redesigned or the product limited to personal use. That decision would be yours.
+
+## 6. What I need from you
+
+1. **Now:** paste `day1.json`. Run day 2 after 2026-12-15 06:36 UTC.
+2. **Now:** submit the quota extension / derived-metrics application (R1). Start it early, because the approval time is unknown.
+3. **Before Phase 6:** your PC's RAM, GPU/VRAM and Windows version.
+4. **Optional, speeds everything up:** put the API key on environment **yt_niches** as variable `YTI_YOUTUBE_API_KEY`, so I can run live validations myself.
