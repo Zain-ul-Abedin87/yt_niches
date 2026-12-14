@@ -200,9 +200,22 @@ Run the script from "Model: what's verified and what isn't" above and paste the 
 
 ```powershell
 ollama pull qwen3:4b-instruct-2507-q4_K_M
-ollama list                                   # the ID should start with the weights_id prefix from Step 1
+ollama list                                   # this ID is the MANIFEST digest, not the weights. Verify the weights with the check below.
 ollama show qwen3:4b-instruct-2507-q4_K_M     # architecture, parameters, quantization, context length, capabilities
 ```
+
+Weights check: the local manifest must name the same weights digest as the registry, and the file on disk must have that exact size. Models live in `C:\Users\%username%\.ollama\models` (`docs/faq.mdx`).
+
+```powershell
+$man = Get-Content "$HOME\.ollama\models\manifests\registry.ollama.ai\library\qwen3\4b-instruct-2507-q4_K_M" -Raw | ConvertFrom-Json
+$w = $man.layers | Where-Object { $_.mediaType -eq "application/vnd.ollama.image.model" }
+"local weights digest: $($w.digest)  size: $($w.size)"
+$blob = "$HOME\.ollama\models\blobs\" + ($w.digest -replace ':', '-')
+"file on disk: $((Get-Item $blob).Length) bytes"
+"sha256 of file: sha256:$((Get-FileHash $blob -Algorithm SHA256).Hash.ToLower())"   # takes about 30 s
+```
+
+Expected: size `2497280480`, and the file's SHA-256 equals the weights digest. During `ollama pull`, the line for the 2.5 GB layer shows the first 12 characters of that digest, the same `weights_id` as in the registry check.
 
 To remove it later: `ollama rm qwen3:4b-instruct-2507-q4_K_M`. Don't pull plain `qwen3:4b`: it's the thinking build.
 
