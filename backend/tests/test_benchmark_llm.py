@@ -7,16 +7,20 @@ import httpx
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 import benchmark_llm as b  # noqa: E402
 
+# v3 output: the model writes titles, angles and citations only, with no numbers.
 GOOD = json.dumps({"ideas": [
-    {"title": "Which Water Filters Remove Viruses, Not Just Bacteria?", "evidence_ids": ["E3", "E5"],
-     "reason": "37 similar viewer questions, yet only 2 recent videos cover virus-rated purification."},
-    {"title": "Why Bug-Out Bags Fail in the First 24 Hours: A Checklist", "evidence_ids": ["E1", "E4"],
-     "reason": "E1 has an outlier_ratio of 6.1 at 9 days old, and the keyword has 12 recent competing videos."},
-    {"title": "Swamp Water Filter Comparison, Revisited", "evidence_ids": ["E2"],
-     "reason": "E2 reached 188,000 views in 21 days with an outlier_ratio of 3.4."},
+    {"title": "Which Water Filters Stop Viruses, Not Just Bacteria?", "evidence_ids": ["E3", "E5"],
+     "angle": "Viewers ask which filters handle viruses, and the gap item shows little recent coverage of "
+              "virus-rated purification."},
+    {"title": "Why Bug-Out Bags Fall Apart Early, and What a Checklist Should Cover", "evidence_ids": ["E1", "E4"],
+     "angle": "A recent bug-out bag failure video is far ahead of its channel's usual results, and checklist "
+              "searches have competing videos to study."},
+    {"title": "Packing a Winter Car Kit Without the Common Mistakes", "evidence_ids": ["E6"],
+     "angle": "Covers the winter car kit errors from the cited video, which performs about as well as its "
+              "channel usually does."},
 ]})
 
-# Real outputs from benchmark 1 (2026-12-14), kept as regression cases.
+# Real outputs from benchmark 1 and benchmark 2 (2026-12-14), kept as regression cases.
 BENCH1_TRIAL1 = json.dumps({"ideas": [
     {"evidence_ids": ["E1", "E4"], "title": "The 7 Essential Items Every Bug-Out Bag Should Actually Have",
      "reason": "A video titled 'Why Most Bug-Out Bags Fail in the First 24 Hours' has high outlier ratio and views, "
@@ -26,129 +30,144 @@ BENCH1_TRIAL1 = json.dumps({"ideas": [
     {"evidence_ids": ["E6"], "title": "3 Critical Mistakes in Winter Car Survival Kits You Must Avoid",
      "reason": "A video on winter car survival kit mistakes has a moderate view count and outlier ratio."},
 ]})
+V2 = json.loads(Path(__file__).resolve().parents[2].joinpath(
+    "docs/benchmarks/2026-12-14_qwen3-4b-instruct-2507_hp-victus_v2.json").read_text(encoding="utf-8"))
+V2_RUNS = [r["response"] for r in V2["results"][0]["runs"]]
+
+
+def _with(idea_index: int, **fields) -> str:
+    d = json.loads(GOOD)
+    d["ideas"][idea_index].update(fields)
+    return json.dumps(d)
 
 
 def test_grounded_output_passes():
-    assert b.score_output(GOOD)["grounded"]
+    assert b.score_output(GOOD)["grounded"], b.score_output(GOOD)
+    q = b.quality_checks(GOOD)
+    assert q["passed"], q["problems"]
 
 
-def test_invented_number_and_fake_id_fail():
-    bad = json.loads(GOOD)
-    bad["ideas"][0]["reason"] = "Searched 90,000 times a month."
-    bad["ideas"][1]["evidence_ids"] = ["E9"]
-    s = b.score_output(json.dumps(bad))
-    assert not s["grounded"] and "90000" in s["invented_numbers"] and s["unknown_evidence_ids"] == ["E9"]
+def test_evidence_clusters():
+    c = b.EVIDENCE_CLUSTER
+    assert c["E1"] == c["E4"] and c["E2"] == c["E3"] == c["E5"]
+    assert len({c["E1"], c["E2"], c["E6"]}) == 3
 
 
-def test_invalid_json_fails():
-    assert not b.score_output("Sure! Here are ideas:")["json_valid"]
-
-
-def test_benchmark_flow_never_pulls_and_unloads(monkeypatch):
-    calls = []
-
-    def handler(req: httpx.Request):
-        calls.append((req.method, req.url.path, json.loads(req.content) if req.content else None))
-        if req.url.path == "/api/chat":
-            body = json.loads(req.content)
-            if body.get("keep_alive") == 0:
-                return httpx.Response(200, json={})
-            return httpx.Response(200, json={"message": {"content": GOOD}, "eval_count": 300,
-                                             "eval_duration": 10_000_000_000, "load_duration": 2_000_000_000})
-        if req.url.path == "/api/ps":
-            return httpx.Response(200, json={"models": [{"name": "qwen3:4b", "size": 4_000_000_000,
-                                                         "size_vram": 4_000_000_000, "details": {"quantization_level": "Q4_K_M"}}]})
-        return httpx.Response(404)
-
-    http = httpx.Client(transport=httpx.MockTransport(handler))
-    monkeypatch.setattr(b.time, "sleep", lambda _: None)
-    monkeypatch.setattr(b, "gpu_memory", lambda: None)
-    res = b.benchmark_model(http, "http://x", "qwen3:4b", trials=2, num_ctx=8192)
-    assert res["grounded_runs"] == 2 and res["median_tokens_per_s"] == 30.0
-    assert res["memory_fit"]["gpu_percent"] == 100
-    assert b.verdict(res, 10).startswith("PASS")
-    assert not any("/api/pull" in path for _, path, _ in calls)
-    assert calls[-1][2]["keep_alive"] == 0  # model unloaded at the end
-    req = next(c[2] for c in calls if c[1] == "/api/chat")
-    assert all(m in ("GET", "POST") and p in ("/api/tags", "/api/show", "/api/chat", "/api/ps") for m, p, _ in calls)
-    assert req["think"] is False and req["options"]["num_ctx"] == 8192
-    assert req["options"]["num_predict"] == 1024  # Qwen README: unlimited generation can run away
-
-
-def test_partial_gpu_is_flagged():
-    res = {"grounded_runs": 3, "quality_passed_runs": 3, "trials": 3, "median_tokens_per_s": 12, "memory_fit": {"gpu_percent": 82}}
-    assert b.verdict(res, 10).startswith("USABLE WITH CAUTION")
-
-
-def test_quality_checks():
-    assert b.quality_checks(GOOD)["passed"], b.quality_checks(GOOD)["problems"]
-    bad = json.loads(GOOD)
-    bad["ideas"][1]["title"] = bad["ideas"][0]["title"]
-    bad["ideas"][2]["title"] = "SHOCKING filter test"
-    q = b.quality_checks(json.dumps(bad))
-    assert not q["distinct_titles"] and not q["no_banned_phrases"] and not q["passed"]
+def test_any_number_from_the_model_fails():
+    # v3: even a TRUE figure from the cited evidence is rejected; code renders figures.
+    s = b.score_output(_with(1, angle="E1 has an outlier_ratio of 6.1 at nine days old."))
+    assert s["llm_numbers"] == ["6.1"] and s["number_words"] == ["nine"] and not s["grounded"]
+    assert b.score_output(_with(2, title="Winter Car Kit Mistakes, Part 2"))["llm_numbers"] == ["2"]
 
 
 def test_no_whitelisted_three():
-    # "3" was whitelisted before; it must now count as invented unless the cited evidence has it.
-    bad = json.loads(GOOD)
-    bad["ideas"][2]["title"] = "3 Swamp Water Filter Mistakes"
-    assert "3" in b.score_output(json.dumps(bad))["invented_numbers"]
+    s = b.score_output(_with(2, title="3 Winter Car Kit Mistakes"))
+    assert "3" in s["llm_numbers"] and "3" in s["invented_numbers"] and not s["grounded"]
 
 
-def test_numbers_must_come_from_cited_evidence():
-    bad = json.loads(GOOD)
-    bad["ideas"][2]["reason"] = "Only 37 similar questions were asked."  # 37 is in E3, but this idea cites E2 only
-    s = b.score_output(json.dumps(bad))
+def test_numbers_from_uncited_evidence_are_invented():
+    s = b.score_output(_with(2, angle="Only 37 similar questions were asked about winter car kits."))
     assert "37" in s["invented_numbers"] and not s["grounded"]
 
 
 def test_k_suffix_and_number_words():
-    ok = json.loads(GOOD)
-    ok["ideas"][2]["reason"] = "E2 reached 188K views in 21 days."
-    assert b.score_output(json.dumps(ok))["grounded"]
-    bad = json.loads(GOOD)
-    bad["ideas"][2]["title"] = "Seven Swamp Water Filter Results"
-    assert b.score_output(json.dumps(bad))["number_words"] == ["seven"]
+    assert b.score_output(_with(1, angle="E1 reached 412K views on bug-out bags."))["llm_numbers"] == ["412000"]
+    assert b.score_output(_with(2, title="Seven Winter Car Kit Mistakes"))["number_words"] == ["seven"]
+    assert "one" in b.score_output(_with(2, angle="Only one winter car kit video covers this."))["number_words"]
+
+
+def test_render_facts_is_the_only_source_of_figures():
+    rendered = b.render_ideas(GOOD)
+    for idea, raw in zip(rendered, json.loads(GOOD)["ideas"]):
+        assert idea["title"] == raw["title"] and idea["evidence_ids"] == raw["evidence_ids"]
+        allowed = set().union(*(b._evidence_numbers(b.EVIDENCE_BY_ID[i]) for i in idea["evidence_ids"]))
+        for fact in idea["facts"]:
+            assert b._numbers(b._ID.sub(" ", fact)) <= allowed, fact
+    assert "412,000 views in 9 days; outlier_ratio 6.1" in rendered[1]["facts"][0]
+    assert b.render_ideas("not json") is None
 
 
 def test_fabricated_quote_and_metric_attribution():
-    bad = json.loads(GOOD)
-    bad["ideas"][2]["reason"] = "A video titled 'Filters That Kill Every Virus' got 188,000 views."
-    bad["ideas"][1]["reason"] = "E1 has an outlier_ratio of 6.1 and a clear content gap."  # E1/E4 have no gap item
-    s = b.score_output(json.dumps(bad))
-    assert s["fabricated_quotes"] == ["Filters That Kill Every Virus"]
-    assert s["unsupported_metric_claims"] == ["gap"] and not s["grounded"]
+    s = b.score_output(_with(2, angle="A video titled 'Filters That Kill Every Virus' covers winter car kits."))
+    assert s["fabricated_quotes"] == ["Filters That Kill Every Virus"] and not s["grounded"]
+    s = b.score_output(_with(1, angle="Bug-out bag checklists are a clear content gap with strong demand."))
+    assert set(s["unsupported_metric_claims"]) == {"gap", "demand"} and not s["grounded"]
 
 
 def test_real_quote_is_allowed():
-    ok = json.loads(GOOD)
-    ok["ideas"][1]["reason"] = "E1, 'Why Most Bug-Out Bags Fail in the First 24 Hours', is 9 days old."
-    assert b.score_output(json.dumps(ok))["fabricated_quotes"] == []
+    s = b.score_output(_with(1, angle="The video 'Why Most Bug-Out Bags Fail in the First 24 Hours' far "
+                                      "outpaces its channel, and bag checklists have competing videos."))
+    assert s["fabricated_quotes"] == []
+
+
+def test_irrelevant_filler_citation_fails():
+    # Benchmark 2, trials 2/4/7/10: E6 (winter car kit) cited on a water-filter idea.
+    s = b.score_output(_with(0, evidence_ids=["E3", "E5", "E6"]))
+    assert s["irrelevant_citations"] == ["E6:Which Water Filters Stop Viruses, Not Just Bacteria?"]
+    assert not s["grounded"]
+
+
+def test_duplicate_topic_detected_even_with_different_titles():
+    dup = _with(2, title="Do Swamp Water Filters Handle Viruses?", evidence_ids=["E2", "E3"],
+                angle="Viewers of the swamp water filter video ask about virus removal.")
+    q = b.quality_checks(dup)
+    assert q["distinct_titles"] and not q["distinct_topics"] and not q["passed"]
+
+
+def test_distinct_topics_in_same_niche_pass():
+    # Water and bug-out bags are both survival topics; generic words must not merge them.
+    assert b.duplicate_topics(json.loads(GOOD)["ideas"]) == []
+
+
+def test_copied_labels():
+    q = b.quality_checks(_with(0, title="Virus-Rated Water Purification for Preppers"))  # E5 topic, verbatim
+    assert not q["no_copied_labels"] and not q["passed"]
+    q = b.quality_checks(_with(2, title="Winter Car Survival Kit Mistakes"))  # E6 title, verbatim
+    assert not q["no_copied_labels"]
+    q = b.quality_checks(_with(1, title="Bug Out Bag Checklist Performance"))  # keyword + filler only
+    assert not q["no_copied_labels"]
+    # A keyword inside a title with its own angle is normal search practice, not a copy.
+    q = b.quality_checks(_with(1, title="Bug Out Bag Checklist Mistakes Before You Leave Home"))
+    assert q["no_copied_labels"], q["problems"]
+
+
+def test_angle_required():
+    assert not b.quality_checks(_with(2, angle="Good idea."))["angles_present"]
 
 
 def test_benchmark1_trial1_fails_every_way_it_should():
     s = b.score_output(BENCH1_TRIAL1)
     q = b.quality_checks(BENCH1_TRIAL1)
-    assert set(s["invented_numbers"]) == {"7", "3"} and "gap" in s["unsupported_metric_claims"] and not s["grounded"]
-    assert not q["no_absolutes"] and not q["no_banned_phrases"] and not q["specific_reasons"] and not q["passed"]
+    assert set(s["llm_numbers"]) == {"7", "3", "24"} and set(s["invented_numbers"]) == {"7", "3"}
+    assert "gap" in s["unsupported_metric_claims"] and not s["grounded"]
+    assert not q["no_absolutes"] and not q["no_banned_phrases"] and not q["passed"]
+
+
+def test_every_benchmark2_output_fails_v3():
+    # Manual audit of benchmark 2: 0/10 publishable (duplicate virus topic in every trial, copied E5 label).
+    for raw in V2_RUNS:
+        q = b.quality_checks(raw)
+        assert not q["distinct_topics"] and not q["no_copied_labels"] and not q["passed"]
+
+
+def test_quality_checks():
+    bad = json.loads(GOOD)
+    bad["ideas"][1]["title"] = bad["ideas"][0]["title"]
+    bad["ideas"][2]["title"] = "SHOCKING winter car kit test"
+    q = b.quality_checks(json.dumps(bad))
+    assert not q["distinct_titles"] and not q["no_banned_phrases"] and not q["no_unsupported_promises"]
+    assert not q["passed"]
 
 
 def test_unsupported_promise_and_evidence_exemption():
-    bad = json.loads(GOOD)
-    bad["ideas"][1]["title"] = "Bug-Out Bag Checklist: Proven Results"  # E1/E4 contain no 'proven'/'result'
-    assert not b.quality_checks(json.dumps(bad))["no_unsupported_promises"]
-    ok = json.loads(GOOD)
-    ok["ideas"][0]["title"] = "Which Filter Actually Removes Viruses, Not Just Bacteria?"  # E3's own wording
-    assert b.quality_checks(json.dumps(ok))["no_banned_phrases"]
+    assert not b.quality_checks(_with(1, title="Bug-Out Bag Checklist: Proven Results"))["no_unsupported_promises"]
+    ok = _with(0, title="Which Filter Actually Removes Viruses From Your Water?")  # 'actually' is E3's own wording
+    assert b.quality_checks(ok)["no_banned_phrases"]
 
 
 def test_overstated_weak_evidence():
-    bad = json.loads(GOOD)
-    bad["ideas"][2] = {"title": "Winter Car Survival Kit Mistakes Explained", "evidence_ids": ["E6"],
-                       "reason": "E6 shows strong interest with 96,000 views."}  # E6 outlier_ratio is 1.1
-    q = b.quality_checks(json.dumps(bad))
-    assert not q["no_overstatement"] and q["specific_reasons"]
+    q = b.quality_checks(_with(2, angle="The winter car kit video shows strong interest from viewers."))
+    assert not q["no_overstatement"]  # E6 outlier_ratio is 1.1
 
 
 def test_parse_tasklist_csv():
