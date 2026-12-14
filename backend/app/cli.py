@@ -109,6 +109,10 @@ def _main(argv: list[str] | None) -> int:
     rp.add_argument("--topic", type=int)
     dl = sub.add_parser("daily", help="Scheduled run: collect, observe, discover, retention, reports")
     dl.add_argument("--weekly-report", action="store_true", help="also build the weekly competitor report")
+    dl.add_argument("--if-needed", action="store_true",
+                    help="do nothing if a run already succeeded today (or one is in progress, or 3 ran today)")
+    dl.add_argument("--check", action="store_true",
+                    help="only say whether a run is needed: exit 0 = needed, 3 = not needed; nothing runs")
     sub.add_parser("mcp", help="Run the local MCP server over stdio (for Claude Code)")
     sub.add_parser("quota", help="Show today's quota usage")
     bk = sub.add_parser("backup", help="Back up the database and apply the 30-day rule to every backup")
@@ -222,15 +226,28 @@ def _main(argv: list[str] | None) -> int:
 
     if args.cmd == "daily":
         from .collectors.youtube_client import MissingApiKey
-        from .services.automation import run_daily
+        from .services.automation import daily_status, run_daily
+        from .services.collection import JobAlreadyRunning
+        if args.check or args.if_needed:
+            with session_scope() as s:
+                needed, reason = daily_status(s, settings)
+            print(f"daily run {'needed' if needed else 'not needed'}: {reason}")
+            if args.check:
+                return 0 if needed else 3
+            if not needed:
+                return 0
         try:
             client = build_client(settings)
         except MissingApiKey as exc:  # retention, reports and compaction still run
             client = None
             print(f"warning: {exc} Only the steps that need no API will run.", file=sys.stderr)
         print(f"database: {db_path or settings.database_url}", file=sys.stderr)
-        with session_scope() as s:
-            r = run_daily(s, client, settings, weekly_report=args.weekly_report)
+        try:
+            with session_scope() as s:
+                r = run_daily(s, client, settings, weekly_report=args.weekly_report)
+        except JobAlreadyRunning as exc:
+            print(f"not started: {exc}", file=sys.stderr)
+            return 3
         print(json.dumps(r, indent=2, default=str))
         return {"succeeded": 0, "partial": 2}.get(r["status"], 1)
 

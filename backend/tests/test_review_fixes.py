@@ -341,3 +341,67 @@ def test_retention_on_a_database_file_with_loaded_rows(tmp_path):
         s.commit()
         assert out["snapshots_deleted"] == 1
     eng.dispose()
+
+
+# ---- daily run record, lock and same-day retries ------------------------------
+def test_daily_run_is_recorded_locked_and_retried_only_when_needed(session, client, fake):
+    from datetime import timedelta
+
+    from backend.app.models import ResearchJob
+    from backend.app.services.automation import MAX_RUNS_PER_DAY, daily_status, run_daily
+    from backend.app.services.collection import JobAlreadyRunning
+    settings = get_settings()
+    needed, why = daily_status(session, settings)
+    assert needed and why == "no run yet today"
+    # a run with no key is "failed": recorded with its errors, and a retry is still wanted
+    out = run_daily(session, None, settings)
+    job = session.get(ResearchJob, out["job_id"])
+    assert job.job_type == "daily" and job.status == "failed" and "no YouTube API key" in job.error_summary
+    needed, why = daily_status(session, settings)
+    assert needed and "trying again" in why
+    # a run in progress blocks a second one and says so
+    job.status, job.finished_at = "running", None
+    session.commit()
+    assert daily_status(session, settings)[0] is False
+    with pytest.raises(JobAlreadyRunning):
+        run_daily(session, None, settings)
+    # ...unless it has been "running" for 6 hours (PC slept, process killed): then it's marked failed
+    job.started_at = job.started_at - timedelta(hours=7)
+    session.commit()
+    fake.add_channel(OWN, "mine")
+    add_owned_channel(session, client, "@mine")
+    out = run_daily(session, client, settings)
+    session.refresh(job)
+    assert job.status == "failed" and "interrupted" in job.error_summary
+    assert out["status"] == "succeeded", out["steps"]
+    assert session.get(ResearchJob, out["job_id"]).status == "succeeded"
+    # a success today means later triggers do nothing
+    needed, why = daily_status(session, settings)
+    assert not needed and "succeeded" in why
+    # failures only: capped at MAX_RUNS_PER_DAY a day
+    session.query(ResearchJob).filter(ResearchJob.job_type == "daily").delete()
+    session.commit()
+    for _ in range(MAX_RUNS_PER_DAY):
+        run_daily(session, None, settings)
+    needed, why = daily_status(session, settings)
+    assert not needed and "not trying again until tomorrow" in why
+    # yesterday's runs don't count today
+    tomorrow = datetime.now(timezone.utc) + timedelta(days=1)
+    assert daily_status(session, settings, now=tomorrow)[0] is True
+
+
+def test_cli_daily_check_exit_codes(tmp_path):
+    import os
+    import subprocess
+    import sys
+    from pathlib import Path
+    repo = Path(__file__).resolve().parents[2]
+    env = dict(os.environ, YTI_DATABASE_URL=f"sqlite:///{(tmp_path / 'x.db').as_posix()}", YTI_YOUTUBE_API_KEY="")
+    run = lambda *a: subprocess.run([sys.executable, "-m", "backend.app.cli", "daily", *a], cwd=repo, env=env,
+                                    capture_output=True, text=True, timeout=120)
+    p = run("--check")
+    assert p.returncode == 0 and "daily run needed: no run yet today" in p.stdout, (p.stdout, p.stderr)
+    p = run("--if-needed")
+    assert p.returncode == 1 and '"job_id"' in p.stdout  # no key: retention and reports only, "failed"
+    p = run("--check")
+    assert p.returncode == 0 and "trying again" in p.stdout

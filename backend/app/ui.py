@@ -781,9 +781,13 @@ def ui_alerts_read(session: Session = Depends(get_session)):
 @router.post("/ui/daily")
 def ui_daily(session: Session = Depends(get_session)):
     from .services.automation import run_daily
+    from .services.collection import JobAlreadyRunning
     try:
         out = run_daily(session, build_client(), get_settings())
         msg = f"Daily run {out['status']}; reports: {', '.join(r['type'] for r in out['reports']) or 'none'}"
+    except JobAlreadyRunning as exc:
+        session.rollback()
+        msg = f"Not started: {exc}"
     except Exception as exc:
         session.rollback()
         msg = f"Daily run failed: {exc}"

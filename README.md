@@ -105,16 +105,19 @@ Scripts on your PC (PowerShell, Python, curl) are unaffected.
 ## Daily automation
 
 ```powershell
-.\scripts\register_task.ps1 -Time "09:15"
+.\scripts\register_task.ps1 -Time "09:15" -RetryTimes "13:30","19:00"
 ```
 
-This registers a per-user Task Scheduler job. The job:
+This registers a per-user Task Scheduler job. Run it again after updating, because older versions registered one time only. The job:
 - backs up the SQLite file (keeps the 14 newest)
 - runs `daily` (collect tracked channels, observe discovered channels, run due searches, build reports) and logs to `logs\yti-YYYY-MM-DD.log` as JSON lines, one file per day, deleted after 30 days
 - runs as soon as the machine wakes if it missed its time
-- never starts a second copy while one is running
+- tries again at 13:30 and 19:00 only if today's run hasn't succeeded (PC off, network down, quota used up), at most 3 runs a day; otherwise those triggers exit at once without a backup or any API call. YouTube's quota day starts at midnight Pacific time, which is 13:00 in Pakistan (12:00 in US summer time), so the 13:30 try has fresh quota
+- never starts a second copy while one is running; the app also refuses a second daily run itself, so a manual `daily` can't overlap the scheduled one
 
-Same-day reruns don't add duplicate snapshots. A job left "running" for over 6 hours is marked failed on the next run.
+`cli daily --check` says whether a run is still needed today (exit 0 needed, 3 not needed) without running anything; `cli daily --if-needed` runs only then. Each run is listed on the Automation page with its status and errors. A retry repeats only what is still due: channels collected and searches run in the last 20 hours are skipped, and each report is built once per local day, so no extra quota goes on work that already worked. A run left "running" for over 6 hours (PC slept, process killed) is marked failed and no longer blocks the next one.
+
+Nothing runs while the PC is off or asleep; the task doesn't wake the PC.
 
 ## Quota cost
 

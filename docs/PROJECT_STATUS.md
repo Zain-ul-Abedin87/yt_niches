@@ -9,7 +9,7 @@ Each column means exactly this:
 - **Live validated**: run against the real YouTube API with the owner's key. Only the owner's PC has the key, and **nothing below is live validated yet.**
 - **Awaiting approval**: blocked on Google or on the owner.
 
-Test suite: 213 tests passing on Python 3.12.3 and 3.13.18 (at commit time).
+Test suite: 215 tests passing on Python 3.12.3 and 3.13.18 (at commit time).
 
 ## Feature matrix
 
@@ -38,6 +38,7 @@ Test suite: 213 tests passing on Python 3.12.3 and 3.13.18 (at commit time).
 | Recurring subjects, audience questions from comments | **no** (Stage B) | — | — | — | owner + Google (rows 37–38) |
 | Dashboard, 14 sections, responsive | yes | yes | yes; checked in Chromium at 1280 px and 390 px with mock data, no console errors | no | — |
 | Automation: `cli daily`, `run_daily.ps1`, Task Scheduler | yes | yes (`run_daily`) | partly: PowerShell not run (no Windows here) | **no** | — |
+| Daily run record and same-day retries: each run is a "daily" job (status, errors, step results on Automation); a second run is refused while one is in progress; `daily --check` / `--if-needed`; Task Scheduler tries again at 13:30 and 19:00 only if today's run hasn't succeeded, at most 3 a day | yes | yes | partly: Python side tested; PowerShell and Task Scheduler not run (no Windows here) | **no** | — |
 | In-app alerts (no e-mail/push integration) | yes | yes | yes | no | — |
 | Local MCP server (16 tools, read-only default) | yes | yes | yes: real stdio subprocess; `claude mcp list` → Connected (Claude Code 2.1.346, Linux) | **no**: not checked on Windows | owner + Google: tool results go to Anthropic as part of the chat (POLICY_COMPLIANCE row 51, question 12) |
 | `youtube-business-expert` skill | yes | n/a | not exercised in a separate session | no | — |
