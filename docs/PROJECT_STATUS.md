@@ -38,6 +38,7 @@ Test suite: 118 tests passing on Python 3.12.3 and 3.13.18 (at commit time).
 | docs/REFERENCE_CHANNEL_FUTURESTECH.md | framework only; **no analysis yet** | n/a | n/a | n/a | owner: watch videos (free) or approve vidIQ/NexLev credits |
 | JSON API: discovery queries/run/hits, emerging, classify/review, notes, topics, reports, alerts | yes | n/a | yes (mocked API) | no | — |
 | Local-server protection: Host allow-list + cross-site write refusal | yes | yes | yes: real Chromium against uvicorn; same-origin forms work, a cross-origin POST got 403 and stored nothing | no | — |
+| Backups follow the 30-day rule (`cli backup`, used by `run_daily.ps1`); daily VACUUM of the live DB | yes | yes | yes: CLI run on a file DB; a test proves the VACUUM matters (fails without it) | **no**: PowerShell not run here | — |
 | Privacy policy page (III.A.2) + accept-before-use gate | yes (`/privacy`, footer link on every page) | yes | yes: gate redirects until accepted; `/api` stays open; no response sets a cookie | no | owner: read and edit the text before any Google audit |
 
 ## Validation
@@ -58,7 +59,8 @@ Test suite: 118 tests passing on Python 3.12.3 and 3.13.18 (at commit time).
 4. Add your own discovery searches (Keyword Research page, or `cli add-query ... --schedule daily`). None are pre-filled: searches must come from you.
 5. Run Day 1 validation, then `cli daily` once by hand, and check the Emerging Channels page.
 6. Register the MCP server (`docs/MCP_SETUP.md`, steps 3–4) and note whether `claude mcp list` shows Connected.
-7. Re-register the scheduled task if it was registered before 2026-12-14. `run_daily.ps1` now calls `daily` instead of `collect`; the task itself doesn't need changing, because it calls the script.
+7. Run `.venv\Scripts\python -m backend.app.cli backup` once by hand. It cleans the backups the old script made, which can hold API data older than 30 days. Check that it prints no FAILED line.
+8. Re-register the scheduled task if it was registered before 2026-12-14. `run_daily.ps1` now calls `daily` instead of `collect`; the task itself doesn't need changing, because it calls the script.
 
 ## Waiting on decisions
 
@@ -74,6 +76,6 @@ Test suite: 118 tests passing on Python 3.12.3 and 3.13.18 (at commit time).
 
 ## Checkpoint (resume here)
 
-Last completed: research platform (profiles, discovery, reports, dashboard, MCP server, skill, docs), the privacy page + gate, the research JSON API and the local-server protection.
+Last completed: research platform (profiles, discovery, reports, dashboard, MCP server, skill, docs), the privacy page + gate, the research JSON API, the local-server protection, and backups that follow the 30-day rule.
 Next engineering actions that don't need approval:
 1. Export and backup commands for user-entered data (profiles, notes, queries), so they survive a database restore.

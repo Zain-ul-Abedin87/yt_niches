@@ -195,5 +195,6 @@ def test_daily_run_steps_and_reports(session, client, fake):
     types = {r["type"] for r in out["reports"]}
     assert types == {"daily_research", "emerging_discovery", "weekly_competitor", "quota"}
     assert "no e-mail or push" in out["notifications"]
+    assert out["steps"]["compact"] == {"status": "succeeded"}
     out2 = run_daily(session, client, get_settings())
     assert out2["steps"]["discover"]["note"] == "no scheduled queries due"

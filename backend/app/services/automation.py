@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from ..collectors.youtube_client import YouTubeClient
 from ..config import Settings
+from .backup import compact_database
 from .collection import collect_tracked_channels
 from .discovery import due_queries, refresh_observed_channels, run_discovery
 from .reports import build_report
@@ -62,6 +63,12 @@ def run_daily(session: Session, client: YouTubeClient, settings: Settings, *, we
             out["reports"].append({"id": r.id, "type": rtype})
             return {"status": "succeeded", "report_id": r.id}
         step(f"report:{rtype}", make)
+
+    # Retention ran inside "collect"; make the deletions physical (free pages, WAL).
+    def compact():
+        session.commit()
+        return compact_database(session.get_bind())
+    step("compact", compact)
 
     if any(isinstance(v, dict) and v.get("status") in ("failed", "partial") for v in out["steps"].values()):
         out["status"] = "partial"

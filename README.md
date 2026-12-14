@@ -42,7 +42,8 @@ copy .env.example .env             # then put your API key in .env
 .venv\Scripts\python -m backend.app.cli add-query "lever action rifle" --niche firearms --schedule daily
 .venv\Scripts\python -m backend.app.cli discover --query 1                 # run a stored search now (1 search unit)
 .venv\Scripts\python -m backend.app.cli report emerging_discovery          # or daily_research, weekly_competitor, quota
-.venv\Scripts\python -m backend.app.cli daily                              # what the scheduled task runs
+.venv\Scripts\python -m backend.app.cli backup                             # back up + apply the 30-day rule to all backups
+.venv\Scripts\python -m backend.app.cli daily                              # what the scheduled task runs (after backup)
 .venv\Scripts\python -m backend.app.cli mcp                                # MCP server for Claude Code (see docs/MCP_SETUP.md)
 ```
 

@@ -19,7 +19,7 @@ import json
 import sys
 from dataclasses import asdict
 
-from .config import get_settings
+from .config import REPO_ROOT, get_settings
 from .db import session_scope
 from .migrate import upgrade_to_head
 from .logging_setup import configure_logging
@@ -57,6 +57,10 @@ def main(argv: list[str] | None = None) -> int:
     dl.add_argument("--weekly-report", action="store_true", help="also build the weekly competitor report")
     sub.add_parser("mcp", help="Run the local MCP server over stdio (for Claude Code)")
     sub.add_parser("quota", help="Show today's quota usage")
+    bk = sub.add_parser("backup", help="Back up the database and apply the 30-day rule to every backup")
+    bk.add_argument("--dir", default=str(REPO_ROOT / "database" / "backups"))
+    bk.add_argument("--keep", type=int, default=14, help="number of newest backups to keep")
+    bk.add_argument("--no-create", action="store_true", help="only clean existing backups")
     sub.add_parser("init-db", help="Apply database migrations (alembic upgrade head)")
     srv = sub.add_parser("serve", help="Run the dashboard")
     srv.add_argument("--host", default="127.0.0.1")
@@ -80,6 +84,22 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "init-db":
         print("Database is at the latest migration.")
         return 0
+
+    if args.cmd == "backup":
+        from pathlib import Path
+
+        from .services.backup import backup_database
+        r = backup_database(settings.resolved_database_url(), Path(args.dir), keep=max(1, args.keep),
+                            retention_days=settings.snapshot_retention_days, create=not args.no_create)
+        print(f"created: {r.created or 'none'}")
+        for name in r.removed_old:
+            print(f"removed (older than the newest {args.keep}): {name}")
+        for name, counts in r.retention.items():
+            print(f"30-day rule applied to {name}: " + ", ".join(f"{k}={v}" for k, v in counts.items()))
+        for name, err in r.errors.items():
+            print(f"FAILED to apply the 30-day rule to {name}: {err}. This file may hold API data older "
+                  f"than 30 days; fix or delete it.", file=sys.stderr)
+        return 2 if r.errors else 0
 
     from .services.runtime import build_client, build_quota
 

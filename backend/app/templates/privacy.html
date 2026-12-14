@@ -18,7 +18,7 @@
 <p>Everything is stored on this computer, in <code>data\yti.db</code> (SQLite), <code>logs\</code> and <code>database\backups\</code>. The dashboard sets no cookies.</p>
 
 <h2>How long it keeps data</h2>
-<p>YouTube data is deleted or refreshed within 30 days, as the YouTube API Developer Policies require: statistics snapshots, search results, alerts and reports older than 30 days are deleted, and channel details not refreshed for 30 days are removed. Your own notes, profiles and searches stay until you delete them.</p>
+<p>YouTube data is deleted or refreshed within 30 days, as the YouTube API Developer Policies require: statistics snapshots, search results, alerts and reports older than 30 days are deleted, and channel details not refreshed for 30 days are removed. The same rule is applied inside every backup in <code>database\backups\</code> each day, and the database file is compacted so deleted data can't be recovered from it. Your own notes, profiles and searches stay until you delete them.</p>
 
 <h2>How it uses and shares data</h2>
 <ul>

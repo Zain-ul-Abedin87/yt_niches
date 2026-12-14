@@ -7,15 +7,14 @@ Set-Location $Root
 $Python = Join-Path $Root ".venv\Scripts\python.exe"
 if (-not (Test-Path $Python)) { throw "Virtualenv not found at $Python. See README setup." }
 
-# Back up the SQLite DB before touching it (keep 14 newest).
-$Db = Join-Path $Root "data\yti.db"
-$BackupDir = Join-Path $Root "database\backups"
-New-Item -ItemType Directory -Force -Path $BackupDir | Out-Null
-if (Test-Path $Db) {
-    Copy-Item $Db (Join-Path $BackupDir ("yti-" + (Get-Date -Format "yyyyMMdd-HHmmss") + ".db"))
-    Get-ChildItem $BackupDir -Filter "yti-*.db" | Sort-Object LastWriteTime -Descending |
-        Select-Object -Skip 14 | Remove-Item
-}
+# Back up the database first (SQLite online backup, safe while the dashboard is open),
+# keep the 14 newest, and apply the 30-day API-data rule to every backup file.
+& $Python -m backend.app.cli backup
+$BackupExit = $LASTEXITCODE
+if ($BackupExit -ne 0 -and $BackupExit -ne 2) { throw "Backup failed (exit $BackupExit); daily run not started." }
+if ($BackupExit -eq 2) { Write-Warning "A backup file could not be cleaned; see the output above." }
 
 & $Python -m backend.app.cli daily
-exit $LASTEXITCODE
+$DailyExit = $LASTEXITCODE
+if ($DailyExit -eq 0 -and $BackupExit -eq 2) { exit 2 }
+exit $DailyExit

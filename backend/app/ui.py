@@ -319,7 +319,7 @@ def settings_page(request: Request, session: Session = Depends(get_session)):
     return _page(request, "settings.html", {"s": get_settings()}, session)
 
 
-PRIVACY_VERSION = "2026-12-14"
+PRIVACY_VERSION = "2026-12-14.2"  # bump whenever privacy.html changes in substance: owner re-accepts
 PRIVACY_KEY = "privacy_policy_accepted"
 
 
