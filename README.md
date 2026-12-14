@@ -135,7 +135,7 @@ Every figure on the dashboard is a raw value from the YouTube Data API, shown wi
 
 **Subscribers:** YouTube rounds these down to 3 significant figures. Hidden counts are stored as unknown, not zero.
 
-**Search volume, RPM, CTR, retention, demographics:** not available from a legitimate source here, so they're never shown or estimated.
+**Search volume, RPM, CTR, retention, demographics:** not available from a legitimate source here, so they're never shown or estimated. Why Keyword Planner, Google Trends and vidIQ aren't plugged in: `docs/KEYWORD_SOURCES_AND_AUDIENCE_QUESTIONS.md`.
 
 ## Layout
 

@@ -1,6 +1,6 @@
 {% extends "base.html" %}{% from "_macros.html" import dt %}{% block title %}Keyword Research{% endblock %}{% block body %}
 <h1>Keyword Research</h1>
-<p class="msg">Search volume: <strong>not available</strong>. YouTube's public API does not provide search volume, and this tool does not estimate it. What you get here is which public videos and channels YouTube returns for your words, when, and in what order.</p>
+<p class="msg">Search volume: <strong>not available</strong>. YouTube's public API does not provide search volume, and this tool does not estimate it. What you get here is which public videos and channels YouTube returns for your words, when, and in what order. Third-party estimates (vidIQ, Google Keyword Planner, Google Trends) are not stored or shown here; why is in <code>docs/KEYWORD_SOURCES_AND_AUDIENCE_QUESTIONS.md</code>.</p>
 <h2>Add a search</h2>
 <form method="post" action="/ui/queries" class="card">
 <div class="row"><input name="query_text" placeholder="your search words" size="40" required>
