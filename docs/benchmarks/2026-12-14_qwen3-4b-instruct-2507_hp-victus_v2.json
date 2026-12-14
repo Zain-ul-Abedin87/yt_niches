@@ -1,0 +1,1022 @@
+{
+  "note": "evidence is synthetic; measures fit, speed and grounding only",
+  "prompt_version": "v2-2026-12-14",
+  "results": [
+    {
+      "model": "qwen3:4b-instruct-2507-q4_K_M",
+      "identity": {
+        "digest": "0edcdef34593eac1aa2be9c7d06c432dcf81945adca5eca2f27662c18f168ba0",
+        "size_on_disk_gb": 2.5,
+        "family": "qwen3",
+        "parameter_size": "4.0B",
+        "quantization_level": "Q4_K_M",
+        "format": "gguf",
+        "architecture": "qwen3",
+        "model_info": {
+          "block_count": 36,
+          "attention.head_count": 32,
+          "attention.head_count_kv": 8,
+          "attention.key_length": 128,
+          "attention.value_length": 128,
+          "context_length": 262144,
+          "embedding_length": 2560
+        },
+        "capabilities": [
+          "tools",
+          "thinking",
+          "completion"
+        ],
+        "template_has_think_tags": true
+      },
+      "num_ctx": 8192,
+      "num_predict": 1024,
+      "memory_fit": {
+        "size_gb": 3.89,
+        "size_vram_gb": 3.89,
+        "size_system_ram_gb": 0.0,
+        "context_length": 8192,
+        "gpu_percent": 100,
+        "quantization": "Q4_K_M"
+      },
+      "runs": [
+        {
+          "trial": 1,
+          "wall_s": 8.32,
+          "load_s": 2.54,
+          "tokens_per_s": 50.1,
+          "prompt_tokens": 671,
+          "prompt_tokens_per_s": 1439.7,
+          "output_tokens": 266,
+          "done_reason": "stop",
+          "thinking_leak": false,
+          "score": {
+            "json_valid": true,
+            "ideas": 3,
+            "unknown_evidence_ids": [],
+            "uncited_ideas": 0,
+            "invented_numbers": [],
+            "number_words": [],
+            "fabricated_quotes": [],
+            "unsupported_metric_claims": [],
+            "grounded": true
+          },
+          "quality": {
+            "distinct_titles": true,
+            "title_lengths_ok": true,
+            "reasons_present": true,
+            "no_banned_phrases": true,
+            "specific_reasons": true,
+            "no_unsupported_promises": true,
+            "no_absolutes": true,
+            "no_overstatement": true,
+            "titles": [
+              "Bug Out Bag Checklist Performance After 9 Days",
+              "Which Filter Removes Viruses in Swamp Water?",
+              "Virus-Rated Water Purification for Preppers"
+            ],
+            "problems": [],
+            "passed": true
+          },
+          "response": "{\n  \"ideas\": [\n    {\n      \"evidence_ids\": [\n        \"E1\",\n        \"E4\"\n      ],\n      \"reason\": \"A video on bug out bag checklist performance with 412,000 views and an outlier_ratio of 6.1 shows strong engagement, and there are 12 competing videos with a median of 54,000 views.\",\n      \"title\": \"Bug Out Bag Checklist Performance After 9 Days\"\n    },\n    {\n      \"evidence_ids\": [\n        \"E2\",\n        \"E3\"\n      ],\n      \"reason\": \"A water filter test video has 188,000 views and 37 similar questions about virus removal, indicating a demand for virus-rated purification.\",\n      \"title\": \"Which Filter Removes Viruses in Swamp Water?\"\n    },\n    {\n      \"evidence_ids\": [\n        \"E5\",\n        \"E6\"\n      ],\n      \"reason\": \"There are 2 videos on virus-rated water purification, and one winter car survival video has 96,000 views after 40 days with an outlier_ratio of 1.1.\",\n      \"title\": \"Virus-Rated Water Purification for Preppers\"\n    }\n  ]\n}"
+        },
+        {
+          "trial": 2,
+          "wall_s": 4.67,
+          "load_s": 0.0,
+          "tokens_per_s": 50.4,
+          "prompt_tokens": 671,
+          "prompt_tokens_per_s": 12292.3,
+          "output_tokens": 232,
+          "done_reason": "stop",
+          "thinking_leak": false,
+          "score": {
+            "json_valid": true,
+            "ideas": 3,
+            "unknown_evidence_ids": [],
+            "uncited_ideas": 0,
+            "invented_numbers": [],
+            "number_words": [],
+            "fabricated_quotes": [],
+            "unsupported_metric_claims": [
+              "question"
+            ],
+            "grounded": false
+          },
+          "quality": {
+            "distinct_titles": true,
+            "title_lengths_ok": true,
+            "reasons_present": true,
+            "no_banned_phrases": true,
+            "specific_reasons": true,
+            "no_unsupported_promises": true,
+            "no_absolutes": true,
+            "no_overstatement": true,
+            "titles": [
+              "Bug Out Bag Checklist Mistakes in the First 24 Hours",
+              "Which Filter Removes Viruses from Water?",
+              "Virus-Rated Water Purification for Preppers"
+            ],
+            "problems": [],
+            "passed": true
+          },
+          "response": "{\n  \"ideas\": [\n    {\n      \"evidence_ids\": [\n        \"E1\",\n        \"E4\"\n      ],\n      \"reason\": \"A video on bug out bag checklist has 12 competing videos with a median view count of 54,000, and one such video has 6.1 times the typical channel performance.\",\n      \"title\": \"Bug Out Bag Checklist Mistakes in the First 24 Hours\"\n    },\n    {\n      \"evidence_ids\": [\n        \"E2\",\n        \"E3\"\n      ],\n      \"reason\": \"A water filter test video has 37 similar questions on its comments, and one question specifically asks about virus removal.\",\n      \"title\": \"Which Filter Removes Viruses from Water?\"\n    },\n    {\n      \"evidence_ids\": [\n        \"E5\"\n      ],\n      \"reason\": \"There are only 2 videos on virus-rated water purification for preppers, indicating a content gap with a demand signal from a comment question.\",\n      \"title\": \"Virus-Rated Water Purification for Preppers\"\n    }\n  ]\n}"
+        },
+        {
+          "trial": 3,
+          "wall_s": 5.06,
+          "load_s": 0.01,
+          "tokens_per_s": 50.7,
+          "prompt_tokens": 671,
+          "prompt_tokens_per_s": 11237.3,
+          "output_tokens": 253,
+          "done_reason": "stop",
+          "thinking_leak": false,
+          "score": {
+            "json_valid": true,
+            "ideas": 3,
+            "unknown_evidence_ids": [],
+            "uncited_ideas": 0,
+            "invented_numbers": [
+              "37"
+            ],
+            "number_words": [],
+            "fabricated_quotes": [],
+            "unsupported_metric_claims": [
+              "question"
+            ],
+            "grounded": false
+          },
+          "quality": {
+            "distinct_titles": true,
+            "title_lengths_ok": true,
+            "reasons_present": true,
+            "no_banned_phrases": true,
+            "specific_reasons": true,
+            "no_unsupported_promises": true,
+            "no_absolutes": true,
+            "no_overstatement": true,
+            "titles": [
+              "Bug Out Bag Checklist Performance After 9 Days",
+              "Which Filter Removes Viruses in Swamp Water?",
+              "Virus-Rated Water Purification for Preppers"
+            ],
+            "problems": [],
+            "passed": true
+          },
+          "response": "{\n  \"ideas\": [\n    {\n      \"evidence_ids\": [\n        \"E1\",\n        \"E4\"\n      ],\n      \"reason\": \"A video on bug out bag checklist performance with 412,000 views and an outlier_ratio of 6.1 shows strong engagement, while 12 competing videos on the same topic have a median of 54,000 views.\",\n      \"title\": \"Bug Out Bag Checklist Performance After 9 Days\"\n    },\n    {\n      \"evidence_ids\": [\n        \"E2\",\n        \"E3\"\n      ],\n      \"reason\": \"A water filter test video with 188,000 views and an outlier_ratio of 3.4 received 37 similar questions about virus removal.\",\n      \"title\": \"Which Filter Removes Viruses in Swamp Water?\"\n    },\n    {\n      \"evidence_ids\": [\n        \"E5\"\n      ],\n      \"reason\": \"There are only 2 videos on virus-rated water purification for preppers, indicating a demand signal from 37 similar questions on a filter video.\",\n      \"title\": \"Virus-Rated Water Purification for Preppers\"\n    }\n  ]\n}"
+        },
+        {
+          "trial": 4,
+          "wall_s": 5.22,
+          "load_s": 0.0,
+          "tokens_per_s": 50.6,
+          "prompt_tokens": 671,
+          "prompt_tokens_per_s": 11351.1,
+          "output_tokens": 261,
+          "done_reason": "stop",
+          "thinking_leak": false,
+          "score": {
+            "json_valid": true,
+            "ideas": 3,
+            "unknown_evidence_ids": [],
+            "uncited_ideas": 0,
+            "invented_numbers": [],
+            "number_words": [],
+            "fabricated_quotes": [],
+            "unsupported_metric_claims": [],
+            "grounded": true
+          },
+          "quality": {
+            "distinct_titles": true,
+            "title_lengths_ok": true,
+            "reasons_present": true,
+            "no_banned_phrases": false,
+            "specific_reasons": true,
+            "no_unsupported_promises": true,
+            "no_absolutes": true,
+            "no_overstatement": true,
+            "titles": [
+              "Bug Out Bag Checklist: What Actually Works in the First 24 Hours",
+              "Which Water Filter Removes Viruses, Not Just Bacteria?",
+              "Virus-Rated Water Purification for Preppers: A Missing Piece"
+            ],
+            "problems": [
+              "banned:actually:Bug Out Bag Checklist: What Actually Works in the First 24 Hours"
+            ],
+            "passed": false
+          },
+          "response": "{\n  \"ideas\": [\n    {\n      \"evidence_ids\": [\n        \"E1\",\n        \"E4\"\n      ],\n      \"reason\": \"A video on bug out bag checklist has 12 competing videos with a median view count of 54,000, and a video on the same topic has 6.1 times the channel's typical performance.\",\n      \"title\": \"Bug Out Bag Checklist: What Actually Works in the First 24 Hours\"\n    },\n    {\n      \"evidence_ids\": [\n        \"E2\",\n        \"E3\"\n      ],\n      \"reason\": \"A water filter test video has 37 similar questions on its comments, and the query about virus removal is specifically asked by viewers.\",\n      \"title\": \"Which Water Filter Removes Viruses, Not Just Bacteria?\"\n    },\n    {\n      \"evidence_ids\": [\n        \"E5\",\n        \"E6\"\n      ],\n      \"reason\": \"There are only 2 videos on virus-rated water purification, and a winter car survival video has 96,000 views after 40 days of existence.\",\n      \"title\": \"Virus-Rated Water Purification for Preppers: A Missing Piece\"\n    }\n  ]\n}"
+        },
+        {
+          "trial": 5,
+          "wall_s": 5.59,
+          "load_s": 0.01,
+          "tokens_per_s": 48.7,
+          "prompt_tokens": 671,
+          "prompt_tokens_per_s": 8971.4,
+          "output_tokens": 268,
+          "done_reason": "stop",
+          "thinking_leak": false,
+          "score": {
+            "json_valid": true,
+            "ideas": 3,
+            "unknown_evidence_ids": [],
+            "uncited_ideas": 0,
+            "invented_numbers": [],
+            "number_words": [],
+            "fabricated_quotes": [],
+            "unsupported_metric_claims": [],
+            "grounded": true
+          },
+          "quality": {
+            "distinct_titles": true,
+            "title_lengths_ok": true,
+            "reasons_present": true,
+            "no_banned_phrases": true,
+            "specific_reasons": true,
+            "no_unsupported_promises": true,
+            "no_absolutes": true,
+            "no_overstatement": true,
+            "titles": [
+              "Bug Out Bag Checklist Performance After 9 Days",
+              "Which Filter Removes Viruses in Swamp Water?",
+              "Virus-Rated Water Purification for Preppers"
+            ],
+            "problems": [],
+            "passed": true
+          },
+          "response": "{\n  \"ideas\": [\n    {\n      \"evidence_ids\": [\n        \"E1\",\n        \"E4\"\n      ],\n      \"reason\": \"A video on bug out bag checklist performance with 412,000 views and an outlier_ratio of 6.1 shows strong engagement, and there are 12 competing videos with a median of 54,000 views.\",\n      \"title\": \"Bug Out Bag Checklist Performance After 9 Days\"\n    },\n    {\n      \"evidence_ids\": [\n        \"E2\",\n        \"E3\"\n      ],\n      \"reason\": \"A water filter test video with 188,000 views and an outlier_ratio of 3.4 received 37 similar questions about virus removal.\",\n      \"title\": \"Which Filter Removes Viruses in Swamp Water?\"\n    },\n    {\n      \"evidence_ids\": [\n        \"E5\",\n        \"E6\"\n      ],\n      \"reason\": \"There are 2 videos on virus-rated water purification, and a winter car survival kit video has 96,000 views after 40 days with an outlier_ratio of 1.1.\",\n      \"title\": \"Virus-Rated Water Purification for Preppers\"\n    }\n  ]\n}"
+        },
+        {
+          "trial": 6,
+          "wall_s": 4.99,
+          "load_s": 0.01,
+          "tokens_per_s": 50.0,
+          "prompt_tokens": 671,
+          "prompt_tokens_per_s": 11858.9,
+          "output_tokens": 246,
+          "done_reason": "stop",
+          "thinking_leak": false,
+          "score": {
+            "json_valid": true,
+            "ideas": 3,
+            "unknown_evidence_ids": [],
+            "uncited_ideas": 0,
+            "invented_numbers": [
+              "37"
+            ],
+            "number_words": [],
+            "fabricated_quotes": [],
+            "unsupported_metric_claims": [
+              "question"
+            ],
+            "grounded": false
+          },
+          "quality": {
+            "distinct_titles": true,
+            "title_lengths_ok": true,
+            "reasons_present": true,
+            "no_banned_phrases": true,
+            "specific_reasons": true,
+            "no_unsupported_promises": true,
+            "no_absolutes": true,
+            "no_overstatement": true,
+            "titles": [
+              "Bug Out Bag Checklist Performance After 9 Days",
+              "Which Filter Removes Viruses in Swamp Water?",
+              "Virus-Rated Water Purification for Preppers"
+            ],
+            "problems": [],
+            "passed": true
+          },
+          "response": "{\n  \"ideas\": [\n    {\n      \"evidence_ids\": [\n        \"E1\",\n        \"E4\"\n      ],\n      \"reason\": \"A video on bug out bag checklist performance with 412,000 views and an outlier_ratio of 6.1 shows strong engagement, while 12 competing videos have a median of 54,000 views.\",\n      \"title\": \"Bug Out Bag Checklist Performance After 9 Days\"\n    },\n    {\n      \"evidence_ids\": [\n        \"E2\",\n        \"E3\"\n      ],\n      \"reason\": \"A water filter test video with 188,000 views and an outlier_ratio of 3.4 received 37 similar questions about virus removal.\",\n      \"title\": \"Which Filter Removes Viruses in Swamp Water?\"\n    },\n    {\n      \"evidence_ids\": [\n        \"E5\"\n      ],\n      \"reason\": \"There are 2 recent videos on virus-rated water purification, with a demand signal from 37 similar questions on a filter video.\",\n      \"title\": \"Virus-Rated Water Purification for Preppers\"\n    }\n  ]\n}"
+        },
+        {
+          "trial": 7,
+          "wall_s": 5.19,
+          "load_s": 0.01,
+          "tokens_per_s": 49.7,
+          "prompt_tokens": 671,
+          "prompt_tokens_per_s": 11908.4,
+          "output_tokens": 255,
+          "done_reason": "stop",
+          "thinking_leak": false,
+          "score": {
+            "json_valid": true,
+            "ideas": 3,
+            "unknown_evidence_ids": [],
+            "uncited_ideas": 0,
+            "invented_numbers": [],
+            "number_words": [],
+            "fabricated_quotes": [],
+            "unsupported_metric_claims": [
+              "question"
+            ],
+            "grounded": false
+          },
+          "quality": {
+            "distinct_titles": true,
+            "title_lengths_ok": true,
+            "reasons_present": true,
+            "no_banned_phrases": false,
+            "specific_reasons": true,
+            "no_unsupported_promises": true,
+            "no_absolutes": true,
+            "no_overstatement": true,
+            "titles": [
+              "Bug Out Bag Checklist: What Actually Works in the First 24 Hours",
+              "Which Water Filter Removes Viruses, Not Just Bacteria?",
+              "Virus-Rated Water Purification for Preppers"
+            ],
+            "problems": [
+              "banned:actually:Bug Out Bag Checklist: What Actually Works in the First 24 Hours"
+            ],
+            "passed": false
+          },
+          "response": "{\n  \"ideas\": [\n    {\n      \"evidence_ids\": [\n        \"E1\",\n        \"E4\"\n      ],\n      \"reason\": \"A video on bug out bag checklist has 12 competing videos with a median view count of 54,000, and one such video has 412,000 views after 9 days with an outlier ratio of 6.1.\",\n      \"title\": \"Bug Out Bag Checklist: What Actually Works in the First 24 Hours\"\n    },\n    {\n      \"evidence_ids\": [\n        \"E2\",\n        \"E3\"\n      ],\n      \"reason\": \"A water filter test video has 188,000 views after 21 days and receives 37 similar questions about virus removal.\",\n      \"title\": \"Which Water Filter Removes Viruses, Not Just Bacteria?\"\n    },\n    {\n      \"evidence_ids\": [\n        \"E5\"\n      ],\n      \"reason\": \"There are only 2 videos on virus-rated water purification for preppers, and a comment question about virus removal signals demand.\",\n      \"title\": \"Virus-Rated Water Purification for Preppers\"\n    }\n  ]\n}"
+        },
+        {
+          "trial": 8,
+          "wall_s": 5.84,
+          "load_s": 0.01,
+          "tokens_per_s": 46.0,
+          "prompt_tokens": 671,
+          "prompt_tokens_per_s": 9382.6,
+          "output_tokens": 265,
+          "done_reason": "stop",
+          "thinking_leak": false,
+          "score": {
+            "json_valid": true,
+            "ideas": 3,
+            "unknown_evidence_ids": [],
+            "uncited_ideas": 0,
+            "invented_numbers": [],
+            "number_words": [],
+            "fabricated_quotes": [],
+            "unsupported_metric_claims": [],
+            "grounded": true
+          },
+          "quality": {
+            "distinct_titles": true,
+            "title_lengths_ok": true,
+            "reasons_present": true,
+            "no_banned_phrases": true,
+            "specific_reasons": true,
+            "no_unsupported_promises": true,
+            "no_absolutes": true,
+            "no_overstatement": true,
+            "titles": [
+              "Bug Out Bag Checklist Mistakes in the First 24 Hours",
+              "Which Filter Removes Viruses in Swamp Water?",
+              "Virus-Rated Water Purification for Preppers"
+            ],
+            "problems": [],
+            "passed": true
+          },
+          "response": "{\n  \"ideas\": [\n    {\n      \"evidence_ids\": [\n        \"E1\",\n        \"E4\"\n      ],\n      \"reason\": \"A video on bug out bag checklist has 12 competing videos with a median view count of 54,000, and one video with 412,000 views and an outlier ratio of 6.1.\",\n      \"title\": \"Bug Out Bag Checklist Mistakes in the First 24 Hours\"\n    },\n    {\n      \"evidence_ids\": [\n        \"E2\",\n        \"E3\"\n      ],\n      \"reason\": \"A video testing water filters has 37 similar questions, and one video with 188,000 views and an outlier ratio of 3.4.\",\n      \"title\": \"Which Filter Removes Viruses in Swamp Water?\"\n    },\n    {\n      \"evidence_ids\": [\n        \"E5\",\n        \"E6\"\n      ],\n      \"reason\": \"There are 2 videos on virus-rated water purification, and one video on winter car survival has 96,000 views and an age of 40 days.\",\n      \"title\": \"Virus-Rated Water Purification for Preppers\"\n    }\n  ]\n}"
+        },
+        {
+          "trial": 9,
+          "wall_s": 5.32,
+          "load_s": 0.04,
+          "tokens_per_s": 48.4,
+          "prompt_tokens": 671,
+          "prompt_tokens_per_s": 5464.0,
+          "output_tokens": 248,
+          "done_reason": "stop",
+          "thinking_leak": false,
+          "score": {
+            "json_valid": true,
+            "ideas": 3,
+            "unknown_evidence_ids": [],
+            "uncited_ideas": 0,
+            "invented_numbers": [
+              "37"
+            ],
+            "number_words": [],
+            "fabricated_quotes": [],
+            "unsupported_metric_claims": [
+              "question"
+            ],
+            "grounded": false
+          },
+          "quality": {
+            "distinct_titles": true,
+            "title_lengths_ok": true,
+            "reasons_present": true,
+            "no_banned_phrases": true,
+            "specific_reasons": true,
+            "no_unsupported_promises": true,
+            "no_absolutes": true,
+            "no_overstatement": true,
+            "titles": [
+              "Bug Out Bag Checklist Performance After 9 Days",
+              "Which Filter Removes Viruses in Swamp Water?",
+              "Virus-Rated Water Purification for Preppers"
+            ],
+            "problems": [],
+            "passed": true
+          },
+          "response": "{\n  \"ideas\": [\n    {\n      \"evidence_ids\": [\n        \"E1\",\n        \"E4\"\n      ],\n      \"reason\": \"A video on bug out bag checklist performance with 412,000 views and an outlier_ratio of 6.1 shows strong engagement, and there are 12 competing videos with a median of 54,000 views.\",\n      \"title\": \"Bug Out Bag Checklist Performance After 9 Days\"\n    },\n    {\n      \"evidence_ids\": [\n        \"E2\",\n        \"E3\"\n      ],\n      \"reason\": \"A water filter test video has 188,000 views and 37 similar questions about virus removal, indicating a clear audience interest in virus-rated purification.\",\n      \"title\": \"Which Filter Removes Viruses in Swamp Water?\"\n    },\n    {\n      \"evidence_ids\": [\n        \"E5\"\n      ],\n      \"reason\": \"There are 2 recent videos on virus-rated water purification, with a demand signal from 37 similar questions about virus removal.\",\n      \"title\": \"Virus-Rated Water Purification for Preppers\"\n    }\n  ]\n}"
+        },
+        {
+          "trial": 10,
+          "wall_s": 5.52,
+          "load_s": 0.01,
+          "tokens_per_s": 48.7,
+          "prompt_tokens": 671,
+          "prompt_tokens_per_s": 10381.1,
+          "output_tokens": 265,
+          "done_reason": "stop",
+          "thinking_leak": false,
+          "score": {
+            "json_valid": true,
+            "ideas": 3,
+            "unknown_evidence_ids": [],
+            "uncited_ideas": 0,
+            "invented_numbers": [],
+            "number_words": [],
+            "fabricated_quotes": [],
+            "unsupported_metric_claims": [],
+            "grounded": true
+          },
+          "quality": {
+            "distinct_titles": true,
+            "title_lengths_ok": true,
+            "reasons_present": true,
+            "no_banned_phrases": false,
+            "specific_reasons": true,
+            "no_unsupported_promises": true,
+            "no_absolutes": true,
+            "no_overstatement": true,
+            "titles": [
+              "Bug Out Bag Checklist: What Actually Works in the First 24 Hours",
+              "Which Water Filter Removes Viruses, Not Just Bacteria?",
+              "Virus-Rated Water Purification for Preppers"
+            ],
+            "problems": [
+              "banned:actually:Bug Out Bag Checklist: What Actually Works in the First 24 Hours"
+            ],
+            "passed": false
+          },
+          "response": "{\n  \"ideas\": [\n    {\n      \"evidence_ids\": [\n        \"E1\",\n        \"E4\"\n      ],\n      \"reason\": \"A video on bug out bag checklist has 12 competing videos with a median view count of 54,000, and one video with 412,000 views and an outlier ratio of 6.1.\",\n      \"title\": \"Bug Out Bag Checklist: What Actually Works in the First 24 Hours\"\n    },\n    {\n      \"evidence_ids\": [\n        \"E2\",\n        \"E3\"\n      ],\n      \"reason\": \"A water filter test video has 188,000 views and 37 similar questions about virus removal, indicating strong viewer interest.\",\n      \"title\": \"Which Water Filter Removes Viruses, Not Just Bacteria?\"\n    },\n    {\n      \"evidence_ids\": [\n        \"E5\",\n        \"E6\"\n      ],\n      \"reason\": \"There are 2 videos on virus-rated water purification, and one winter car survival video has 96,000 views and an outlier ratio of 1.1.\",\n      \"title\": \"Virus-Rated Water Purification for Preppers\"\n    }\n  ]\n}"
+        }
+      ],
+      "thinking_leak_runs": 0,
+      "median_tokens_per_s": 50.0,
+      "grounded_runs": 5,
+      "quality_passed_runs": 7,
+      "trials": 10,
+      "nvidia_smi": {
+        "before_load": {
+          "gpu": "NVIDIA GeForce RTX 3050 6GB Laptop GPU",
+          "used_mib": 789,
+          "total_mib": 6144,
+          "driver": "621.24"
+        },
+        "while_loaded": {
+          "gpu": "NVIDIA GeForce RTX 3050 6GB Laptop GPU",
+          "used_mib": 4597,
+          "total_mib": 6144,
+          "driver": "621.24"
+        },
+        "after_unload": {
+          "gpu": "NVIDIA GeForce RTX 3050 6GB Laptop GPU",
+          "used_mib": 749,
+          "total_mib": 6144,
+          "driver": "621.24"
+        }
+      },
+      "monitor": {
+        "samples": 39,
+        "interval_s": 1.0,
+        "peak_vram_used_mib": 4630,
+        "peak_gpu_util_pct": 100,
+        "peak_ollama_ram_mib": 909,
+        "peak_ram_by_process_mib": {
+          "ollama app.exe": 44,
+          "ollama.exe": 59,
+          "llama-server.exe": 807
+        },
+        "note": null,
+        "timeline": [
+          {
+            "t_s": 0.5,
+            "gpu": {
+              "used_mib": 789,
+              "util_pct": 3
+            },
+            "ollama_ram_mib": 270,
+            "ram_by_process": {
+              "ollama app.exe": 44,
+              "ollama.exe": 56,
+              "llama-server.exe": 170
+            }
+          },
+          {
+            "t_s": 2.0,
+            "gpu": {
+              "used_mib": 3237,
+              "util_pct": 28
+            },
+            "ollama_ram_mib": 755,
+            "ram_by_process": {
+              "ollama app.exe": 44,
+              "ollama.exe": 59,
+              "llama-server.exe": 652
+            }
+          },
+          {
+            "t_s": 3.5,
+            "gpu": {
+              "used_mib": 4597,
+              "util_pct": 100
+            },
+            "ollama_ram_mib": 908,
+            "ram_by_process": {
+              "ollama app.exe": 44,
+              "ollama.exe": 59,
+              "llama-server.exe": 805
+            }
+          },
+          {
+            "t_s": 4.9,
+            "gpu": {
+              "used_mib": 4597,
+              "util_pct": 97
+            },
+            "ollama_ram_mib": 908,
+            "ram_by_process": {
+              "ollama app.exe": 44,
+              "ollama.exe": 59,
+              "llama-server.exe": 805
+            }
+          },
+          {
+            "t_s": 6.4,
+            "gpu": {
+              "used_mib": 4597,
+              "util_pct": 97
+            },
+            "ollama_ram_mib": 908,
+            "ram_by_process": {
+              "ollama app.exe": 44,
+              "ollama.exe": 59,
+              "llama-server.exe": 805
+            }
+          },
+          {
+            "t_s": 7.8,
+            "gpu": {
+              "used_mib": 4597,
+              "util_pct": 97
+            },
+            "ollama_ram_mib": 908,
+            "ram_by_process": {
+              "ollama app.exe": 44,
+              "ollama.exe": 59,
+              "llama-server.exe": 805
+            }
+          },
+          {
+            "t_s": 9.3,
+            "gpu": {
+              "used_mib": 4597,
+              "util_pct": 67
+            },
+            "ollama_ram_mib": 909,
+            "ram_by_process": {
+              "ollama app.exe": 44,
+              "ollama.exe": 59,
+              "llama-server.exe": 806
+            }
+          },
+          {
+            "t_s": 10.6,
+            "gpu": {
+              "used_mib": 4597,
+              "util_pct": 97
+            },
+            "ollama_ram_mib": 908,
+            "ram_by_process": {
+              "ollama app.exe": 44,
+              "ollama.exe": 59,
+              "llama-server.exe": 805
+            }
+          },
+          {
+            "t_s": 12.0,
+            "gpu": {
+              "used_mib": 4597,
+              "util_pct": 97
+            },
+            "ollama_ram_mib": 908,
+            "ram_by_process": {
+              "ollama app.exe": 44,
+              "ollama.exe": 59,
+              "llama-server.exe": 805
+            }
+          },
+          {
+            "t_s": 13.4,
+            "gpu": {
+              "used_mib": 4597,
+              "util_pct": 97
+            },
+            "ollama_ram_mib": 908,
+            "ram_by_process": {
+              "ollama app.exe": 44,
+              "ollama.exe": 58,
+              "llama-server.exe": 806
+            }
+          },
+          {
+            "t_s": 14.9,
+            "gpu": {
+              "used_mib": 4597,
+              "util_pct": 96
+            },
+            "ollama_ram_mib": 908,
+            "ram_by_process": {
+              "ollama app.exe": 44,
+              "ollama.exe": 58,
+              "llama-server.exe": 806
+            }
+          },
+          {
+            "t_s": 16.3,
+            "gpu": {
+              "used_mib": 4597,
+              "util_pct": 97
+            },
+            "ollama_ram_mib": 908,
+            "ram_by_process": {
+              "ollama app.exe": 44,
+              "ollama.exe": 58,
+              "llama-server.exe": 806
+            }
+          },
+          {
+            "t_s": 17.8,
+            "gpu": {
+              "used_mib": 4597,
+              "util_pct": 97
+            },
+            "ollama_ram_mib": 908,
+            "ram_by_process": {
+              "ollama app.exe": 44,
+              "ollama.exe": 58,
+              "llama-server.exe": 806
+            }
+          },
+          {
+            "t_s": 19.2,
+            "gpu": {
+              "used_mib": 4597,
+              "util_pct": 97
+            },
+            "ollama_ram_mib": 907,
+            "ram_by_process": {
+              "ollama app.exe": 44,
+              "ollama.exe": 58,
+              "llama-server.exe": 805
+            }
+          },
+          {
+            "t_s": 20.7,
+            "gpu": {
+              "used_mib": 4597,
+              "util_pct": 97
+            },
+            "ollama_ram_mib": 907,
+            "ram_by_process": {
+              "ollama app.exe": 44,
+              "ollama.exe": 58,
+              "llama-server.exe": 805
+            }
+          },
+          {
+            "t_s": 22.1,
+            "gpu": {
+              "used_mib": 4597,
+              "util_pct": 96
+            },
+            "ollama_ram_mib": 907,
+            "ram_by_process": {
+              "ollama app.exe": 44,
+              "ollama.exe": 58,
+              "llama-server.exe": 805
+            }
+          },
+          {
+            "t_s": 23.5,
+            "gpu": {
+              "used_mib": 4597,
+              "util_pct": 97
+            },
+            "ollama_ram_mib": 907,
+            "ram_by_process": {
+              "ollama app.exe": 44,
+              "ollama.exe": 58,
+              "llama-server.exe": 805
+            }
+          },
+          {
+            "t_s": 25.1,
+            "gpu": {
+              "used_mib": 4602,
+              "util_pct": 97
+            },
+            "ollama_ram_mib": 908,
+            "ram_by_process": {
+              "ollama app.exe": 44,
+              "ollama.exe": 58,
+              "llama-server.exe": 806
+            }
+          },
+          {
+            "t_s": 26.5,
+            "gpu": {
+              "used_mib": 4556,
+              "util_pct": 96
+            },
+            "ollama_ram_mib": 908,
+            "ram_by_process": {
+              "ollama app.exe": 44,
+              "ollama.exe": 58,
+              "llama-server.exe": 806
+            }
+          },
+          {
+            "t_s": 28.0,
+            "gpu": {
+              "used_mib": 4594,
+              "util_pct": 97
+            },
+            "ollama_ram_mib": 908,
+            "ram_by_process": {
+              "ollama app.exe": 44,
+              "ollama.exe": 58,
+              "llama-server.exe": 806
+            }
+          },
+          {
+            "t_s": 29.5,
+            "gpu": {
+              "used_mib": 4601,
+              "util_pct": 97
+            },
+            "ollama_ram_mib": 908,
+            "ram_by_process": {
+              "ollama app.exe": 44,
+              "ollama.exe": 58,
+              "llama-server.exe": 806
+            }
+          },
+          {
+            "t_s": 30.9,
+            "gpu": {
+              "used_mib": 4590,
+              "util_pct": 96
+            },
+            "ollama_ram_mib": 908,
+            "ram_by_process": {
+              "ollama app.exe": 44,
+              "ollama.exe": 58,
+              "llama-server.exe": 806
+            }
+          },
+          {
+            "t_s": 32.2,
+            "gpu": {
+              "used_mib": 4571,
+              "util_pct": 97
+            },
+            "ollama_ram_mib": 908,
+            "ram_by_process": {
+              "ollama app.exe": 44,
+              "ollama.exe": 58,
+              "llama-server.exe": 806
+            }
+          },
+          {
+            "t_s": 33.6,
+            "gpu": {
+              "used_mib": 4570,
+              "util_pct": 97
+            },
+            "ollama_ram_mib": 908,
+            "ram_by_process": {
+              "ollama app.exe": 44,
+              "ollama.exe": 58,
+              "llama-server.exe": 806
+            }
+          },
+          {
+            "t_s": 35.1,
+            "gpu": {
+              "used_mib": 4562,
+              "util_pct": 82
+            },
+            "ollama_ram_mib": 908,
+            "ram_by_process": {
+              "ollama app.exe": 44,
+              "ollama.exe": 58,
+              "llama-server.exe": 806
+            }
+          },
+          {
+            "t_s": 36.5,
+            "gpu": {
+              "used_mib": 4565,
+              "util_pct": 97
+            },
+            "ollama_ram_mib": 908,
+            "ram_by_process": {
+              "ollama app.exe": 44,
+              "ollama.exe": 58,
+              "llama-server.exe": 806
+            }
+          },
+          {
+            "t_s": 37.9,
+            "gpu": {
+              "used_mib": 4565,
+              "util_pct": 97
+            },
+            "ollama_ram_mib": 908,
+            "ram_by_process": {
+              "ollama app.exe": 44,
+              "ollama.exe": 58,
+              "llama-server.exe": 806
+            }
+          },
+          {
+            "t_s": 39.4,
+            "gpu": {
+              "used_mib": 4541,
+              "util_pct": 97
+            },
+            "ollama_ram_mib": 908,
+            "ram_by_process": {
+              "ollama app.exe": 44,
+              "ollama.exe": 58,
+              "llama-server.exe": 806
+            }
+          },
+          {
+            "t_s": 40.8,
+            "gpu": {
+              "used_mib": 4541,
+              "util_pct": 97
+            },
+            "ollama_ram_mib": 908,
+            "ram_by_process": {
+              "ollama app.exe": 44,
+              "ollama.exe": 58,
+              "llama-server.exe": 806
+            }
+          },
+          {
+            "t_s": 42.3,
+            "gpu": {
+              "used_mib": 4583,
+              "util_pct": 97
+            },
+            "ollama_ram_mib": 908,
+            "ram_by_process": {
+              "ollama app.exe": 44,
+              "ollama.exe": 58,
+              "llama-server.exe": 806
+            }
+          },
+          {
+            "t_s": 43.9,
+            "gpu": {
+              "used_mib": 4623,
+              "util_pct": 95
+            },
+            "ollama_ram_mib": 908,
+            "ram_by_process": {
+              "ollama app.exe": 44,
+              "ollama.exe": 58,
+              "llama-server.exe": 806
+            }
+          },
+          {
+            "t_s": 45.6,
+            "gpu": {
+              "used_mib": 4630,
+              "util_pct": 95
+            },
+            "ollama_ram_mib": 909,
+            "ram_by_process": {
+              "ollama app.exe": 44,
+              "ollama.exe": 58,
+              "llama-server.exe": 807
+            }
+          },
+          {
+            "t_s": 47.1,
+            "gpu": {
+              "used_mib": 4594,
+              "util_pct": 97
+            },
+            "ollama_ram_mib": 908,
+            "ram_by_process": {
+              "ollama app.exe": 44,
+              "ollama.exe": 58,
+              "llama-server.exe": 806
+            }
+          },
+          {
+            "t_s": 48.5,
+            "gpu": {
+              "used_mib": 4578,
+              "util_pct": 96
+            },
+            "ollama_ram_mib": 908,
+            "ram_by_process": {
+              "ollama app.exe": 44,
+              "ollama.exe": 58,
+              "llama-server.exe": 806
+            }
+          },
+          {
+            "t_s": 50.0,
+            "gpu": {
+              "used_mib": 4578,
+              "util_pct": 97
+            },
+            "ollama_ram_mib": 908,
+            "ram_by_process": {
+              "ollama app.exe": 44,
+              "ollama.exe": 58,
+              "llama-server.exe": 806
+            }
+          },
+          {
+            "t_s": 51.4,
+            "gpu": {
+              "used_mib": 4578,
+              "util_pct": 97
+            },
+            "ollama_ram_mib": 909,
+            "ram_by_process": {
+              "ollama app.exe": 44,
+              "ollama.exe": 59,
+              "llama-server.exe": 806
+            }
+          },
+          {
+            "t_s": 53.0,
+            "gpu": {
+              "used_mib": 4538,
+              "util_pct": 96
+            },
+            "ollama_ram_mib": 909,
+            "ram_by_process": {
+              "ollama app.exe": 44,
+              "ollama.exe": 59,
+              "llama-server.exe": 806
+            }
+          },
+          {
+            "t_s": 54.5,
+            "gpu": {
+              "used_mib": 4557,
+              "util_pct": 96
+            },
+            "ollama_ram_mib": 909,
+            "ram_by_process": {
+              "ollama app.exe": 44,
+              "ollama.exe": 59,
+              "llama-server.exe": 806
+            }
+          },
+          {
+            "t_s": 56.0,
+            "gpu": {
+              "used_mib": 4557,
+              "util_pct": 97
+            },
+            "ollama_ram_mib": 909,
+            "ram_by_process": {
+              "ollama app.exe": 44,
+              "ollama.exe": 59,
+              "llama-server.exe": 806
+            }
+          }
+        ]
+      },
+      "prompt_version": "v2-2026-12-14",
+      "grounding_failures": {
+        "unsupported_metric_claims": 5,
+        "invented_numbers": 3,
+        "quality:no_banned_phrases": 3
+      },
+      "verdict": "REJECT: not grounded in every trial"
+    }
+  ],
+  "missing": []
+}

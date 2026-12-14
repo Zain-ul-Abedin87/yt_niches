@@ -30,6 +30,31 @@
 - **Closing the Ollama window doesn't quit it.** It keeps running in the tray, still on the old settings.
 - **What worked:** `Stop-Process -Name "ollama app","ollama"`, then `Start-Process "$env:LOCALAPPDATA\Programs\Ollama\ollama app.exe"` from a PowerShell window opened after the variables were saved.
 
+## Benchmark 2: same model, stricter checker and prompt v2 (2026-12-14) → REJECT
+
+Raw report: `docs/benchmarks/2026-12-14_qwen3-4b-instruct-2507_hp-victus_v2.json`. 10 trials, prompt `v2-2026-12-14`, commit `f633361`. Benchmark 1's report is unchanged.
+
+| Measure | Result |
+|---|---|
+| Fully clean (grounded and quality) | **3/10** (trials 1, 5, 8) |
+| Grounded | 5/10. All 5 failures are the same pattern: idea 3 cites only E5 but uses E3's data ("37 similar questions", "comment question"). **No invented facts, quotes or numbers in any trial.** |
+| Quality | 7/10. All 3 failures are "Actually" in a title. |
+| Thinking leaks / cut-offs | 0/10 / 0/10 |
+| Speed | median **50.0 tok/s** (46.0–50.7). About 5 s per trial warm. |
+| Load | 2.54 s, against 63 s on the very first load in benchmark 1 (disk was probably cold; not proven) |
+| VRAM | peak **4630 MiB** of 6144 (about 1.5 GiB free). 100% GPU, 0 GB spilled. GPU busy at about 97%. |
+| RAM (measured during the run) | Ollama total peak **909 MiB**: `llama-server.exe` 807, `ollama.exe` 59, `ollama app.exe` 44 |
+| Prompt size | 671 tokens. 8192 context is oversized for this test, but real evidence bundles will be bigger. |
+
+**Missed by the checker (manual audit, every trial):**
+1. **Two of three ideas are the same topic** (virus water filtration) in **10/10** trials. `distinct_titles` only compares exact strings.
+2. **Irrelevant citation used as padding:** E6 (winter car kit) is cited on the water-purification idea in 5/10 trials, which supplies a figure for rule 3. The "specific figure" rule I added encourages this.
+3. **Evidence numbers used meaninglessly:** "Bug Out Bag Checklist Performance After 9 Days" (E1's age) in 5/10 trials. The number is in the evidence, so it passes. It's still a nonsense title, and it misdescribes E1, which isn't a checklist video.
+4. **Topic labels as titles:** "Virus-Rated Water Purification for Preppers" is E5's topic copied word for word.
+5. **Near-identical output** across trials (temperature 0.2).
+
+**Manual verdict:** 0/10 trials would be publishable without edits. That includes the 3 "clean" ones.
+
 ## Benchmark 1: `qwen3:4b-instruct-2507-q4_K_M` (2026-12-14, HP Victus) → REJECT
 
 Raw report: `docs/benchmarks/2026-12-14_qwen3-4b-instruct-2507_hp-victus.json`. 3 trials, `num_ctx` 8192, `num_predict` 1024, temperature 0.2, synthetic evidence.
