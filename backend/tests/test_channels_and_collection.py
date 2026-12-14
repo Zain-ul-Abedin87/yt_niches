@@ -113,3 +113,10 @@ def test_retention_purges_old_snapshots(session, client, fake):
     session.commit()
     r = collect_tracked_channels(session, client, retention_days=30)
     assert r.snapshots_purged == 1
+
+
+def test_readding_channel_same_day_adds_no_snapshot(session, client, fake):
+    fake.add_channel(CID, "spacedocs")
+    ch, _ = add_owned_channel(session, client, "@spacedocs")
+    add_owned_channel(session, client, f"https://www.youtube.com/channel/{CID}")
+    assert len(ch.snapshots) == 1

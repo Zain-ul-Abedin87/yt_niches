@@ -19,14 +19,13 @@ from sqlalchemy.orm import Session
 from ..collectors.quota import QuotaBudgetExceeded, QuotaExhaustedByGoogle
 from ..collectors.youtube_client import YouTubeApiError, YouTubeClient
 from ..models import Channel, ChannelSnapshot, ResearchJob, Video, VideoSnapshot, utcnow
-from .channels import apply_channel_resource, snapshot_from_resource
+from .channels import MIN_SNAPSHOT_INTERVAL, apply_channel_resource, snapshot_from_resource
 from .parsing import SHORTS_MAX_SECONDS, parse_dt, parse_duration, parse_int
 
 log = logging.getLogger(__name__)
 
 # Re-running the job within this window refreshes metadata but does not add
 # a duplicate snapshot.
-MIN_SNAPSHOT_INTERVAL = timedelta(hours=20)
 STALE_JOB_AFTER = timedelta(hours=6)
 
 

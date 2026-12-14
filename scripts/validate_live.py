@@ -24,6 +24,25 @@ sys.path.insert(0, str(ROOT))
 
 
 def main() -> int:
+    try:
+        return _main()
+    except Exception as exc:
+        import traceback
+        report = {"fatal_error": repr(exc), "traceback": traceback.format_exc()}
+        key = os.environ.get(_KEY_ENV[0], "") if _KEY_ENV else ""
+        out = json.dumps(report, indent=2)
+        if key:
+            out = out.replace(key, "<redacted>")
+        Path(_OUT[0] or "validation_error.json").write_text(out, encoding="utf-8")
+        print(f"Fatal error; details written to {Path(_OUT[0] or 'validation_error.json').resolve()}", file=sys.stderr)
+        return 3
+
+
+_KEY_ENV: list[str] = []
+_OUT: list[str | None] = [None]
+
+
+def _main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("channels", nargs=2, help="two channel URLs or @handles")
     ap.add_argument("--key-env", default="YTI_YOUTUBE_API_KEY", help="name of env var holding the key")
@@ -32,6 +51,8 @@ def main() -> int:
     ap.add_argument("--uploads", type=int, default=60, help=">50 forces playlist pagination")
     args = ap.parse_args()
 
+    _KEY_ENV.append(args.key_env)
+    _OUT[0] = args.out
     key = os.environ.get(args.key_env, "")
     if not key:
         print(f"Env var {args.key_env} is empty or missing.", file=sys.stderr)
@@ -154,28 +175,36 @@ def main() -> int:
         record("nonexistent video id -> empty result", vids == [])
     except Exception as exc:
         record("nonexistent video id -> empty result", False, error=repr(exc))
-    class _NoRecord(QuotaTracker):  # an invalid key isn't charged to your project
+    class _Isolated(QuotaTracker):
+        """Invalid keys aren't charged to your project, so neither check nor record."""
+        def ensure_available(self, endpoint):
+            return None
         def record(self, endpoint):
             return 0
-    bad = YouTubeClient("invalid-key-for-test", _NoRecord(10), max_retries=0)
+    bad = YouTubeClient("invalid-key-for-test", _Isolated(0), max_retries=0)
     try:
         bad.channel_by_handle("@YouTube")
         record("invalid key -> YouTubeApiError", False)
     except YouTubeApiError as exc:
         record("invalid key -> YouTubeApiError", True, status=exc.status, reason=exc.reason)
+    except Exception as exc:
+        record("invalid key -> YouTubeApiError", False, error=repr(exc))
 
     # snapshots + velocity (meaningful on the second day)
     with session_scope() as s:
         for cid in ids:
             ch = s.get(Channel, cid)
             nsnap = len(ch.snapshots)
+            # velocity depends on video snapshots, so judge day 1 vs day 2 by those
+            vsnap_max = max((len(v.snapshots) for v in s.scalars(select(Video).where(Video.channel_id == cid))), default=0)
             perf = channel_video_performance(s, cid)
             with_vel = [p for p in perf if p.daily_view_velocity is not None]
             top = [{"id": p.youtube_video_id, "views": p.views, "outlier_x": p.outlier_ratio,
                     "views_per_24h": p.daily_view_velocity, "confidence": p.confidence} for p in perf[:5]]
-            record(f"snapshots/velocity {ch.title}", True if nsnap < 2 else len(with_vel) > 0,
-                   channel_snapshots=nsnap, videos_with_velocity=len(with_vel), top5=top,
-                   note="day 1: velocity is expected to be empty" if nsnap < 2 else "day 2+")
+            record(f"snapshots/velocity {ch.title}", True if vsnap_max < 2 else len(with_vel) > 0,
+                   channel_snapshots=nsnap, max_snapshots_per_video=vsnap_max,
+                   videos_with_velocity=len(with_vel), top5=top,
+                   note="day 1: velocity is expected to be empty" if vsnap_max < 2 else "day 2+")
         report["db_totals"] = {
             "channel_snapshots": s.scalar(select(func.count()).select_from(ChannelSnapshot)),
             "video_snapshots": s.scalar(select(func.count()).select_from(VideoSnapshot)),

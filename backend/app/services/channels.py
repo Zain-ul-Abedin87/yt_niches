@@ -9,7 +9,12 @@ from sqlalchemy.orm import Session
 
 from ..collectors.youtube_client import YouTubeClient
 from ..collectors.youtube_url import RefKind, parse_youtube_reference
+from datetime import timedelta
+
 from ..models import Channel, ChannelSnapshot, utcnow
+
+# Same window collection uses: re-adding a channel the same day adds no snapshot.
+MIN_SNAPSHOT_INTERVAL = timedelta(hours=20)
 from .parsing import best_thumbnail, parse_dt, parse_int
 
 log = logging.getLogger(__name__)
@@ -101,8 +106,13 @@ def add_owned_channel(
     if target_markets is not None:
         channel.target_markets = target_markets
     apply_channel_resource(channel, item)
-    channel.snapshots.append(snapshot_from_resource(item))
-    channel.last_scanned_at = utcnow()
+    now = utcnow()
+    last = channel.snapshots[-1].collected_at if channel.snapshots else None
+    if last is not None and last.tzinfo is None:
+        last = last.replace(tzinfo=now.tzinfo)
+    if last is None or now - last >= MIN_SNAPSHOT_INTERVAL:
+        channel.snapshots.append(snapshot_from_resource(item))
+    channel.last_scanned_at = now
     session.flush()
     log.info("channel added" if created else "channel refreshed",
              extra={"data": {"channel_id": yt_id, "title": channel.title}})
