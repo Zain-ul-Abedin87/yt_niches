@@ -26,6 +26,25 @@ class Settings(BaseSettings):
     snapshot_retention_days: int = Field(default=30, ge=1)
     recent_uploads_per_channel: int = Field(default=50, ge=1, le=500)
     log_level: str = "INFO"
+
+    # ---- Hardware profile: HP Victus 15-fa1xxx -------------------------------
+    # i5-13420H (8 cores / 12 threads), 32 GB RAM, RTX 3050 Laptop 6 GB VRAM.
+    # See docs/LOCAL_AI_SETUP.md. Nothing here downloads models.
+    ollama_base_url: str = "http://127.0.0.1:11434"
+    # Primary model is provisional until scripts/benchmark_llm.py passes on this laptop.
+    llm_model: str = "qwen3:4b"
+    # 8B is evaluated, not assumed: it likely spills past 6 GB VRAM at 8k context.
+    llm_candidate_models: str = "qwen3:4b,qwen3:8b"
+    llm_num_ctx: int = Field(default=8192, ge=2048, le=32768)
+    llm_max_concurrency: int = Field(default=1, ge=1, le=2)  # one LLM request at a time
+    llm_keep_alive: str = "5m"  # unload after idle so VRAM is freed for the desktop
+    llm_timeout_seconds: float = 180.0
+    llm_temperature: float = 0.2  # research summaries, not creative writing
+    # CPU-bound analysis (clustering etc.). 4 leaves 8 threads free for Windows,
+    # Ollama's CPU side and the browser.
+    analysis_workers: int = Field(default=4, ge=1, le=12)
+    # SQLite page cache in MiB (negative cache_size = KiB in SQLite)
+    sqlite_cache_mib: int = Field(default=64, ge=8, le=1024)
     http_timeout_seconds: float = 20.0
 
     def resolved_database_url(self) -> str:

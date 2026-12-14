@@ -24,8 +24,15 @@ def make_engine(url: str | None = None) -> Engine:
         @event.listens_for(engine, "connect")
         def _sqlite_pragmas(dbapi_conn, _record):  # pragma: no cover - trivial
             cur = dbapi_conn.cursor()
+            cache_kib = get_settings().sqlite_cache_mib * 1024
             cur.execute("PRAGMA foreign_keys=ON")
             cur.execute("PRAGMA journal_mode=WAL")
+            # WAL + NORMAL is durable across app crashes; only an OS crash/power
+            # loss can drop the last commit. Daily backups cover that.
+            cur.execute("PRAGMA synchronous=NORMAL")
+            cur.execute("PRAGMA busy_timeout=5000")  # dashboard + scheduled job overlap
+            cur.execute(f"PRAGMA cache_size=-{cache_kib}")
+            cur.execute("PRAGMA temp_store=MEMORY")
             cur.close()
 
     return engine

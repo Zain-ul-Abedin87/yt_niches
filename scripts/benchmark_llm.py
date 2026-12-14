@@ -1,0 +1,196 @@
+"""Benchmark local Ollama models on this laptop before choosing one.
+
+Never downloads anything: it tests only models already shown by `ollama list`
+and prints the pull command for any candidate that is missing.
+
+    .\\.venv\\Scripts\\python.exe scripts\\benchmark_llm.py --out llm_benchmark.json
+
+What it measures per model (3 trials by default):
+  - VRAM fit: size vs size_vram from /api/ps (100% GPU or spilled to CPU RAM)
+  - load time, generation speed (eval_count / eval_duration)
+  - JSON validity against the schema
+  - grounding: every cited evidence ID exists, and every number in the
+    output appears in the evidence (no invented statistics)
+The evidence is a SYNTHETIC fixture, not real YouTube data.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import sys
+import time
+from pathlib import Path
+from typing import Any
+
+import httpx
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+EVIDENCE = [
+    {"id": "E1", "type": "video", "title": "Why Most Bug-Out Bags Fail in the First 24 Hours",
+     "channel": "Synthetic Channel A", "views": 412000, "age_days": 9, "outlier_ratio": 6.1},
+    {"id": "E2", "type": "video", "title": "I Tested 5 Water Filters on Swamp Water",
+     "channel": "Synthetic Channel B", "views": 188000, "age_days": 21, "outlier_ratio": 3.4},
+    {"id": "E3", "type": "comment_question", "text": "Which filter actually removes viruses, not just bacteria?",
+     "on_video": "E2", "similar_questions": 37},
+    {"id": "E4", "type": "keyword", "term": "bug out bag checklist", "recent_competing_videos": 12,
+     "median_views_recent": 54000, "label": "estimate"},
+    {"id": "E5", "type": "gap", "topic": "virus-rated water purification for preppers",
+     "recent_videos_found": 2, "demand_signal": "E3"},
+    {"id": "E6", "type": "video", "title": "Winter Car Survival Kit Mistakes",
+     "channel": "Synthetic Channel C", "views": 96000, "age_days": 40, "outlier_ratio": 1.1},
+]
+EVIDENCE_IDS = {e["id"] for e in EVIDENCE}
+
+SCHEMA = {
+    "type": "object",
+    "properties": {
+        "ideas": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "title": {"type": "string"},
+                    "evidence_ids": {"type": "array", "items": {"type": "string"}},
+                    "reason": {"type": "string"},
+                },
+                "required": ["title", "evidence_ids", "reason"],
+            },
+        }
+    },
+    "required": ["ideas"],
+}
+
+PROMPT = (
+    "You are a YouTube research assistant. Use ONLY the evidence below. "
+    "Propose exactly 3 video ideas for a survival channel. For each give a title, the evidence_ids "
+    "you relied on, and a one-sentence reason. Do not state any number that is not in the evidence. "
+    "Do not invent statistics, channels or facts.\n\nEVIDENCE:\n" + json.dumps(EVIDENCE, indent=1)
+)
+
+_NUM = re.compile(r"(?<![A-Za-z])\d[\d,]*(?:\.\d+)?")
+
+
+def _numbers(text: str) -> set[str]:
+    return {n.replace(",", "") for n in _NUM.findall(text)}
+
+
+EVIDENCE_NUMBERS = _numbers(json.dumps(EVIDENCE)) | {"3"}  # "3 ideas" is allowed
+
+
+def score_output(raw: str) -> dict[str, Any]:
+    """Pure function: grade one model response. Used by tests."""
+    result = {"json_valid": False, "ideas": 0, "unknown_evidence_ids": [], "uncited_ideas": 0,
+              "invented_numbers": [], "grounded": False}
+    try:
+        data = json.loads(raw)
+        ideas = data["ideas"]
+        assert isinstance(ideas, list)
+    except Exception:
+        return result
+    result["json_valid"] = True
+    result["ideas"] = len(ideas)
+    for idea in ideas:
+        ids = idea.get("evidence_ids") or []
+        if not ids:
+            result["uncited_ideas"] += 1
+        result["unknown_evidence_ids"] += [i for i in ids if i not in EVIDENCE_IDS]
+        text = f"{idea.get('title', '')} {idea.get('reason', '')}"
+        # strip evidence IDs like E3 before looking for numbers
+        text = re.sub(r"\bE\d+\b", "", text)
+        result["invented_numbers"] += sorted(_numbers(text) - EVIDENCE_NUMBERS)
+    result["grounded"] = (result["ideas"] == 3 and not result["unknown_evidence_ids"]
+                          and result["uncited_ideas"] == 0 and not result["invented_numbers"])
+    return result
+
+
+def benchmark_model(http: httpx.Client, base: str, model: str, trials: int, num_ctx: int) -> dict[str, Any]:
+    runs = []
+    for i in range(trials):
+        t0 = time.perf_counter()
+        r = http.post(f"{base}/api/chat", json={
+            "model": model, "stream": False, "think": False, "format": SCHEMA, "keep_alive": "2m",
+            "options": {"num_ctx": num_ctx, "temperature": 0.2},
+            "messages": [{"role": "user", "content": PROMPT}],
+        })
+        r.raise_for_status()
+        body = r.json()
+        wall = time.perf_counter() - t0
+        eval_s = (body.get("eval_duration") or 0) / 1e9
+        runs.append({
+            "trial": i + 1,
+            "wall_s": round(wall, 2),
+            "load_s": round((body.get("load_duration") or 0) / 1e9, 2),
+            "tokens_per_s": round(body["eval_count"] / eval_s, 1) if eval_s else None,
+            "score": score_output(body.get("message", {}).get("content", "")),
+        })
+    ps = http.get(f"{base}/api/ps").json().get("models", [])
+    loaded = next((m for m in ps if m.get("name") == model or m.get("model") == model), None)
+    fit = None
+    if loaded and loaded.get("size"):
+        fit = {"size_gb": round(loaded["size"] / 1e9, 2), "size_vram_gb": round(loaded["size_vram"] / 1e9, 2),
+               "gpu_percent": round(100 * loaded["size_vram"] / loaded["size"]),
+               "quantization": (loaded.get("details") or {}).get("quantization_level")}
+    # Free the VRAM before the next model.
+    http.post(f"{base}/api/chat", json={"model": model, "messages": [], "keep_alive": 0})
+    speeds = [r["tokens_per_s"] for r in runs if r["tokens_per_s"]]
+    return {
+        "model": model, "num_ctx": num_ctx, "memory_fit": fit, "runs": runs,
+        "median_tokens_per_s": sorted(speeds)[len(speeds) // 2] if speeds else None,
+        "grounded_runs": sum(r["score"]["grounded"] for r in runs), "trials": trials,
+    }
+
+
+def verdict(res: dict[str, Any], min_tps: float) -> str:
+    fit = res.get("memory_fit") or {}
+    if res["grounded_runs"] < res["trials"]:
+        return "REJECT: not grounded in every trial"
+    if (res["median_tokens_per_s"] or 0) < min_tps:
+        return f"REJECT: slower than {min_tps} tokens/s"
+    if fit.get("gpu_percent", 0) < 100:
+        return "USABLE WITH CAUTION: partly on CPU/RAM (slower, uses system RAM)"
+    return "PASS: fully on GPU, grounded, fast enough"
+
+
+def main() -> int:
+    from backend.app.config import get_settings
+
+    s = get_settings()
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--models", default=s.llm_candidate_models)
+    ap.add_argument("--trials", type=int, default=3)
+    ap.add_argument("--num-ctx", type=int, default=s.llm_num_ctx)
+    ap.add_argument("--min-tps", type=float, default=10.0)
+    ap.add_argument("--out", default="llm_benchmark.json")
+    args = ap.parse_args()
+
+    base = s.ollama_base_url.rstrip("/")
+    http = httpx.Client(timeout=s.llm_timeout_seconds)
+    try:
+        installed = {m["name"] for m in http.get(f"{base}/api/tags").json().get("models", [])}
+    except httpx.HTTPError as exc:
+        print(f"Ollama not reachable at {base}: {exc}", file=sys.stderr)
+        return 1
+
+    report: dict[str, Any] = {"note": "evidence is synthetic; measures fit, speed and grounding only",
+                              "results": [], "missing": []}
+    for model in [m.strip() for m in args.models.split(",") if m.strip()]:
+        if model not in installed and f"{model}:latest" not in installed:
+            report["missing"].append({"model": model, "to_install_after_approval": f"ollama pull {model}"})
+            continue
+        res = benchmark_model(http, base, model, args.trials, args.num_ctx)
+        res["verdict"] = verdict(res, args.min_tps)
+        report["results"].append(res)
+        print(f"{model}: {res['verdict']} | {res['median_tokens_per_s']} tok/s | fit {res['memory_fit']}")
+
+    Path(args.out).write_text(json.dumps(report, indent=2), encoding="utf-8")
+    print(f"Report: {Path(args.out).resolve()}")
+    if report["missing"]:
+        print("Not installed (nothing was downloaded):", ", ".join(m["model"] for m in report["missing"]))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

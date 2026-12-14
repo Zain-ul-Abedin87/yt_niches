@@ -34,7 +34,7 @@ API facts below were verified on 2026-12-14 against developers.google.com pages 
 |---|---|---|---|---|
 | R1 | **Policy: derived metrics and aggregation without Google approval.** Competitor scoring, niche ranking and outlier ratios all derive metrics from multiple owners' data. | API key suspension; the core product can't legally run on the API | Apply **now** via the quota extension form, use case "Analytics & Reporting", accepting the derived-metrics amendment. Until approved: personal, non-distributed use; 30-day retention; every derived number labelled "calculated by this tool, not YouTube data". Approval time is unknown. | **You** |
 | R2 | Search budget too small for "discover everything daily" | Shallow discovery | Search scheduler with per-module allocation, rotate topics across days, de-duplicate queries, cache results 7 days, expand via 1-unit calls | Me |
-| R3 | Local LLM quality and hardware | Weak or hallucinated recommendations | LLM only writes text from structured evidence; every claim must cite a DB row; deterministic scoring does the ranking. Needs your RAM/GPU specs to pick a model. | Both |
+| R3 | Local LLM quality and hardware (RTX 3050 **6 GB VRAM**, 32 GB RAM) | Weak or hallucinated recommendations; 8B may spill to CPU | LLM only writes text from structured evidence; every claim must cite a DB row; deterministic scoring does the ranking. Model chosen by `scripts/benchmark_llm.py` on your laptop. Proposal in `docs/LOCAL_AI_SETUP.md`. | Both |
 | R4 | No keyword volume data | Keyword scores could mislead | Estimates from result counts, recency, view distribution and repetition across competitors, labelled as estimates with confidence | Me |
 | R5 | RPM tiers can't be fully sourced | Module 09 weakest | Ship it only with a cited source table (publisher, date, URL). Unsourced cells show "no data". | Me + your review |
 | R6 | I can't run live API tests myself (key isn't in this session's environment) | Slow validation loop | Either add the key as an env var `YTI_YOUTUBE_API_KEY` on environment **yt_niches** (new sessions pick it up), or keep running `scripts/validate_*.py` in Codespaces | **You** |
@@ -112,10 +112,10 @@ Acceptance:
 - Every tier cell cites a source or says "no data".
 
 ### Phase 6: AI recommendation engine (Modules 07, 10)
-Depends on Phases 2–5 data. Depends on R3, your hardware.
+Depends on Phases 2–5 data, and on R3: your approved Ollama config plus benchmark results (`docs/LOCAL_AI_SETUP.md`).
 
 Build:
-- **Ollama client:** with a model chosen to fit your RAM.
+- **Ollama client:** concurrency 1, 8k context, the model that passed `benchmark_llm.py` (provisionally `qwen3:4b`).
 - **Prompts:** fed only structured evidence JSON.
 - **Output check:** the output must reference evidence IDs. Uncited claims are rejected.
 - **Recommendation outputs:** titles (5–10 per idea, with keywords and angle), next-video recommendations, and new-channel recommendations, each with a confidence level.
@@ -159,7 +159,7 @@ I can't promise calendar dates: three gates depend on things outside the code (G
 | M3: Keywords and content gaps | ~2 sessions | 2 days | M2 corpus |
 | M4: New channels and niches | ~2–3 sessions | **7 days** of snapshots for durability | M2, M3 |
 | M5: Countries, languages, RPM tiers | ~2 sessions | 2 days + your review of the source table | M4 |
-| M6: AI recommendations | ~2 sessions | your local Ollama test | M2–M5; your hardware specs |
+| M6: AI recommendations | ~2 sessions | your local Ollama benchmark | M2–M5; approved Ollama config |
 | M7: Daily automation and reports | ~1–2 sessions | **7 consecutive days** on Windows | M6 |
 | M8: Hardening, product complete | ~1–2 sessions | — | M7 |
 
@@ -169,5 +169,5 @@ Earliest honest "complete": about 3–4 weeks of calendar time after M1. That as
 
 1. **Now:** paste `day1.json`. Run day 2 after 2026-12-15 06:36 UTC.
 2. **Now:** submit the quota extension / derived-metrics application (R1). Start it early, because the approval time is unknown.
-3. **Before Phase 6:** your PC's RAM, GPU/VRAM and Windows version.
+3. **Before Phase 6:** approve `docs/LOCAL_AI_SETUP.md`, then pull models and run `scripts/benchmark_llm.py`. Hardware is recorded: HP Victus, i5-13420H, 32 GB, RTX 3050 6 GB.
 4. **Optional, speeds everything up:** put the API key on environment **yt_niches** as variable `YTI_YOUTUBE_API_KEY`, so I can run live validations myself.
