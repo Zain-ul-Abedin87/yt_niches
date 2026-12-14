@@ -1,0 +1,92 @@
+# Connecting Claude Code to the research database (local MCP server)
+
+The platform ships a local MCP server (`backend/app/mcp_server.py`). Claude Code starts it
+on your PC and talks to it over stdin/stdout. Nothing listens on a network port and nothing
+leaves your machine except the YouTube API calls the platform already makes.
+
+## What Claude can and can't do through it
+
+| Tool | Type | What it does |
+|---|---|---|
+| `list_tracked_channels` | read | Stored channels with their latest raw observation and collection time |
+| `get_channel_profile` | read | Identity, classification, your profile text, relationships |
+| `get_reference_channel_profile` | read | Creative reference channels + `docs/REFERENCE_CHANNEL_FUTURESTECH.md` |
+| `get_recent_channel_uploads` | read | Stored uploads, raw views with collection time |
+| `get_video_metadata` | read | Title, description, tags, dates, duration as stored |
+| `get_video_snapshots` | read | Dated raw statistics for one video |
+| `get_channel_observations` | read | Dated raw observations for one channel (30 days max) |
+| `list_emerging_channels` | read | Discovered channels with query, position and date evidence |
+| `search_public_videos` | read | Searches videos **already stored** locally (no quota) |
+| `get_saved_research_topics` | read | Topics, their search and notes |
+| `list_discovery_queries` | read | Your stored searches and their ids |
+| `get_quota_status` | read | Today's units against your budgets (never the key) |
+| `create_research_note` | write | Saves a note marked `created_by=mcp` |
+| `discover_emerging_channels` | write, spends quota | Runs **your stored** searches (1 search unit each) |
+| `generate_research_report` | write | Builds a report from stored evidence |
+
+- **Read-only by default.** The three write tools refuse until you set `YTI_MCP_ALLOW_WRITES=true`
+  in `.env` and restart Claude Code.
+- There is no SQL tool and no general file access. The API key is never returned.
+- Claude can't search YouTube with words it makes up: live discovery runs only searches you stored.
+- No YouTube Analytics, no OAuth, no publishing.
+
+## Windows setup
+
+Prerequisites: the project is set up as in the README (`.venv` exists, `.env` has your key),
+and Claude Code is installed.
+
+1. Update dependencies once (adds the official MCP Python SDK, `mcp==2.3.0`, MIT licence):
+
+   ```powershell
+   cd "D:\!Zain\yt_niches"
+   .venv\Scripts\pip install -r requirements.txt
+   ```
+
+2. Check the server starts. It should sit silently waiting for input; press `Ctrl+C` to stop:
+
+   ```powershell
+   .venv\Scripts\python.exe -m backend.app.cli mcp
+   ```
+
+3. Register it with Claude Code for this project only (local scope, stored in your user config,
+   not in the repo):
+
+   ```powershell
+   cd "D:\!Zain\yt_niches"
+   claude mcp add --scope local yt-intelligence -- "D:\!Zain\yt_niches\.venv\Scripts\python.exe" -m backend.app.cli mcp
+   ```
+
+   The server finds the database and `.env` from its own location, so the folder you start
+   Claude Code from doesn't matter for the data. The `--scope local` entry applies when you run
+   Claude Code inside this project folder.
+
+4. Verify:
+
+   ```powershell
+   claude mcp list
+   ```
+
+   Expect `yt-intelligence: ... - √ Connected`. Inside Claude Code, `/mcp` shows the server and
+   its 15 tools.
+
+5. Optional, write tools: add `YTI_MCP_ALLOW_WRITES=true` to `.env`, then restart Claude Code.
+
+To remove it: `claude mcp remove yt-intelligence -s local`.
+
+## Verification status
+
+| Check | Where | Result |
+|---|---|---|
+| Tool list, read tools, write gate, no key in output | pytest, in-process client | passed (Python 3.12 and 3.13) |
+| Real stdio connection (`python -m backend.app.cli mcp` as a subprocess) | pytest, Linux | passed |
+| Claude Code `claude mcp list` health check | Claude Code 2.1.346, Linux cloud container, 2026-12-14 | `√ Connected` |
+| Same on your Windows PC | — | **not yet done**: run step 4 and note the result in docs/PROJECT_STATUS.md |
+
+## Troubleshooting
+
+- **`Failed to connect`**: run step 2 by hand. A Python traceback there is the real error
+  (missing `pip install`, wrong path).
+- **Nothing in the tools' results**: the server reads `data\yti.db`. Run a collection or
+  `seed-profiles` first.
+- **Logs**: the server writes logs to `logs\yti-YYYY-MM-DD.log` and stderr, never stdout
+  (stdout carries the protocol).
