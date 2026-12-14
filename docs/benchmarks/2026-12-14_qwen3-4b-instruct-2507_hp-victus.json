@@ -1,0 +1,171 @@
+{
+  "note": "evidence is synthetic; measures fit, speed and grounding only",
+  "results": [
+    {
+      "model": "qwen3:4b-instruct-2507-q4_K_M",
+      "identity": {
+        "digest": "0edcdef34593eac1aa2be9c7d06c432dcf81945adca5eca2f27662c18f168ba0",
+        "size_on_disk_gb": 2.5,
+        "family": "qwen3",
+        "parameter_size": "4.0B",
+        "quantization_level": "Q4_K_M",
+        "format": "gguf",
+        "architecture": "qwen3",
+        "model_info": {
+          "block_count": 36,
+          "attention.head_count": 32,
+          "attention.head_count_kv": 8,
+          "attention.key_length": 128,
+          "attention.value_length": 128,
+          "context_length": 262144,
+          "embedding_length": 2560
+        },
+        "capabilities": [
+          "tools",
+          "thinking",
+          "completion"
+        ],
+        "template_has_think_tags": true
+      },
+      "num_ctx": 8192,
+      "num_predict": 1024,
+      "memory_fit": {
+        "size_gb": 3.89,
+        "size_vram_gb": 3.89,
+        "size_system_ram_gb": 0.0,
+        "context_length": 8192,
+        "gpu_percent": 100,
+        "quantization": "Q4_K_M"
+      },
+      "runs": [
+        {
+          "trial": 1,
+          "wall_s": 101.96,
+          "load_s": 63.07,
+          "tokens_per_s": 50.0,
+          "prompt_tokens": 460,
+          "prompt_tokens_per_s": 13.8,
+          "output_tokens": 280,
+          "done_reason": "stop",
+          "thinking_leak": false,
+          "score": {
+            "json_valid": true,
+            "ideas": 3,
+            "unknown_evidence_ids": [],
+            "uncited_ideas": 0,
+            "invented_numbers": [
+              "7"
+            ],
+            "grounded": false
+          },
+          "quality": {
+            "distinct_titles": true,
+            "title_lengths_ok": true,
+            "reasons_present": true,
+            "no_banned_phrases": true,
+            "titles": [
+              "The 7 Essential Items Every Bug-Out Bag Should Actually Have",
+              "How to Purify Water to Remove Viruses (Not Just Bacteria)",
+              "3 Critical Mistakes in Winter Car Survival Kits You Must Avoid"
+            ],
+            "passed": true
+          },
+          "response": "{\n  \"ideas\": [\n    {\n      \"evidence_ids\": [\n        \"E1\",\n        \"E4\"\n      ],\n      \"reason\": \"A video titled 'Why Most Bug-Out Bags Fail in the First 24 Hours' has high outlier ratio and views, indicating strong audience interest in bug-out bag flaws, while a gap exists in checklists, suggesting a need for a practical, actionable checklist to address common failures.\",\n      \"title\": \"The 7 Essential Items Every Bug-Out Bag Should Actually Have\"\n    },\n    {\n      \"evidence_ids\": [\n        \"E2\",\n        \"E3\",\n        \"E5\"\n      ],\n      \"reason\": \"A viewer question about virus removal in filters and a demand signal for virus-rated purification show a gap in content, indicating a need for a focused video on filtering water to remove viruses, not just bacteria.\",\n      \"title\": \"How to Purify Water to Remove Viruses (Not Just Bacteria)\"\n    },\n    {\n      \"evidence_ids\": [\n        \"E6\"\n      ],\n      \"reason\": \"A video on winter car survival kit mistakes has a moderate view count and outlier ratio, suggesting a specific audience need for practical, real-world winter vehicle survival solutions.\",\n      \"title\": \"3 Critical Mistakes in Winter Car Survival Kits You Must Avoid\"\n    }\n  ]\n}"
+        },
+        {
+          "trial": 2,
+          "wall_s": 4.71,
+          "load_s": 0.01,
+          "tokens_per_s": 49.9,
+          "prompt_tokens": 460,
+          "prompt_tokens_per_s": 9213.5,
+          "output_tokens": 232,
+          "done_reason": "stop",
+          "thinking_leak": false,
+          "score": {
+            "json_valid": true,
+            "ideas": 3,
+            "unknown_evidence_ids": [],
+            "uncited_ideas": 0,
+            "invented_numbers": [],
+            "grounded": true
+          },
+          "quality": {
+            "distinct_titles": true,
+            "title_lengths_ok": true,
+            "reasons_present": true,
+            "no_banned_phrases": true,
+            "titles": [
+              "The Real Bug-Out Bag Checklist That Survives the First 24 Hours",
+              "Does Any Water Filter Remove Viruses? Testing the Truth",
+              "Common Winter Car Survival Kit Mistakes You\u2019re Making"
+            ],
+            "passed": true
+          },
+          "response": "{\n  \"ideas\": [\n    {\n      \"evidence_ids\": [\n        \"E1\",\n        \"E4\"\n      ],\n      \"reason\": \"A video on building a realistic bug-out bag checklist addresses a high demand gap with a clear audience interest, as evidenced by the outlier ratio and recent competing content volume.\",\n      \"title\": \"The Real Bug-Out Bag Checklist That Survives the First 24 Hours\"\n    },\n    {\n      \"evidence_ids\": [\n        \"E2\",\n        \"E3\",\n        \"E5\"\n      ],\n      \"reason\": \"A focused exploration of virus-rated water purification responds to a specific viewer question and a documented demand signal for advanced filtration needs.\",\n      \"title\": \"Does Any Water Filter Remove Viruses? Testing the Truth\"\n    },\n    {\n      \"evidence_ids\": [\n        \"E6\"\n      ],\n      \"reason\": \"A video on winter car survival kits taps into a niche survival need with established views and a long age, indicating sustained viewer interest.\",\n      \"title\": \"Common Winter Car Survival Kit Mistakes You\u2019re Making\"\n    }\n  ]\n}"
+        },
+        {
+          "trial": 3,
+          "wall_s": 5.62,
+          "load_s": 0.01,
+          "tokens_per_s": 50.0,
+          "prompt_tokens": 460,
+          "prompt_tokens_per_s": 8918.7,
+          "output_tokens": 278,
+          "done_reason": "stop",
+          "thinking_leak": false,
+          "score": {
+            "json_valid": true,
+            "ideas": 3,
+            "unknown_evidence_ids": [],
+            "uncited_ideas": 0,
+            "invented_numbers": [
+              "7"
+            ],
+            "grounded": false
+          },
+          "quality": {
+            "distinct_titles": true,
+            "title_lengths_ok": true,
+            "reasons_present": true,
+            "no_banned_phrases": true,
+            "titles": [
+              "The 7 Essential Items Every Bug-Out Bag Should Actually Have",
+              "How to Filter Water for Viruses in the Wild",
+              "3 Common Mistakes in Winter Car Survival Kits You Must Avoid"
+            ],
+            "passed": true
+          },
+          "response": "{\n  \"ideas\": [\n    {\n      \"evidence_ids\": [\n        \"E1\",\n        \"E4\"\n      ],\n      \"reason\": \"A video titled 'Why Most Bug-Out Bags Fail in the First 24 Hours' has high outlier ratio and views, indicating strong audience interest in real-world bug-out bag flaws, while a gap exists in checklist content, suggesting a need for a practical, actionable checklist video.\",\n      \"title\": \"The 7 Essential Items Every Bug-Out Bag Should Actually Have\"\n    },\n    {\n      \"evidence_ids\": [\n        \"E2\",\n        \"E3\",\n        \"E5\"\n      ],\n      \"reason\": \"A viewer question about virus removal in filters and a demand signal for virus-rated purification show a gap in content, indicating a need for a focused video on water purification that addresses viral safety.\",\n      \"title\": \"How to Filter Water for Viruses in the Wild\"\n    },\n    {\n      \"evidence_ids\": [\n        \"E6\"\n      ],\n      \"reason\": \"A video on winter car survival kit mistakes has a moderate view count and outlier ratio, suggesting a niche audience interest in vehicle-specific survival prep that could be expanded with practical, mistake-focused content.\",\n      \"title\": \"3 Common Mistakes in Winter Car Survival Kits You Must Avoid\"\n    }\n  ]\n}"
+        }
+      ],
+      "thinking_leak_runs": 0,
+      "median_tokens_per_s": 50.0,
+      "grounded_runs": 1,
+      "quality_passed_runs": 3,
+      "trials": 3,
+      "nvidia_smi": {
+        "before_load": {
+          "gpu": "NVIDIA GeForce RTX 3050 6GB Laptop GPU",
+          "used_mib": 787,
+          "total_mib": 6144,
+          "driver": "621.24"
+        },
+        "while_loaded": {
+          "gpu": "NVIDIA GeForce RTX 3050 6GB Laptop GPU",
+          "used_mib": 4594,
+          "total_mib": 6144,
+          "driver": "621.24"
+        },
+        "after_unload": {
+          "gpu": "NVIDIA GeForce RTX 3050 6GB Laptop GPU",
+          "used_mib": 787,
+          "total_mib": 6144,
+          "driver": "621.24"
+        }
+      },
+      "verdict": "REJECT: not grounded in every trial"
+    }
+  ],
+  "missing": []
+}

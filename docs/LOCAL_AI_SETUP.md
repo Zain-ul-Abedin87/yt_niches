@@ -30,6 +30,37 @@
 - **Closing the Ollama window doesn't quit it.** It keeps running in the tray, still on the old settings.
 - **What worked:** `Stop-Process -Name "ollama app","ollama"`, then `Start-Process "$env:LOCALAPPDATA\Programs\Ollama\ollama app.exe"` from a PowerShell window opened after the variables were saved.
 
+## Benchmark 1: `qwen3:4b-instruct-2507-q4_K_M` (2026-12-14, HP Victus) → REJECT
+
+Raw report: `docs/benchmarks/2026-12-14_qwen3-4b-instruct-2507_hp-victus.json`. 3 trials, `num_ctx` 8192, `num_predict` 1024, temperature 0.2, synthetic evidence.
+
+| Measure | Result | Source |
+|---|---|---|
+| Download | Weights layer `85e4a5b7b8ef…`, 2.5 GB. Ollama printed "verifying sha256 digest … success". `ollama list` ID `0edcdef34593` is the manifest digest. | pull output |
+| Architecture (real values) | 36 layers, 32 heads, **8 KV heads**, key/value length 128, embedding 2560, trained context 262144 | `/api/show` |
+| GPU offload | **37/37 layers on GPU**, `gpu_percent` 100, 0 GB in system RAM | server.log, `/api/ps` |
+| VRAM breakdown | weights 2375.91 MiB + KV cache 1152.00 MiB (f16, 8192 cells) + compute 180.03 MiB | server.log |
+| VRAM, nvidia-smi | 787 MiB idle → **4594 MiB loaded** → 787 MiB after unload. About 1.5 GiB headroom remains. | report |
+| Estimate vs measured | KV-cache estimate (about 1.2 GB) matched exactly. Total ran lower than estimated (about 3.6 GiB vs 4.0–4.3 GB). | — |
+| Generation speed | **50.0 tokens/s**, steady across all 3 trials | `eval_count/eval_duration` |
+| First load | 63 s, and trial 1 took 102 s end to end. Warm trials took 4.7–5.6 s. **Cause of the slow first run not established.** | report |
+| Prompt speed | Unreliable. 13.8 tok/s cold, about 9000 tok/s warm: the repeated identical prompt was probably cached. | report |
+| System RAM (process) | **Not measured under load.** The monitor ran after the model had unloaded (GPU at 789 MiB), so 102 MB is idle Ollama only. | monitor output |
+| Thinking leaks | **0/3** with `think: false` | report |
+| Grounding | **1/3 (FAIL).** Trials 1 and 3 put "**7** Essential Items" and "**3** Critical/Common Mistakes" in titles. Neither number is in the evidence, and the prompt forbids numbers that aren't. The checker caught the 7 but **missed the 3**, because `EVIDENCE_NUMBERS` whitelists "3". | report + code review |
+| Quality checks | 3/3 passed, but **the checks are too shallow** (length, distinct, banned phrases) to judge usefulness | report |
+
+**Editorial review (manual):**
+- **Formula titles:** "You Must Avoid", "Actually Have", "You're Making".
+- **An unbacked promise:** "Testing the Truth" promises a test nobody plans to run.
+- **Vague reasons:** they never use the evidence numbers ("high outlier ratio", "moderate view count").
+- **Weak evidence oversold:** E6's 1.1 ratio is about average, yet it was called a signal.
+- **Trials 1 and 3 are nearly identical**, so the failure is systematic, not random.
+
+**Findings that affect the build:**
+- **Always send `think: false`.** Ollama lists this model's capabilities as `tools, thinking, completion`, and its template source is `gguf_chat_template` (it contains think tags). At v0.40.22, a request that omits `think` to a thinking-capable model **defaults to thinking** (`server/routes.go`, ChatHandler). The app's Ollama client must send `think: false` every time.
+- **Raw output can't go to users.** Every LLM output has to pass the grounding check, and ungrounded output must be rejected or regenerated.
+
 ## Verified at Ollama v0.40.22 (source files fetched from the tag, 2026-12-14)
 
 | Fact | Source at `v0.40.22` |
