@@ -9,7 +9,7 @@ Each column means exactly this:
 - **Live validated**: run against the real YouTube API with the owner's key. Only the owner's PC has the key, and **nothing below is live validated yet.**
 - **Awaiting approval**: blocked on Google or on the owner.
 
-Test suite: 118 tests passing on Python 3.12.3 and 3.13.18 (at commit time).
+Test suite: 146 tests passing on Python 3.12.3 and 3.13.18 (at commit time).
 
 ## Feature matrix
 
@@ -39,6 +39,7 @@ Test suite: 118 tests passing on Python 3.12.3 and 3.13.18 (at commit time).
 | JSON API: discovery queries/run/hits, emerging, classify/review, notes, topics, reports, alerts | yes | n/a | yes (mocked API) | no | — |
 | Local-server protection: Host allow-list + cross-site write refusal | yes | yes | yes: real Chromium against uvicorn; same-origin forms work, a cross-origin POST got 403 and stored nothing | no | — |
 | Backups follow the 30-day rule (`cli backup`, used by `run_daily.ps1`); daily VACUUM of the live DB | yes | yes | yes: CLI run on a file DB; a test proves the VACUUM matters (fails without it) | **no**: PowerShell not run here | — |
+| User-data export/import (`export-user-data`, `import-user-data --dry-run`; `backup` also writes an export) | yes | yes | yes: real CLI subprocesses on file databases (export, dry-run, restore into an empty DB, re-import changes nothing, bad file refused) | **no**: not run on Windows | — |
 | Privacy policy page (III.A.2) + accept-before-use gate | yes (`/privacy`, footer link on every page) | yes | yes: gate redirects until accepted; `/api` stays open; no response sets a cookie | no | owner: read and edit the text before any Google audit |
 
 ## Validation
@@ -60,7 +61,8 @@ Test suite: 118 tests passing on Python 3.12.3 and 3.13.18 (at commit time).
 5. Run Day 1 validation, then `cli daily` once by hand, and check the Emerging Channels page.
 6. Register the MCP server (`docs/MCP_SETUP.md`, steps 3–4) and note whether `claude mcp list` shows Connected.
 7. Run `.venv\Scripts\python -m backend.app.cli backup` once by hand. It cleans the backups the old script made, which can hold API data older than 30 days. Check that it prints no FAILED line.
-8. Re-register the scheduled task if it was registered before 2026-12-14. `run_daily.ps1` now calls `daily` instead of `collect`; the task itself doesn't need changing, because it calls the script.
+8. Run `.venv\Scripts\python -m backend.app.cli export-user-data` once and check that the counts it prints match what you entered (channels you labelled, queries, notes).
+9. Re-register the scheduled task if it was registered before 2026-12-14. `run_daily.ps1` now calls `daily` instead of `collect`; the task itself doesn't need changing, because it calls the script.
 
 ## Waiting on decisions
 
@@ -77,5 +79,6 @@ Test suite: 118 tests passing on Python 3.12.3 and 3.13.18 (at commit time).
 ## Checkpoint (resume here)
 
 Last completed: research platform (profiles, discovery, reports, dashboard, MCP server, skill, docs), the privacy page + gate, the research JSON API, the local-server protection, and backups that follow the 30-day rule.
+Also done: user-data export/import (branch `claude/user-data-export`).
 Next engineering actions that don't need approval:
-1. Export and backup commands for user-entered data (profiles, notes, queries), so they survive a database restore.
+1. Audit the repo against the full spec (2026-12-14) and build the policy-safe gaps, emerging channel discovery and history views first.

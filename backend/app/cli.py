@@ -11,6 +11,8 @@
     python -m backend.app.cli report emerging_discovery
     python -m backend.app.cli daily                  # everything the scheduled task runs
     python -m backend.app.cli mcp                    # local MCP server for Claude Code (stdio)
+    python -m backend.app.cli export-user-data       # your profiles, notes, queries -> database/exports/*.json
+    python -m backend.app.cli import-user-data FILE --dry-run   # show what a restore would add, change nothing
 """
 from __future__ import annotations
 
@@ -20,6 +22,8 @@ import sys
 from dataclasses import asdict
 
 from .config import REPO_ROOT, get_settings
+
+DEFAULT_EXPORT_DIR = REPO_ROOT / "database" / "exports"
 from .db import session_scope
 from .migrate import upgrade_to_head
 from .logging_setup import configure_logging
@@ -61,6 +65,17 @@ def main(argv: list[str] | None = None) -> int:
     bk.add_argument("--dir", default=str(REPO_ROOT / "database" / "backups"))
     bk.add_argument("--keep", type=int, default=14, help="number of newest backups to keep")
     bk.add_argument("--no-create", action="store_true", help="only clean existing backups")
+    bk.add_argument("--no-export", action="store_true", help="don't also write a user-data export")
+    bk.add_argument("--export-dir", default=str(DEFAULT_EXPORT_DIR))
+    bk.add_argument("--keep-exports", type=int, default=60, help="number of newest user-data exports to keep")
+    ex = sub.add_parser("export-user-data",
+                        help="Write your own data (profiles, notes, queries, labels) to JSON. No YouTube API data.")
+    ex.add_argument("--dir", default=str(DEFAULT_EXPORT_DIR))
+    ex.add_argument("--keep", type=int, help="also delete exports beyond the newest N")
+    im = sub.add_parser("import-user-data",
+                        help="Add the records from an export that this database is missing. Never deletes or overwrites.")
+    im.add_argument("file")
+    im.add_argument("--dry-run", action="store_true", help="show what would change, write nothing")
     sub.add_parser("init-db", help="Apply database migrations (alembic upgrade head)")
     srv = sub.add_parser("serve", help="Run the dashboard")
     srv.add_argument("--host", default="127.0.0.1")
@@ -99,7 +114,22 @@ def main(argv: list[str] | None = None) -> int:
         for name, err in r.errors.items():
             print(f"FAILED to apply the 30-day rule to {name}: {err}. This file may hold API data older "
                   f"than 30 days; fix or delete it.", file=sys.stderr)
-        return 2 if r.errors else 0
+        export_failed = False
+        if not args.no_export:
+            from .services.user_data import write_export
+            try:
+                with session_scope() as s:
+                    path, doc, removed = write_export(s, Path(args.export_dir), keep=max(1, args.keep_exports))
+                print(f"user-data export: {path.name} (" + ", ".join(f"{k}={v}" for k, v in doc["counts"].items()) + ")")
+                for name in removed:
+                    print(f"removed export (older than the newest {args.keep_exports}): {name}")
+            except Exception as exc:  # the database backup above still stands
+                export_failed = True
+                print(f"FAILED to write the user-data export: {type(exc).__name__}: {exc}", file=sys.stderr)
+        return 2 if (r.errors or export_failed) else 0
+
+    if args.cmd in ("export-user-data", "import-user-data"):
+        return _user_data(args)
 
     from .services.runtime import build_client, build_quota
 
@@ -158,6 +188,41 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(asdict(r), indent=2, default=str))
         return 0 if r.status == "succeeded" else 2
     return 1
+
+
+def _user_data(args) -> int:
+    from pathlib import Path
+
+    from .services.user_data import UserDataError, import_user_data, load_export, write_export
+    if args.cmd == "export-user-data":
+        with session_scope() as s:
+            path, doc, removed = write_export(s, Path(args.dir), keep=args.keep)
+        print(f"Wrote {path}")
+        print("Contains: " + ", ".join(f"{k}={v}" for k, v in doc["counts"].items()))
+        if doc["notes_without_subject"]:
+            print(f"{doc['notes_without_subject']} note(s) point to a video or channel that is no longer stored; "
+                  f"they are exported without it.")
+        for name in removed:
+            print(f"removed older export: {name}")
+        print("No YouTube API data (titles, statistics, videos, search hits, reports) is in this file.")
+        return 0
+    try:
+        doc = load_export(Path(args.file))
+        with session_scope() as s:
+            r = import_user_data(s, doc, dry_run=args.dry_run)
+    except UserDataError as exc:
+        print(f"Import refused, nothing written: {exc}", file=sys.stderr)
+        return 2
+    print("DRY RUN: nothing was written." if r.dry_run else "Import done.")
+    for label, d in (("added", r.added), ("filled empty fields", r.filled), ("already present", r.unchanged)):
+        if d:
+            print(f"{label}: " + ", ".join(f"{k}={v}" for k, v in sorted(d.items())))
+    for w in r.warnings:
+        print(f"warning: {w}")
+    if r.added.get("channels"):
+        print("Restored channels show a placeholder title until the next `collect` or `daily` run refreshes them "
+              "from the API.")
+    return 0
 
 
 def _offline(args) -> int:

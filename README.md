@@ -42,10 +42,30 @@ copy .env.example .env             # then put your API key in .env
 .venv\Scripts\python -m backend.app.cli add-query "lever action rifle" --niche firearms --schedule daily
 .venv\Scripts\python -m backend.app.cli discover --query 1                 # run a stored search now (1 search unit)
 .venv\Scripts\python -m backend.app.cli report emerging_discovery          # or daily_research, weekly_competitor, quota
-.venv\Scripts\python -m backend.app.cli backup                             # back up + apply the 30-day rule to all backups
+.venv\Scripts\python -m backend.app.cli backup                             # back up + apply the 30-day rule to all backups, + user-data export
+.venv\Scripts\python -m backend.app.cli export-user-data                   # your own data only -> database\exports\*.json
+.venv\Scripts\python -m backend.app.cli import-user-data FILE --dry-run    # see what a restore would add; drop --dry-run to apply
 .venv\Scripts\python -m backend.app.cli daily                              # what the scheduled task runs (after backup)
 .venv\Scripts\python -m backend.app.cli mcp                                # MCP server for Claude Code (see docs/MCP_SETUP.md)
 ```
+
+### Backup and restore
+
+Two things are saved each time `backup` runs (the daily task runs it first):
+
+1. **Database backups** in `database\backups\` (14 kept). They are cleaned by the 30-day rule every day, so they never hold YouTube data older than 30 days.
+2. **User-data exports** in `database\exports\` (60 kept, `--keep-exports` to change). These hold only what you typed in: niches, discovery queries, your labels on channels (owned, tracked, ignored, classification, niche, markets), channel profiles, relationships, research topics and research notes. They hold **no** YouTube API data (no titles, handles, descriptions, statistics, videos, search hits, alerts or reports), so they can be kept longer than 30 days. Channels are stored by channel ID only. The privacy-policy acceptance isn't exported: accept it again after a restore. `database\exports\` is in `.gitignore`.
+
+To recover after losing or restoring the database:
+
+```powershell
+.venv\Scripts\python -m backend.app.cli init-db
+.venv\Scripts\python -m backend.app.cli import-user-data database\exports\yti-user-data-YYYYMMDD-HHMMSS.json --dry-run
+.venv\Scripts\python -m backend.app.cli import-user-data database\exports\yti-user-data-YYYYMMDD-HHMMSS.json
+.venv\Scripts\python -m backend.app.cli collect
+```
+
+Import only adds what's missing and fills empty fields. It never deletes and never overwrites a value the database already has, so running it twice is safe. A file that isn't a valid export is refused and nothing is written. Channels restored from an export show a placeholder title until `collect` (or the daily task) refreshes them from the API. A note on a video that has already been deleted by the 30-day rule comes back without its video link.
 
 Accepted inputs:
 - `@handle` and `/@handle/...`

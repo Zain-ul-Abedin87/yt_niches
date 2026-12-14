@@ -15,3 +15,6 @@ day*.json
 ollama_env_backup.json
 llm_benchmark*.json
 validation_error.json
+
+# user-data exports hold your own notes and profiles; keep them out of the public repo
+database/exports/
