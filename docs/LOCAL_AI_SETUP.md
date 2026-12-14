@@ -1,47 +1,237 @@
-# Local AI setup: HP Victus 15-fa1xxx (PROPOSED, not applied)
+# Local AI setup: HP Victus 15-fa1xxx
 
-**Status:** Ollama is **not installed yet**; you'll install it yourself with Part A. Configuration approved for documentation and local testing (2026-12-14), `qwen3:4b` only. No environment variables have been applied and no model downloaded. You run every command yourself, and each later step waits for your confirmation.
+**Status (2026-12-14):** You installed Ollama and checked it yourself. Nothing else is applied: **no model downloaded, no environment variable set**. Every step below waits for your approval, and you run each command yourself.
 
-## Hardware profile (as provided by you, 2026-12-14)
+## Your laptop: reported results (2026-12-14)
 
-| Part | Spec | What it means for this project |
+| Item | Your result | What it means |
 |---|---|---|
-| CPU | Intel Core i5-13420H, 8 cores / 12 threads | Plenty for API collection (quota-bound, not CPU-bound). Analysis capped at 4 workers. |
-| RAM | 32 GB DDR4-3200 | Room for a model that partly spills out of VRAM, plus SQLite, browser and dashboard |
-| GPU | RTX 3050 Laptop, **6 GB VRAM** | The hard limit. Decides model size and context length. |
-| Driver | 621.24 | Meets Ollama's requirement |
-| Storage | 512 GB NVMe | A 4B model is a few GB. Keep at most 2 models installed. |
-| OS | Windows 11 Home 64-bit | Task Scheduler and the Ollama Windows app |
+| Ollama | **0.40.22** | Release tag `v0.40.22` exists in github.com/ollama/ollama. Every source fact below was re-checked **at that tag**, not at `main`. |
+| GPU | RTX 3050 Laptop, 6 GB, CUDA, compute 8.6 | Listed under 8.6 "GeForce RTX 30xx … `RTX 3050`" in `docs/gpu.mdx` |
+| Driver | 621.24 | Ollama needs 550 or newer (`docs/gpu.mdx`), so this is fine |
+| VRAM free at startup | **5 GB of 6 GB** | About 1 GB is already used before any model loads. Everything below is sized for **5 GB**, not 6. |
+| RAM | 32 GB | Not the bottleneck |
+| `ollama list` | empty | Nothing downloaded yet |
+| CPU / disk / OS | i5-13420H 8C/12T, 512 GB NVMe, Windows 11 Home | CPU matters only if the model spills off the GPU |
 
-Verified from Ollama's official repository (github.com/ollama/ollama, `docs/gpu.mdx`, `docs/faq.mdx`, `envconfig/config.go`, fetched 2026-12-14):
+## Verified at Ollama v0.40.22 (source files fetched from the tag, 2026-12-14)
 
-| Fact | Source |
+| Fact | Source at `v0.40.22` |
 |---|---|
-| RTX 3050 is compute capability 8.6 and supported. NVIDIA needs driver 550 or newer. | `docs/gpu.mdx` |
-| `OLLAMA_NUM_PARALLEL` defaults to 1 on non-Metal backends | `docs/faq.mdx` |
-| Default context window is 4096 tokens. `OLLAMA_CONTEXT_LENGTH` overrides it. | `docs/faq.mdx` |
-| `OLLAMA_KV_CACHE_TYPE=q8_0` uses about half the memory of f16. Qwen-family models (high GQA) can lose more precision with cache quantization, so `q4_0` is not proposed. | `docs/faq.mdx` |
-| Flash Attention is used automatically when supported. `OLLAMA_FLASH_ATTENTION=1` forces it. | `docs/faq.mdx` |
-| `ollama ps` PROCESSOR column shows `100% GPU` or a CPU/GPU split | `docs/faq.mdx` |
+| With less than 23 GiB of VRAM, the default context is **4096** tokens. (24 GB+ cards get 32k, 48 GB+ get 256k.) The server logs this as `vram-based default context`. | `server/routes.go` |
+| A context size sent by the app (`num_ctx`) is used as-is. Ollama only shrinks the context by itself after an out-of-memory load when the size came from its own default. | `server/sched.go`, `reduceAutoNumCtxForLoadOOM` |
+| `OLLAMA_NUM_PARALLEL` defaults to 0, which means 1 on CUDA. Only Apple's MLX picks a different value. | `envconfig/config.go`, `docs/faq.mdx` |
+| `OLLAMA_MAX_LOADED_MODELS` defaults to 3 per GPU | `docs/faq.mdx` |
+| Flash Attention is used **automatically** when the backend and device support it. `=1` forces it on, `=0` turns it off. | `docs/faq.mdx` |
+| `OLLAMA_KV_CACHE_TYPE`: default `f16`. `q8_0` takes about half the memory. High-GQA models such as Qwen "may see a larger impact on precision". | `docs/faq.mdx` |
+| All seven variables from the earlier proposal exist in this version | `envconfig/config.go` |
+| `/api/chat` accepts `think` (true/false or a level) and `keep_alive`. It returns `eval_count`, `eval_duration`, `prompt_eval_count`, `prompt_eval_duration` and `load_duration`. `/api/ps` returns `size` and `size_vram`. | `docs/api.md` |
+| On CUDA cards with 8 GiB or less, and context above 4096, Ollama uses a smaller batch when Flash Attention is off. That doesn't apply here, because Flash Attention is on automatically. | `server/sched.go` |
 
-## Model plan
+## Model: what's verified and what isn't
 
-| Order | Model | Why | Expected fit on 6 GB (estimate, must be measured) |
+**Compatibility.** Qwen3 is a model family Ollama supports. The upstream Qwen3 README has an Ollama section. Ollama 0.40.22 runs GGUF models through the upstream `llama-server`, as its own `llm/server.go` says. I can't check the exact `qwen3:4b` registry entry from here: **ollama.com, registry.ollama.ai and huggingface.co are blocked in this session.** So the manifest check below runs on your laptop.
+
+**The tag is the real open question.** The official Qwen3 README (github.com/QwenLM/Qwen3) shows that two 4B versions exist:
+- **Qwen3-4B (April 2025)**: one model with both thinking and non-thinking modes.
+- **Qwen3-4B-Instruct-2507** (non-thinking only) and **Qwen3-4B-Thinking-2507** (thinking only), released 2025-08-06.
+
+Which of these `qwen3:4b` points to today, I can't verify. It matters:
+- **A thinking-only build** would reason even when we send `think: false`. That burns tokens and time.
+- **For our job** (structured JSON grounded in evidence), the **non-thinking Instruct-2507** build is the better fit, if Ollama publishes it.
+
+The benchmark now **rejects** any model that reasons despite `think: false`.
+
+**Read-only manifest check (downloads a few KB of JSON, no model weights).** Run it in PowerShell:
+
+```powershell
+$reg = "https://registry.ollama.ai/v2/library/qwen3"
+$hdr = @{ Accept = "application/vnd.docker.distribution.manifest.v2+json" }
+function Get-Json($url, $headers) {
+  $raw = (Invoke-WebRequest -Uri $url -Headers $headers -UseBasicParsing).Content
+  if ($raw -is [byte[]]) { $raw = [Text.Encoding]::UTF8.GetString($raw) }
+  $raw | ConvertFrom-Json
+}
+foreach ($t in "4b", "4b-q4_K_M", "4b-instruct-2507-q4_K_M", "4b-thinking-2507-q4_K_M") {
+  try {
+    $m = Get-Json "$reg/manifests/$t" $hdr
+    $w = $m.layers | Where-Object { $_.mediaType -eq "application/vnd.ollama.image.model" }
+    $info = ""
+    if ($m.config.size -lt 102400) {   # only fetch the config if it's tiny; the weights blob is never requested
+      $c = Get-Json "$reg/blobs/$($m.config.digest)" @{}
+      $info = "quant={0} size_class={1} family={2}" -f $c.file_type, $c.model_type, $c.model_family
+    }
+    "{0,-26} weights={1:N2} GB  {2}  weights_id={3}" -f $t, ($w.size / 1GB), $info, $w.digest.Substring(7, 12)
+  } catch { "{0,-26} not available: {1}" -f $t, $_.Exception.Message }
+}
+```
+
+How to read it:
+- **Matching `weights_id`s mean the same weights.** If `4b`'s weights_id equals `4b-instruct-2507-q4_K_M`'s, then `qwen3:4b` is the Instruct-2507 build.
+- **Untested.** I couldn't run this script, because the registry is blocked here.
+- **If it errors,** open https://ollama.com/library/qwen3/tags in your browser instead. Send me the rows for the 4b tags: name, size and the short hash.
+- **No hidden download.** The script asks only for manifests and config blobs under 100 KB. It never requests the weights layer.
+
+**Decision after the check:**
+- Use the non-thinking Instruct-2507 Q4_K_M tag if it exists.
+- Otherwise use `qwen3:4b`, provided it's the April 2025 hybrid build.
+- I'll set the exact tag in `YTI_LLM_MODEL` once you paste the output.
+- `qwen3:8b` stays unapproved.
+
+## Memory estimate for 4B at 8k context (ESTIMATES; the benchmark replaces them with measurements)
+
+| Part | Estimate | Basis |
+|---|---|---|
+| Weights, Q4_K_M | about 2.5 GB | about 4.0B parameters × about 4.9 bits. The manifest check gives the exact size. |
+| KV cache, 8192 tokens, f16 | about 1.2 GB | 2 × layers × KV heads × head size × 2 bytes × 8192. I **assumed** Qwen3-4B has 36 layers, 8 KV heads and a head size of 128. I couldn't fetch its config, and the benchmark now reads the real values from `ollama show`. |
+| KV cache, 8192 tokens, q8_0 | about 0.65 GB | About half of f16 (`docs/faq.mdx`) |
+| Compute buffers and CUDA runtime | about 0.5–0.8 GB | Rough. Varies with batch size and driver. |
+| **Total, default f16 cache** | **about 4.2–4.5 GB** | Fits in the 5 GB you have free, **with little margin** |
+| **Total, q8_0 cache** | about 3.7–4.0 GB | Fallback only, if the benchmark shows a spill |
+| System RAM | about 1–3 GB | Runner process plus the memory-mapped model file. Small next to 32 GB. Any part that doesn't fit on the GPU (`size − size_vram`) moves into RAM, and the benchmark reports it. |
+
+**Bottom line:** at 8k, the 4B model should fit fully on the GPU with the **default** cache type, but only just. Your 5 GB of free VRAM is the hard limit.
+
+**If the benchmark shows less than 100% on the GPU,** fix it in this order:
+1. **Check the real prompt size** (`prompt_tokens` in the report). If evidence bundles fit in about 3k tokens, use `num_ctx` 4096. That costs no quality.
+2. **Otherwise use a `q8_0` cache.** It costs a little precision, and the Ollama FAQ warns about this for Qwen.
+
+## Recommended Ollama settings (revised after checking v0.40.22)
+
+The earlier plan had seven variables. Checked against this version's source, **five of them are unnecessary or counterproductive:**
+
+| Variable | Earlier | Now | Why |
 |---|---|---|---|
-| 1 | `qwen3:4b` | Small and multilingual (EN/DE/FR/NL matter for Module 08). Has a non-thinking mode, which we use for speed. | Weights about 2.5 GB at 4-bit, plus cache. Should be **100% GPU** at 8k context. |
-| 2 | `qwen3:8b` | **Not approved for download.** Considered only if 4B shows a genuine need (see below). | Weights about 5 GB at 4-bit. With cache and overhead, it **likely spills partly to CPU** at 8k context, so it'll be slower. |
+| `OLLAMA_CONTEXT_LENGTH` | 8192 | **drop** | The app sends `num_ctx` with every request, so a global value adds nothing. It would also stop Ollama from shrinking context by itself after an out-of-memory error for **every** tool on your laptop. |
+| `OLLAMA_FLASH_ATTENTION` | 1 | **drop** | Already on automatically for supported GPUs. Check `flash_attn` in `server.log` after the first load. |
+| `OLLAMA_KV_CACHE_TYPE` | q8_0 | **drop for now** | The default f16 cache should fit (see above). Quantizing it costs Qwen precision. Use it only if the benchmark proves we need it. |
+| `OLLAMA_KEEP_ALIVE` | 5m | **drop** | 5m is already the default, and the app sends `keep_alive` with every request |
+| `OLLAMA_MAX_QUEUE` | 16 | **drop** | The app never queues more than 1 request. Low value. |
+| `OLLAMA_MAX_LOADED_MODELS` | 1 | **keep (optional)** | The default is 3 per GPU. Two models can't share 5 GB. |
+| `OLLAMA_NUM_PARALLEL` | 1 | **keep (optional)** | Already 1 on CUDA. Setting it keeps it at 1 if a future update changes the default. |
 
-The size figures are my arithmetic (parameters × about 4.9 bits ÷ 8). I couldn't check them: ollama.com and Hugging Face are blocked in this environment. `scripts/benchmark_llm.py` measures the real numbers on your laptop. Newer small models may exist by now. If you want one evaluated, name it and it's just another entry in `--models`.
+**The benchmark needs no environment variables at all.** It sends `num_ctx`, `think` and `keep_alive` itself, loads one model and unloads it. So the order is:
+1. Manifest check
+2. Download (after you approve)
+3. Benchmark
+4. Only then, if you want them, the two optional variables
 
-**Decision rule** (in the benchmark script):
-- **Reject** a model unless it's grounded in every trial: valid JSON, only real evidence IDs, no invented numbers.
-- **Reject** if median speed is under 10 tokens/s.
-- **PASS** only when it's 100% on the GPU.
-- **Usable with caution** when it's partly on CPU.
+## Steps
 
-8B becomes the default only if it passes **and** beats 4B on grounding. Speed alone doesn't count.
+### Step 0: Baseline (read-only)
 
-## Part A: Install Ollama on Windows 11 (you do this; nothing is done remotely)
+```powershell
+ollama --version
+nvidia-smi --query-gpu=name,memory.used,memory.total,driver_version --format=csv
+ollama list
+# Existing OLLAMA_* variables, user and machine level (blank = not set)
+foreach ($n in "OLLAMA_MAX_LOADED_MODELS","OLLAMA_NUM_PARALLEL","OLLAMA_CONTEXT_LENGTH","OLLAMA_KV_CACHE_TYPE","OLLAMA_FLASH_ATTENTION") {
+  "{0} user='{1}' machine='{2}'" -f $n, [Environment]::GetEnvironmentVariable($n,"User"), [Environment]::GetEnvironmentVariable($n,"Machine") }
+# What the server decided at startup
+Select-String -Path "$env:LOCALAPPDATA\Ollama\server.log" -Pattern "inference compute","vram-based default context" | Select-Object -Last 4
+```
+
+Expect `default_num_ctx=4096` in the last line. If any `machine=` value is set, tell me before going on.
+
+### Step 1: Manifest check (read-only, a few KB)
+
+Run the script from "Model: what's verified and what isn't" above and paste the output.
+
+### Step 2: Download one model (needs your approval; about 2.5 GB)
+
+I'll give you the exact tag after Step 1. Most likely one of these:
+
+```powershell
+ollama pull qwen3:4b-instruct-2507-q4_K_M   # if Step 1 shows it exists
+# or
+ollama pull qwen3:4b
+ollama show <that tag>                      # parameters, quantization, context length
+```
+
+To remove it later: `ollama rm <that tag>`.
+
+### Step 3: Benchmark (writes only the report file)
+
+Plug in the charger and close games, video and other GPU apps. Then:
+
+```powershell
+cd $HOME\yt_niches
+git pull
+.\.venv\Scripts\python.exe scripts\benchmark_llm.py --models <that tag> --num-ctx 8192 --trials 3 --out llm_benchmark_4b.json
+```
+
+In a **second** PowerShell window, while trial 2 or 3 is running:
+
+```powershell
+ollama ps
+nvidia-smi --query-gpu=memory.used,memory.total,utilization.gpu,temperature.gpu --format=csv
+Get-Process | Where-Object { $_.ProcessName -like "*ollama*" -or $_.ProcessName -like "*llama*" } | Select-Object ProcessName, @{n="RAM_MB";e={[int]($_.WorkingSet64/1MB)}}
+```
+
+After it finishes:
+
+```powershell
+Select-String -Path "$env:LOCALAPPDATA\Ollama\server.log" -Pattern "offload","layers","flash_attn","KV","kv cache","CUDA0" | Select-Object -Last 25
+```
+
+Those log patterns are a best guess at llama-server's wording. Paste whatever matches.
+
+What each requirement maps to:
+
+| You asked for | Where it is |
+|---|---|
+| GPU offload | `memory_fit.gpu_percent`, the `ollama ps` PROCESSOR column, and the "offloaded N/N layers" log line |
+| VRAM use | `memory_fit.size_vram_gb`, plus nvidia-smi before, during and after |
+| System RAM use | `memory_fit.size_system_ram_gb` and the `Get-Process` RAM_MB column |
+| Speed | `median_tokens_per_s` (generation), `prompt_tokens_per_s`, `load_s` |
+| Output quality | `quality` per run, plus the full `response` text for your own review |
+| Evidence grounding | `score.grounded`: valid JSON, only real evidence IDs, no invented numbers |
+| Right weights | `identity`: digest, quantization, layers, KV heads, context length, thinking tags |
+| Thinking leak | `thinking_leak_runs` must be 0 |
+
+The benchmark only calls `/api/tags`, `/api/show`, `/api/chat` and `/api/ps`, all checked by a test. It never pulls or deletes a model, and it unloads the model at the end. Its evidence is synthetic: it tests the model's behaviour, not real YouTube data.
+
+**Verdict rules:**
+- **REJECT** if any trial is ungrounded, fails the quality checks, reasons despite `think: false`, or runs under 10 tokens/s.
+- **USABLE WITH CAUTION** if part of the model sits off the GPU.
+- **PASS** only when it's grounded, clean, fast enough and 100% on the GPU.
+
+### Step 4 (optional, after the benchmark): pin the two variables
+
+Back up, then apply. User scope only; no admin needed.
+
+```powershell
+cd $HOME\yt_niches
+$names = "OLLAMA_MAX_LOADED_MODELS","OLLAMA_NUM_PARALLEL"
+$b = @{}; foreach ($n in $names) { $b[$n] = [Environment]::GetEnvironmentVariable($n,"User") }
+$b | ConvertTo-Json | Set-Content -Encoding UTF8 ollama_env_backup.json
+# Quit Ollama from the tray icon first. It reads these variables only at startup.
+[Environment]::SetEnvironmentVariable("OLLAMA_MAX_LOADED_MODELS", "1", "User")
+[Environment]::SetEnvironmentVariable("OLLAMA_NUM_PARALLEL", "1", "User")
+foreach ($n in $names) { "{0} = {1}" -f $n, [Environment]::GetEnvironmentVariable($n,"User") }
+```
+
+Start Ollama again from the Start menu, then open a new PowerShell window.
+
+**Rollback** (quit Ollama first):
+
+```powershell
+cd $HOME\yt_niches
+(Get-Content ollama_env_backup.json -Raw | ConvertFrom-Json).PSObject.Properties | ForEach-Object { [Environment]::SetEnvironmentVariable($_.Name, $_.Value, "User") }
+```
+
+A value that was blank before is deleted again.
+
+### When qwen3:8b would be proposed
+
+Only if 4B shows a genuine need:
+- it fails grounding in any trial
+- it fails the quality checks repeatedly
+- you review its output and find it too shallow
+
+Speed alone isn't a reason. With about 5 GB of weights against your 5 GB of free VRAM, 8B **will** spill into system RAM and run slower. Any 8B proposal comes back to you first, with its measured size.
+
+## Part A: Install Ollama on Windows 11 (DONE by you, 2026-12-14; kept for reference)
 
 **Scope of this part:**
 - **Does:** installs the Ollama app, and confirms that Ollama starts and detects the RTX 3050.
@@ -195,140 +385,13 @@ I'll check the GPU-detection line. Only after that, and with your approval, we m
 2. downloading `qwen3:4b`, which stays our first proposed model
 3. running the benchmark
 
-## Proposed Ollama settings (user environment variables)
-
-| Variable | Value | Why |
-|---|---|---|
-| `OLLAMA_CONTEXT_LENGTH` | `8192` | Evidence bundles need more than the 4k default. More than 8k costs VRAM. |
-| `OLLAMA_NUM_PARALLEL` | `1` | One request at a time. Each extra parallel slot multiplies cache memory. |
-| `OLLAMA_MAX_LOADED_MODELS` | `1` | Never two models in 6 GB. The default allows 3 per GPU. |
-| `OLLAMA_FLASH_ATTENTION` | `1` | Lower memory as context grows. Needed for cache quantization. |
-| `OLLAMA_KV_CACHE_TYPE` | `q8_0` | About half the cache memory of f16, with small quality loss |
-| `OLLAMA_KEEP_ALIVE` | `5m` | Frees VRAM 5 minutes after the last request, so the desktop and games get it back |
-| `OLLAMA_MAX_QUEUE` | `16` | The app never needs 512 queued requests. A runaway loop fails fast. |
-
-Your approval (2026-12-14) covers documentation and local testing, under these conditions:
-- `qwen3:4b` only. **No `qwen3:8b` download.**
-- Commands are shown first. The model downloads only after you approve these commands.
-- No other Windows settings changed and no other software installed.
-
-The steps below are numbered. Steps 0–1 are read-only. Steps 2–4 change only the seven `OLLAMA_*` variables for **your user account**: no admin, no system-wide settings, no registry edits beyond what `SetEnvironmentVariable` does for user variables. Step 5 downloads about 2.5 GB.
-
-### Step 0: Read-only checks (changes nothing). Only after Part A is done and reviewed.
-
-```powershell
-# Part A must be complete. If this errors, go back to Part A.
-ollama --version
-
-# GPU and driver as Windows sees them (nvidia-smi ships with the NVIDIA driver)
-nvidia-smi --query-gpu=name,memory.used,memory.total,driver_version --format=csv
-
-# Current values of the variables we would set (blank = not set)
-$names = "OLLAMA_CONTEXT_LENGTH","OLLAMA_NUM_PARALLEL","OLLAMA_MAX_LOADED_MODELS","OLLAMA_FLASH_ATTENTION","OLLAMA_KV_CACHE_TYPE","OLLAMA_KEEP_ALIVE","OLLAMA_MAX_QUEUE"
-foreach ($n in $names) { "{0} = user:'{1}' machine:'{2}'" -f $n, [Environment]::GetEnvironmentVariable($n,"User"), [Environment]::GetEnvironmentVariable($n,"Machine") }
-
-# Models already installed (nothing is downloaded)
-ollama list
-```
-
-Send me the output if anything looks unexpected. In particular, if any `machine:` value is set: a machine-level value may override or conflict, and I won't propose touching machine settings.
-
-### Step 1: Back up current values (writes one small file)
-
-```powershell
-cd $HOME\yt_niches
-$names = "OLLAMA_CONTEXT_LENGTH","OLLAMA_NUM_PARALLEL","OLLAMA_MAX_LOADED_MODELS","OLLAMA_FLASH_ATTENTION","OLLAMA_KV_CACHE_TYPE","OLLAMA_KEEP_ALIVE","OLLAMA_MAX_QUEUE"
-$backup = @{}; foreach ($n in $names) { $backup[$n] = [Environment]::GetEnvironmentVariable($n,"User") }
-$backup | ConvertTo-Json | Set-Content -Encoding UTF8 ollama_env_backup.json
-Get-Content ollama_env_backup.json
-```
-
-### Step 2: Quit Ollama
-
-Right-click the Ollama icon in the taskbar tray and choose **Quit**. Ollama reads these variables only when it starts (Ollama Windows FAQ).
-
-### Step 3: Apply (user scope only)
-
-```powershell
-[Environment]::SetEnvironmentVariable("OLLAMA_CONTEXT_LENGTH", "8192", "User")
-[Environment]::SetEnvironmentVariable("OLLAMA_NUM_PARALLEL", "1", "User")
-[Environment]::SetEnvironmentVariable("OLLAMA_MAX_LOADED_MODELS", "1", "User")
-[Environment]::SetEnvironmentVariable("OLLAMA_FLASH_ATTENTION", "1", "User")
-[Environment]::SetEnvironmentVariable("OLLAMA_KV_CACHE_TYPE", "q8_0", "User")
-[Environment]::SetEnvironmentVariable("OLLAMA_KEEP_ALIVE", "5m", "User")
-[Environment]::SetEnvironmentVariable("OLLAMA_MAX_QUEUE", "16", "User")
-```
-
-### Step 4: Verify, then start Ollama again
-
-```powershell
-foreach ($n in "OLLAMA_CONTEXT_LENGTH","OLLAMA_NUM_PARALLEL","OLLAMA_MAX_LOADED_MODELS","OLLAMA_FLASH_ATTENTION","OLLAMA_KV_CACHE_TYPE","OLLAMA_KEEP_ALIVE","OLLAMA_MAX_QUEUE") { "{0} = {1}" -f $n, [Environment]::GetEnvironmentVariable($n,"User") }
-```
-
-Then start Ollama from the Start menu. Open a **new** PowerShell window afterwards, because already-open windows keep the old environment.
-
-### Rollback (restores exactly what Step 1 saved)
-
-Quit Ollama first, then:
-
-```powershell
-cd $HOME\yt_niches
-$backup = Get-Content ollama_env_backup.json -Raw | ConvertFrom-Json
-foreach ($p in $backup.PSObject.Properties) { [Environment]::SetEnvironmentVariable($p.Name, $p.Value, "User") }
-```
-
-Values that were blank before are removed again (`$null` deletes a user variable).
-
-### Step 5: Download qwen3:4b only (needs your separate go-ahead; about 2.5 GB, estimate)
-
-```powershell
-ollama pull qwen3:4b
-ollama show qwen3:4b        # confirms parameters, quantization and context length
-```
-
-To remove it later: `ollama rm qwen3:4b`.
-
-### Step 6: Benchmark (read-only apart from writing the report file)
-
-Plug in the charger and close games and heavy apps. Then:
-
-```powershell
-cd $HOME\yt_niches
-git pull
-.\.venv\Scripts\python.exe scripts\benchmark_llm.py --out llm_benchmark_4b.json
-```
-
-While it runs, a second PowerShell window can show the live split between GPU and CPU:
-
-```powershell
-ollama ps
-```
-
-Paste `llm_benchmark_4b.json` (and the `ollama ps` line) back. The report contains:
-- **GPU offload:** `memory_fit.gpu_percent`, plus `ollama ps` PROCESSOR
-- **VRAM use:** `memory_fit.size_vram_gb`, plus nvidia-smi before, while loaded, and after unload
-- **Speed:** `median_tokens_per_s`, plus load time
-- **Response quality:** distinct titles, title length, reasons present, no clickbait phrases, and the full generated text for review
-- **Evidence grounding:** cited IDs exist, and no numbers that aren't in the evidence
-
-The benchmark evidence is synthetic. It tests the model's behaviour, not real YouTube data.
-
-### When qwen3:8b would be proposed
-
-Only if the 4B results show a genuine need, meaning at least one of these:
-- it fails grounding in any trial
-- it fails editorial quality checks repeatedly
-- its output, reviewed by you, is too shallow to be useful
-
-Slow speed alone isn't a reason, because 8B would be slower still on 6 GB. Any 8B proposal comes back to you with its download size and expected fit, before anything is downloaded.
-
 ## App-side settings (already in the code, override in `.env`)
 
 | Setting | Default | Reason |
 |---|---|---|
-| `YTI_LLM_MODEL` | `qwen3:4b` | Provisional until the benchmark passes |
+| `YTI_LLM_MODEL` | `qwen3:4b` | Provisional. Set to the exact tag after the Step 1 manifest check and the benchmark. |
 | `YTI_LLM_MAX_CONCURRENCY` | `1` | The app never sends parallel LLM requests (validated at most 2) |
-| `YTI_LLM_NUM_CTX` | `8192` | Matches the Ollama setting |
+| `YTI_LLM_NUM_CTX` | `8192` | Sent with every request. Drop to 4096 if real prompts fit and the model spills. |
 | `YTI_LLM_KEEP_ALIVE` | `5m` | Releases VRAM between report runs |
 | `YTI_ANALYSIS_WORKERS` | `4` | scikit-learn jobs. Leaves 8 threads for Windows, Ollama and the browser. |
 | `YTI_SQLITE_CACHE_MIB` | `64` | SQLite page cache. Tiny next to 32 GB, plenty for this data size. |
@@ -345,5 +408,7 @@ SQLite runs with WAL, `synchronous=NORMAL`, a 5 s busy timeout and in-memory tem
 ## Not yet verified on this laptop
 
 - Actual VRAM use, speed and grounding of either model. That's what the benchmark is for.
-- Whether Windows reserves part of the 6 GB for the display. On hybrid-graphics laptops the Intel iGPU often drives the screen, leaving the RTX 3050 mostly free. `ollama ps` and `nvidia-smi` will show it.
+- What uses the missing 1 GB of VRAM at startup (display, driver reservation or another app). nvidia-smi in Step 0 shows it.
+- Which weights `qwen3:4b` points to, its exact size, and its real layer and KV-head counts (Step 1 and `identity` in the report).
+- The manifest PowerShell script itself, which couldn't be run here because the registry is blocked.
 - The Task Scheduler scripts in general. They haven't been run on Windows yet.

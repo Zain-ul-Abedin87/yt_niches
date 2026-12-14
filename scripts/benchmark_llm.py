@@ -151,8 +151,42 @@ def gpu_memory() -> dict[str, Any] | None:
         return {"error": repr(exc)}
 
 
+SHOW_KEYS = ("block_count", "attention.head_count", "attention.head_count_kv", "attention.key_length",
+             "attention.value_length", "context_length", "embedding_length")
+
+
+def model_identity(http: httpx.Client, base: str, model: str) -> dict[str, Any]:
+    """What was actually tested: digest, quantization and the architecture numbers that decide KV-cache size.
+    Read-only (/api/show). A failure is reported, never fatal."""
+    out: dict[str, Any] = {}
+    try:
+        tags = http.get(f"{base}/api/tags").json().get("models", [])
+        tag = next((m for m in tags if m.get("name") in (model, f"{model}:latest")), {})
+        out["digest"] = tag.get("digest")
+        out["size_on_disk_gb"] = round(tag["size"] / 1e9, 2) if tag.get("size") else None
+        show = http.post(f"{base}/api/show", json={"model": model}).json()
+        d = show.get("details") or {}
+        out.update({k: d.get(k) for k in ("family", "parameter_size", "quantization_level", "format")})
+        info = show.get("model_info") or {}
+        arch = info.get("general.architecture", "")
+        out["architecture"] = arch
+        out["model_info"] = {k: info.get(f"{arch}.{k}") for k in SHOW_KEYS}
+        out["capabilities"] = show.get("capabilities")
+        out["template_has_think_tags"] = "<think>" in (show.get("template") or "")
+    except Exception as exc:  # identity is evidence, not a precondition
+        out["error"] = repr(exc)
+    return out
+
+
+def thinking_leak(body: dict[str, Any]) -> bool:
+    """True if the model reasoned despite think=False (wastes tokens and VRAM time)."""
+    msg = body.get("message") or {}
+    return bool((msg.get("thinking") or "").strip()) or "<think>" in (msg.get("content") or "")
+
+
 def benchmark_model(http: httpx.Client, base: str, model: str, trials: int, num_ctx: int) -> dict[str, Any]:
     runs = []
+    identity = model_identity(http, base, model)
     vram_before = gpu_memory()
     vram_loaded = None
     for i in range(trials):
@@ -166,11 +200,17 @@ def benchmark_model(http: httpx.Client, base: str, model: str, trials: int, num_
         body = r.json()
         wall = time.perf_counter() - t0
         eval_s = (body.get("eval_duration") or 0) / 1e9
+        prompt_s = (body.get("prompt_eval_duration") or 0) / 1e9
         runs.append({
             "trial": i + 1,
             "wall_s": round(wall, 2),
             "load_s": round((body.get("load_duration") or 0) / 1e9, 2),
             "tokens_per_s": round(body["eval_count"] / eval_s, 1) if eval_s else None,
+            "prompt_tokens": body.get("prompt_eval_count"),
+            "prompt_tokens_per_s": round(body["prompt_eval_count"] / prompt_s, 1)
+            if prompt_s and body.get("prompt_eval_count") else None,
+            "output_tokens": body.get("eval_count"),
+            "thinking_leak": thinking_leak(body),
             "score": score_output(body.get("message", {}).get("content", "")),
             "quality": quality_checks(body.get("message", {}).get("content", "")),
             "response": body.get("message", {}).get("content", "")[:4000],
@@ -182,6 +222,8 @@ def benchmark_model(http: httpx.Client, base: str, model: str, trials: int, num_
     fit = None
     if loaded and loaded.get("size"):
         fit = {"size_gb": round(loaded["size"] / 1e9, 2), "size_vram_gb": round(loaded["size_vram"] / 1e9, 2),
+               "size_system_ram_gb": round((loaded["size"] - loaded["size_vram"]) / 1e9, 2),
+               "context_length": loaded.get("context_length"),
                "gpu_percent": round(100 * loaded["size_vram"] / loaded["size"]),
                "quantization": (loaded.get("details") or {}).get("quantization_level")}
     # Free the VRAM before the next model.
@@ -190,7 +232,8 @@ def benchmark_model(http: httpx.Client, base: str, model: str, trials: int, num_
     vram_after = gpu_memory()
     speeds = [r["tokens_per_s"] for r in runs if r["tokens_per_s"]]
     return {
-        "model": model, "num_ctx": num_ctx, "memory_fit": fit, "runs": runs,
+        "model": model, "identity": identity, "num_ctx": num_ctx, "memory_fit": fit, "runs": runs,
+        "thinking_leak_runs": sum(r["thinking_leak"] for r in runs),
         "median_tokens_per_s": sorted(speeds)[len(speeds) // 2] if speeds else None,
         "grounded_runs": sum(r["score"]["grounded"] for r in runs),
         "quality_passed_runs": sum(bool(r["quality"].get("passed")) for r in runs), "trials": trials,
@@ -204,6 +247,8 @@ def verdict(res: dict[str, Any], min_tps: float) -> str:
         return "REJECT: not grounded in every trial"
     if res.get("quality_passed_runs", res["trials"]) < res["trials"]:
         return "REJECT: failed editorial quality checks"
+    if res.get("thinking_leak_runs"):
+        return "REJECT: reasoned despite think=false (check which weights the tag points to)"
     if (res["median_tokens_per_s"] or 0) < min_tps:
         return f"REJECT: slower than {min_tps} tokens/s"
     if fit.get("gpu_percent", 0) < 100:
