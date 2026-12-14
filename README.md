@@ -1,13 +1,15 @@
 # YouTube Intelligence Engine
 
-A local-first research tool built on public YouTube data. This repo is **Phase 1 (Foundation)** of the blueprint:
+A local-first YouTube research platform built on the official YouTube Data API (API key, public data only).
 
-- Add the channels you own by URL. No Google login.
-- Resolve each one to a channel ID.
-- Collect public channel and video metadata.
-- Keep 30-day snapshots and compute channel-relative outlier and velocity metrics.
+- **Your channels** with profiles (pillars, title/thumbnail/script/editing guidelines). `seed-profiles` adds SurvivalPulseZone, TheSurvivalLegacy and the FuturesTech creative reference, and checks each channel ID through the API.
+- **Emerging channel discovery**: runs the searches you type (once, daily or weekly) and records every channel and video they return, with the query, position and time as evidence. New channels raise an in-app alert. Nothing is labelled a competitor automatically, and growth is never claimed.
+- **Competitors and references** that you classify yourself, compared on raw public figures with their collection times.
+- **Topic research and briefs** that keep verified facts, observed data, observations, hypotheses, recommendations and missing evidence apart.
+- **Reports**: daily, weekly competitor, discovery and quota. Each lists what changed since the previous report.
+- **Dashboard** with 14 sections, and a **local MCP server** so Claude Code can read the database (`docs/MCP_SETUP.md`), plus the `youtube-business-expert` skill in `.claude/skills/`.
 
-There's also a minimal dashboard.
+Derived metrics (averages, views per day, ratios, scores, rankings) are **off** until Google approves them (`docs/POLICY_COMPLIANCE.md`). YouTube data is kept for 30 days at most. Status of every feature: [`docs/PROJECT_STATUS.md`](docs/PROJECT_STATUS.md).
 
 Read [`docs/PHASE0_AUDIT.md`](docs/PHASE0_AUDIT.md) before planning Phase 2. Two of its findings change the blueprint:
 - `search.list` quota is the bottleneck.
@@ -36,6 +38,12 @@ copy .env.example .env             # then put your API key in .env
 .venv\Scripts\python -m backend.app.cli collect      # refresh all enabled channels
 .venv\Scripts\python -m backend.app.cli quota        # units spent today (Pacific day)
 .venv\Scripts\python -m backend.app.cli serve        # dashboard at http://127.0.0.1:8000, API docs at /docs
+.venv\Scripts\python -m backend.app.cli seed-profiles                      # your 3 channels from config/channel_profiles.json
+.venv\Scripts\python -m backend.app.cli add-query "lever action rifle" --niche firearms --schedule daily
+.venv\Scripts\python -m backend.app.cli discover --query 1                 # run a stored search now (1 search unit)
+.venv\Scripts\python -m backend.app.cli report emerging_discovery          # or daily_research, weekly_competitor, quota
+.venv\Scripts\python -m backend.app.cli daily                              # what the scheduled task runs
+.venv\Scripts\python -m backend.app.cli mcp                                # MCP server for Claude Code (see docs/MCP_SETUP.md)
 ```
 
 Accepted inputs:
@@ -53,7 +61,7 @@ Accepted inputs:
 
 This registers a per-user Task Scheduler job. The job:
 - backs up the SQLite file (keeps the 14 newest)
-- runs `collect` and logs to `logs\yti-YYYY-MM-DD.log` as JSON lines, one file per day, deleted after 30 days
+- runs `daily` (collect tracked channels, observe discovered channels, run due searches, build reports) and logs to `logs\yti-YYYY-MM-DD.log` as JSON lines, one file per day, deleted after 30 days
 - runs as soon as the machine wakes if it missed its time
 - never starts a second copy while one is running
 
@@ -65,17 +73,17 @@ A collection run costs about `ceil(N/50) + N*ceil(K/50) + ceil(N*K/50)` units, w
 - N = number of channels
 - K = `YTI_RECENT_UPLOADS_PER_CHANNEL`, default 50
 
-For 10 channels that's about 21 units of the 10,000/day default. Phase 1 makes no `search.list` calls.
+For 10 channels that's about 21 units of the 10,000/day default. Discovery adds 1 unit of the separate 100-call search bucket per search run, plus about 1 `channels.list` and 1 `videos.list` unit per 50 results. Scheduled searches are capped per run (`YTI_DISCOVERY_MAX_QUERIES_PER_RUN`) and never repeat within 20 hours.
 
 ## What the numbers mean
 
-**Outlier ×:** a video's views ÷ the median views of the same channel's videos older than 14 days, excluding itself. There's no ratio when fewer than 5 such videos exist. Confidence never goes above "medium", because one channel's history is a small sample.
+Every figure on the dashboard is a raw value from the YouTube Data API, shown with the time it was collected.
 
-**Views/24h:** the view delta between our two most recent snapshots. It needs two collection days.
+**Outlier ×, Views/24h, Channel avg:** calculated by this tool, so they're **hidden** while `YTI_DERIVED_METRICS_APPROVED=false` (the default). They come back only after Google approves derived metrics.
 
 **Subscribers:** YouTube rounds these down to 3 significant figures. Hidden counts are stored as unknown, not zero.
 
-**Short?:** a duration of 3 minutes or less. That's a heuristic: the API has no Shorts flag.
+**Search volume, RPM, CTR, retention, demographics:** not available from a legitimate source here, so they're never shown or estimated.
 
 ## Layout
 

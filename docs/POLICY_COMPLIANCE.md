@@ -200,6 +200,26 @@ Full spec: `docs/TOPIC_CARDS.md`.
 | 32 | Daily scheduled collection with API key | **Allowed** | III.D.3 (quota) | — |
 | 33 | Same API key in Codespaces and on the laptop | **Allowed**: one API Project per client; not shared with third parties | III.D.1.c, III.D.1.d | Don't give the key to any other service |
 
+### Research platform (built 2026-12-14)
+
+Built under the "no derived metrics" decision. Each row says what the code does, not what it might do later.
+
+| # | Feature | Classification | Clauses | How it's built |
+|---|---|---|---|---|
+| 41 | Discovery: `search.list` for searches the owner typed (dashboard or CLI), results stored with query, position, time | **Allowed** (row 9) | API function; III.D.3 | Queries carry `created_by="user"`; the code never writes queries. This supersedes row 10: no queries are built from titles. |
+| 42 | New channel found by a search → stored as "discovered", unclassified, plus an in-app alert | **Allowed** (my reading): a record of what the API returned | R-STORE | Never labelled a competitor automatically; the owner classifies. Alert wording is fixed and says growth is not confirmed. |
+| 43 | Daily raw observation of discovered channels (`channels.list`) | **Allowed within 30 days** | III.E.4.c–d | Snapshots older than 30 days are deleted; unrefreshed metadata is scrubbed. So "history" is a rolling 30 days, not long-term monitoring. |
+| 44 | Emerging-channel status labels "recently created", "actively publishing", "growth suspected", "growth evidence available", "established" | **Not built**: each needs a threshold or a comparison of figures | R-METRICS (rows 15, 37, 40) | Replaced by filters on dates the owner picks ("created on/after", "has a video published on/after") and the raw dated observations. |
+| 45 | Evidence sentence switching between "not yet sufficient" and "multiple dated public observations available" | **Unclear** (Google question 9) | — | Checks only whether more than one stored observation exists; no number is shown or computed from YouTube figures. Remove it if Google says no. |
+| 46 | Number of dated observations per channel | **Not shown** (owner's instruction: only if counting is approved) | Google question 8 | The observations themselves are listed. |
+| 47 | Competitor comparison table | **Allowed** as raw per-channel figures with collection times | R-DISPLAY | Ordered by title, never by a figure. No totals or ranks. |
+| 48 | Research briefs and reports | **Allowed for up to 30 days** (row 31) | R-STORE | Built by code from stored records; facts, observed data, observations, hypotheses, recommendations and missing evidence in separate sections; deleted after 30 days because they quote API data. |
+| 49 | "Changes since the previous report" | **Allowed** (my reading): lists records first stored after the previous report's date | — | Set difference on our own record dates; no figure is compared. |
+| 50 | Ignored channels keep their channel ID (title and other API fields scrubbed after 30 days) so they aren't re-alerted | **Unclear** (Google question 10) | III.E.4.d | ID kept; everything else follows the 30-day rule. |
+| 51 | Local MCP server exposing stored data to Claude Code | **Allowed** (my reading): same data, same user, same machine; no third party | III.D.1.c | Read-only by default; no SQL; live searches only with the owner's stored queries. Claude is told not to compute derived figures from it (skill + server instructions). |
+| 52 | Video thumbnails shown on Creative References | **Allowed** (thumbnail URLs from the API, displayed with a link to the video) | R-DISPLAY | Not downloaded or modified. |
+| 53 | Recurring subjects across titles; audience questions from comments | **Not built**: Stage B, blocked | rows 37–38 | Briefs list them under "Missing evidence". |
+
 ## What this means for Phase 2
 
 **Without approval, Phase 2 can still deliver:**
@@ -220,6 +240,9 @@ Full spec: `docs/TOPIC_CARDS.md`.
 6. Is filtering raw comments by the literal character "?" a derived metric?
 7. Is displaying search results in the API's returned order, with raw figures for each video and channel, a form of aggregation under III.E.2.a?
 8. Is counting results internally to choose a limitation sentence (for example "fewer than three videos were returned"), with no number displayed, a derived metric?
+9. Is choosing a fixed sentence based on whether more than one dated observation of a channel is stored (row 45), with no figure shown, a derived metric?
+10. May an API client keep a channel ID beyond 30 days solely to remember that the user chose to ignore that channel (row 50)?
+11. Is storing the position at which `search.list` returned a video (row 41) "API data" subject to the 30-day rule? (We treat it as such and delete it.)
 
 ## Open compliance to-dos (not yet done)
 

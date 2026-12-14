@@ -1,0 +1,79 @@
+# Project status
+
+Updated 2026-12-14. Branch `claude/kind-fermi-mkyyf2`.
+
+Each column means exactly this:
+- **Implemented**: the code exists on the branch.
+- **Unit tested**: pytest covers it with an in-memory database.
+- **Integration tested**: exercised end to end through the FastAPI app or a real subprocess, against a **mocked** YouTube API.
+- **Live validated**: run against the real YouTube API with the owner's key. Only the owner's PC has the key, and **nothing below is live validated yet.**
+- **Awaiting approval**: blocked on Google or on the owner.
+
+Test suite: 118 tests passing on Python 3.12.3 and 3.13.18 (at commit time).
+
+## Feature matrix
+
+| Feature | Implemented | Unit tested | Integration tested | Live validated | Awaiting approval |
+|---|---|---|---|---|---|
+| Phase 1 collection (owned channels, uploads, 30-day retention) | yes | yes | yes | **no**: Day 1 not run | — |
+| `is_short_guess` no longer generated (historical values kept) | yes | yes | yes | n/a | owner: when to delete old values |
+| Derived metrics (outlier, views/24h, channel avg, age) hidden | yes | yes | yes | n/a | Google: derived-metrics approval |
+| Channel profiles + `seed-profiles` with channel ID check | yes | yes | mocked | **no** | owner: confirm the FuturesTech channel ID it prints |
+| Add competitor / reference channel by URL | yes | yes | yes | no | — |
+| Classification, review actions, relationships, notes | yes | yes | yes | n/a (no API) | — |
+| Discovery: user searches → channels, hits, alerts | yes | yes | yes | **no** | — |
+| Daily raw observation of discovered channels | yes | yes | yes | no | — |
+| Emerging Channels page with evidence wording | yes | yes | yes (+ browser render) | no | Google Q9 (the "multiple observations" sentence) |
+| Growth labels (recently created, actively publishing, growth suspected, established) | **no**, by design | — | — | — | Google: derived metrics / Q8 |
+| Observation counts per channel | **no**, by design | — | — | — | Google Q8 |
+| Topic research + research briefs (6 separate sections) | yes | yes | yes (+ browser render) | no | — |
+| Reports: daily, weekly competitor, discovery, quota; "changes since previous" | yes | yes | yes | no | — |
+| Recurring subjects, audience questions from comments | **no** (Stage B) | — | — | — | owner + Google (rows 37–38) |
+| Dashboard, 14 sections, responsive | yes | yes | yes; checked in Chromium at 1280 px and 390 px with mock data, no console errors | no | — |
+| Automation: `cli daily`, `run_daily.ps1`, Task Scheduler | yes | yes (`run_daily`) | partly: PowerShell not run (no Windows here) | **no** | — |
+| In-app alerts (no e-mail/push integration) | yes | yes | yes | no | — |
+| Local MCP server (15 tools, read-only default) | yes | yes | yes: real stdio subprocess; `claude mcp list` → Connected (Claude Code 2.1.346, Linux) | **no**: not checked on Windows | — |
+| `youtube-business-expert` skill | yes | n/a | not exercised in a separate session | no | — |
+| docs/OPEN_SOURCE_RESEARCH.md | yes | n/a | n/a | n/a | — |
+| docs/REFERENCE_CHANNEL_FUTURESTECH.md | framework only; **no analysis yet** | n/a | n/a | n/a | owner: watch videos (free) or approve vidIQ/NexLev credits |
+| Privacy policy page (III.A.2) | **no** | — | — | — | to-do before any Google audit |
+
+## Validation
+
+- **Day 1: not done.** It needs the API key, so it runs on your PC:
+  `.venv\Scripts\python scripts\validate_live.py --key-env YTI_YOUTUBE_API_KEY --out day1.json '@SurvivalPulseZone' '@TheSurvivalLegacy'`
+  (quote the handles in PowerShell; see the script's docstring).
+- **Day 2: not done.** Run the same command again 20+ hours after Day 1, with the same `--db`, as the script specifies. Don't shorten the wait.
+- Nothing in this repo was run against the live API from the cloud session. All "integration tested" results use a mocked API.
+
+## Your next steps (in order)
+
+1. `git pull`, then `.venv\Scripts\pip install -r requirements.txt` (adds `mcp`).
+2. `.venv\Scripts\python -m backend.app.cli init-db` (applies migration `4ec016654b26`; the daily task also backs up the database first).
+3. `.venv\Scripts\python -m backend.app.cli seed-profiles`. Check that:
+   - both owned channels say `added` or `refreshed`, not `mismatch`;
+   - the FuturesTech line shows the channel ID and title you expect. Record them in `docs/REFERENCE_CHANNEL_FUTURESTECH.md`.
+4. Add your own discovery searches (Keyword Research page, or `cli add-query ... --schedule daily`). None are pre-filled: searches must come from you.
+5. Run Day 1 validation, then `cli daily` once by hand, and check the Emerging Channels page.
+6. Register the MCP server (`docs/MCP_SETUP.md`, steps 3–4) and note whether `claude mcp list` shows Connected.
+7. Re-register the scheduled task if it was registered before 2026-12-14. `run_daily.ps1` now calls `daily` instead of `collect`; the task itself doesn't need changing, because it calls the script.
+
+## Waiting on decisions
+
+| Decision | Who | Where |
+|---|---|---|
+| Derived metrics (averages, rates, ratios, scores, growth labels) | Google | POLICY_COMPLIANCE.md, questions 5, 8, 9 |
+| Keeping ignored channel IDs beyond 30 days | Google | question 10 |
+| Sorting by raw views (Phase 1 channel table) | Google | row 8 |
+| Stage B (comment questions, recurring subjects) | owner + Google | TOPIC_CARDS.md |
+| Delete historical `is_short_guess` values | owner | POLICY_COMPLIANCE.md, open to-do 0 |
+| FuturesTech analysis method (watch yourself vs. paid connector) | owner | REFERENCE_CHANNEL_FUTURESTECH.md §2 |
+| Turn on MCP write tools | owner | `.env` `YTI_MCP_ALLOW_WRITES` |
+
+## Checkpoint (resume here)
+
+Last completed: research platform (profiles, discovery, reports, dashboard, MCP server, skill, docs).
+Next engineering actions that don't need approval:
+1. Privacy policy page in the dashboard (III.A.2).
+2. A JSON API for discovery, notes and reports, mirroring the dashboard forms (currently `/api` covers channels, performance, jobs and quota only).
+3. Export and backup commands for user-entered data (profiles, notes, queries), so they survive a database restore.
