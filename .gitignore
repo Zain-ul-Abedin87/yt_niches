@@ -9,3 +9,6 @@ logs/
 *.db-journal
 !data/.gitkeep
 !logs/.gitkeep
+
+# validation reports (public data, but keep them out of the public repo)
+day*.json
