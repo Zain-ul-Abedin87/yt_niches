@@ -30,6 +30,36 @@
 - **Closing the Ollama window doesn't quit it.** It keeps running in the tray, still on the old settings.
 - **What worked:** `Stop-Process -Name "ollama app","ollama"`, then `Start-Process "$env:LOCALAPPDATA\Programs\Ollama\ollama app.exe"` from a PowerShell window opened after the variables were saved.
 
+## Benchmark 4: model groups evidence and drafts titles, code writes reasons (2026-12-14) → REJECT
+
+Raw report: `docs/benchmarks/2026-12-14_qwen3-4b-instruct-2507_hp-victus_v4.json`. 10 trials, prompt `v4-2026-12-14`, commit `fc5e016`, seeds 1001–1010, one retry per trial. Reports 1–3 are unchanged.
+
+| Measure | Result |
+|---|---|
+| Accepted first try | **0/10.** Every first answer put "24" in title 1, against rule 1 (the fourth benchmark in a row where the number rule was ignored). T2 also copied E1 and E6. |
+| Accepted after one retry | 9/10. The retry replaced "24 Hours" with "Early" / "the First Day". |
+| Human review | 1/10 (T2: "Mistakes in Winter Car Survival Kits" is still E6's title) |
+| Grouping matched the evidence topics | 10/10 on the first try, but code already computes these topics (EVIDENCE_CLUSTER) |
+| Invented facts reaching the user | **0.** Every reason and figure was written by code from the evidence. |
+| Thinking leaks / cut-offs | 0 / 0 |
+| Speed | median **51.4 tok/s**. About 2.5 s per attempt, about 5 s per trial with the retry. |
+| VRAM / RAM | peak **4638 MiB** of 6144, 100% GPU. Ollama RAM peak **910 MiB**. |
+
+**All final titles across the 10 trials (manual audit; checker passed every one except "Mistakes in…"):**
+
+| Title (trials) | Verdict | Why |
+|---|---|---|
+| "Why Most Bug-Out Bags Fall Short Early" (8) and "What Makes Bug Out Bags Fall Short Early" (T2) | Not usable | E1's title with synonyms swapped ("Fail in the First 24 Hours" → "Fall Short Early"). It repeats a competitor's claim ("most bags fail") as if it were fact. It ignores the keyword E4 ("checklist") that the model grouped with it. |
+| "What Most Bug-Out Bags Don't Prepare For in the First Day" (T7) | Not usable | The same E1 paraphrase. Bags don't "prepare"; the wording is broken. |
+| "Water Filters That Target Viruses in Swamp Water" (7), "…and Virus Removal…" (T3), "…for Virus Removal…" (T5) | Weak; a topic label at best | Flat label with no question and no hook. It misses the real angle in the evidence: viewers asking which filter removes viruses, not just bacteria. Structurally close to E2's title. |
+| "Common Errors in Winter Car Survival Kits" (9) | Not usable | E6's title with "Mistakes" → "Errors". The idea itself is weak: E6 is typical for its channel (ratio 1.1), and it is only here because the prompt forces three ideas. |
+
+**Checker misses found in this audit:** copying an evidence title with synonyms swapped ("Fall Short Early", "Common Errors") is not detected, because word-overlap Jaccard is 0.29–0.5 against the 0.8 limit. Removing "kit"/"common" from topic words was checked: it did not let any of these titles through.
+
+**Variety:** 10 seeds gave essentially one set of three titles (temperature 0.2).
+
+**Manual verdict:** 0/10 trials have a title usable as is. The v4 pipeline is *safe*, because nothing false reaches the user, but the model adds almost no value: the grouping duplicates what code already computes, and the titles are reworded competitor titles or flat labels.
+
 ## Benchmark 3: prompt v3, code renders all figures (2026-12-14) → REJECT
 
 Raw report: `docs/benchmarks/2026-12-14_qwen3-4b-instruct-2507_hp-victus_v3.json`. 10 trials, prompt `v3-2026-12-14`, commit `41df95e`, seeds 1001–1010. Reports 1 and 2 are unchanged.
