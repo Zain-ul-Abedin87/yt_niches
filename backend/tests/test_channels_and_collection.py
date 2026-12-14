@@ -120,3 +120,23 @@ def test_readding_channel_same_day_adds_no_snapshot(session, client, fake):
     ch, _ = add_owned_channel(session, client, "@spacedocs")
     add_owned_channel(session, client, f"https://www.youtube.com/channel/{CID}")
     assert len(ch.snapshots) == 1
+
+
+def test_retention_removes_stale_api_metadata_not_user_fields(session, client, fake):
+    from backend.app.services.collection import STALE_TITLE, enforce_retention
+    fake.add_channel(CID, "spacedocs")
+    fake.add_video(CID, "OLDVIDEO001", 10, _iso(90))
+    ch, _ = add_owned_channel(session, client, "@spacedocs", niche_label="survival")
+    session.commit()
+    collect_tracked_channels(session, client)
+    old = datetime.now(timezone.utc) - timedelta(days=31)
+    session.scalars(select(Video)).one().last_updated_at = old
+    ch.last_scanned_at = old
+    session.add(ResearchJob(job_type="x", status="failed", started_at=old, error_summary=f"{ch.title}: boom"))
+    session.commit()
+    out = enforce_retention(session, 30)
+    session.commit()
+    assert out["stale_videos_deleted"] == 1 and out["stale_channels_scrubbed"] == 1 and out["old_jobs_deleted"] == 1
+    assert ch.title == STALE_TITLE and ch.description is None and ch.handle is None
+    assert ch.niche_label == "survival" and ch.youtube_channel_id == CID  # user-entered config kept
+    assert enforce_retention(session, 30)["stale_channels_scrubbed"] == 0  # idempotent

@@ -42,6 +42,7 @@ class CollectionResult:
     new_videos: int = 0
     video_snapshots_added: int = 0
     snapshots_purged: int = 0
+    retention: dict = field(default_factory=dict)
     errors: list[str] = field(default_factory=list)
 
 
@@ -111,6 +112,36 @@ def purge_old_snapshots(session: Session, retention_days: int) -> int:
     return n1 + n2
 
 
+STALE_TITLE = "(not refreshed in 30 days: details removed per YouTube API policy)"
+
+
+def enforce_retention(session: Session, retention_days: int) -> dict[str, int]:
+    """Developer Policies III.E.4.d: non-authorized API data must be deleted or
+    refreshed within 30 days. Applies to metadata (titles, descriptions), not
+    only statistics. User-entered fields (labels, markets, source URL) are kept.
+    """
+    cutoff = utcnow() - timedelta(days=retention_days)
+    out = {"snapshots_deleted": purge_old_snapshots(session, retention_days)}
+    out["stale_videos_deleted"] = session.execute(
+        delete(Video).where(Video.last_updated_at < cutoff)).rowcount or 0
+    stale_channels = session.scalars(select(Channel).where(
+        ((Channel.last_scanned_at < cutoff) | (Channel.last_scanned_at.is_(None) & (Channel.added_at < cutoff)))
+        & (Channel.title != STALE_TITLE))).all()
+    for ch in stale_channels:
+        ch.title = STALE_TITLE
+        ch.description = None
+        ch.handle = None
+        ch.thumbnail_url = None
+        ch.country = None
+        ch.default_language = None
+        ch.channel_created_at = None
+    out["stale_channels_scrubbed"] = len(stale_channels)
+    # Job records can quote channel titles in error messages.
+    out["old_jobs_deleted"] = session.execute(
+        delete(ResearchJob).where(ResearchJob.started_at < cutoff, ResearchJob.status != "running")).rowcount or 0
+    return out
+
+
 def collect_tracked_channels(
     session: Session,
     client: YouTubeClient,
@@ -161,7 +192,8 @@ def collect_tracked_channels(
                 result.errors.append(f"{ch.title}: {exc}")
                 log.warning("channel collection failed", extra={"data": {"channel": ch.youtube_channel_id, "err": str(exc)}})
 
-        result.snapshots_purged = purge_old_snapshots(session, retention_days)
+        result.retention = enforce_retention(session, retention_days)
+        result.snapshots_purged = result.retention["snapshots_deleted"]
         result.status = "partial" if result.errors else "succeeded"
     except (QuotaBudgetExceeded, QuotaExhaustedByGoogle) as exc:
         session.rollback()

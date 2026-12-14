@@ -12,3 +12,6 @@ logs/
 
 # validation reports (public data, but keep them out of the public repo)
 day*.json
+ollama_env_backup.json
+llm_benchmark*.json
+validation_error.json

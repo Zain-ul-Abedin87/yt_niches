@@ -1,0 +1,191 @@
+# YouTube API policy compliance review
+
+**Prepared:** 2026-12-14. **Status:** review document. It isn't legal advice, and no application has been submitted to Google.
+
+## Sources
+
+All fetched directly on 2026-12-14. Quotes are verbatim.
+
+| Short name | Document | URL | Page "last updated" |
+|---|---|---|---|
+| **Policies** | YouTube API Services: Developer Policies | developers.google.com/youtube/terms/developer-policies | 2026-11-06 |
+| **Guide** | Developer Policies Guide | developers.google.com/youtube/terms/developer-policies-guide | 2026-09-14 |
+| **Amendment** | Additional policies for derived metrics and data storage | developers.google.com/youtube/terms/derived-metrics-policy | 2026-09-14 |
+| **Audit page** | Quota and Compliance Audits | developers.google.com/youtube/v3/guides/quota_and_compliance_audits | 2026-11-23 |
+| **API ToS** | YouTube API Services Terms of Service | developers.google.com/youtube/terms/api-services-terms-of-service | 2026-11-06 |
+| **YT ToS** | YouTube Terms of Service | youtube.com/static?template=terms | (no date shown) |
+| **captions.download** | API reference | developers.google.com/youtube/v3/docs/captions/download | — |
+
+**Clause numbering.** The Policies page renders its sub-clauses as lists. Its own cross-references ("section (III.E.4.b)", "(III.E.4.c)") show the scheme is section → number → letter. This review uses that scheme, for example III.E.4.h.
+
+**Where documents differ.** The Guide is an explanatory companion to the Policies. Where the two read differently, this review treats the Policies as binding and flags the difference. That's my reading, not a statement from Google.
+
+**Data type.** Everything this project collects uses an API key with no user login. That makes it **Non-Authorized Data**: "API Data accessible by an API Client without User Credentials" (Policies IV, Definitions). This includes the data about **your own** channels. **No personal-use exemption** appears in the Policies or the API ToS. "API Client" means "a website or software application … developed by you that accesses or uses the YouTube API Services" (Policies IV).
+
+## The rules that decide most features
+
+**R-METRICS: Policies III.E.4.h**
+> "Your API Clients must not (i) replace API Data with similar, independently calculated data, or (ii) access or use API Data to create new or derived data or metrics. To the extent your API Clients display any information, data or metrics not based on API Data alongside API Data, your API Clients must include a clear and prominent disclosure there that such information, data and metrics are not from YouTube and are part of your own product."
+
+**R-ACCEPTABLE: Guide, "Acceptable metrics"**
+> "Acceptable metrics are those that use only YouTube API data and combine them via simple mathematical calculations (combine them via addition, subtraction, averages, multiplication, division). These metrics must not incorporate any other external data sources."
+
+Examples given: "Average daily views in a month", "Average video duration", "Number of subscribers gained or lost", "Average number of new subscribers in a month", "Total views in a group of videos/channels", "Top viewed videos/channels sorted by views, likes/dislikes, subscribers", "Graphs visualizing raw metrics, e.g: increase in views, subscribers, likes/dislikes".
+
+**R-PROHIBITED: Guide, "Don't use YouTube's API to:"** (selected bullets, verbatim)
+- "Infer or estimate the content category/type of a video or channel; you may only use the content type returned by the YouTube API."
+- "Gamify channel performance by ranking or tracking views between different channels, or generally stoking creator rivalries."
+- "Calculate and assign custom "scores" to channels based on independently calculated averages or ratios -- for example, average view count, comment count, or overall brand suitability."
+- "Infer or project financial performance of a YouTube channel."
+- "Estimate the number of paid views, sponsored views, or average advertising CPM of a video."
+- "Estimate the monetization status of a video or channel, or make claims on whether a video or channel should be monetized."
+- "Estimate audience affinities, demographics, or audience composition of a channel or video."
+- "Estimate viewer satisfaction or dissatisfaction with a particular YouTube channel."
+- "Gain insights into the number of users, number of videos uploaded, watch time, financial performance, or any other aspect of YouTube's business."
+- "Merge or combine YouTube API data with any other data."
+
+**Conflict inside the Guide.** It forbids custom scores "based on independently calculated averages", yet lists averages as acceptable. My reading: a plain average shown as itself (for example "average views: 12,400") is acceptable. Folding averages or ratios into a named score is not, unless approved.
+
+**R-AGGREGATE: Policies III.E.2**
+> a. "Do not aggregate API Data except that you may only aggregate API Data relating to YouTube channels that are under the same content owner as recognized by YouTube pursuant to content licensing agreement(s) between YouTube and such content owner. Such aggregated API Data must only be viewable by that content owner."
+>
+> b. "Do not aggregate API Data or otherwise use API Data or YouTube API Services to gain insights into YouTube's usage, revenue, or any other aspects of YouTube's business."
+
+The Guide words aggregation more narrowly ("Compile or aggregate **authorized** API data …"), and lists "Total views in a group of videos/channels" as acceptable. The Policies text says "API Data" with no qualifier. **This review treats III.E.2.a as covering our competitor data. Ask Google to confirm.**
+
+**R-STORE: Policies III.E.4.b (last paragraph) and III.E.4.d**
+> "To be clear, an API Client must not store statistics retrieved as Non-Authorized Data for more than 30 days."
+>
+> III.E.4.d: "API Clients may temporarily store limited amounts of Non-Authorized Data for as long as is necessary for the purposes of the API Client but not longer than 30 calendar days. … after 30 calendar days, the API Client must either delete or refresh the stored data."
+
+**R-DISPLAY: Policies III.E.4.f**
+> "API Clients must display the most updated API Data available in their user-facing presentations, including in user interfaces, although API Clients may display historical API Data provided that it is presented accurately in context of time."
+
+**R-SCRAPE: Policies III.E.6**
+> "You and your API Clients must not, and must not encourage, enable, or require others to, directly or indirectly, scrape YouTube Applications or Google Applications, or obtain scraped YouTube data or content."
+
+**R-YTTOS: YouTube ToS** (permissions and restrictions)
+> You may not "access the Service using any automated means (such as robots, botnets or scrapers) except (a) in the case of public search engines, in accordance with YouTube's robots.txt file; or (b) with YouTube's prior written permission;"
+
+**R-AMEND: Policies III.L and the Amendment**
+> III.L: "These policies are only applicable to audited developers with analytics use cases that have explicitly applied for permission to create additional metrics, store statistical data, or both, through the standard quota extension request from (starting June 01, 2026)."
+
+("request from" is Google's typo for "form".)
+
+> Amendment: "As a developer, you are generally prohibited from creating metrics that replace or modify the data returned by the YouTube API Services. However, subject to your acceptance of the amendment to the Developer Policies, to support advanced analytics and creator tools, YouTube permits the calculation of specific additional metrics … (select "Section 5: Use Cases, API Integration, and Feature Implementation" then "Analytics & Reporting" as your use case to accept these terms)."
+
+The Amendment's approved categories:
+1. Custom Channel Scores and Ratios
+2. Financial Performance Projections
+3. Content Categorization and Tagging
+4. Viewer Sentiment Analysis
+5. Gamification and Leaderboards
+6. Brand Suitability & Safety Scoring
+
+Storage: approved clients may keep "metrics (e.g., views, likes, subs count, comment counts) from statistical endpoints for up to 36 calendar months". However, "Other data (such as video titles, creator names, descriptions, and comment text) must still follow the 30-day refresh and deletion policy". It also requires: "You must distinguish these metrics from metrics sourced from API Data."
+
+## Are quota extension and derived-metrics permission separate?
+
+**Yes. They're two different permissions, requested through the same form, and both need a compliance audit first.**
+
+| | Quota extension | Derived metrics / extended storage |
+|---|---|---|
+| What it grants | More than the default "100 search.list calls, 100 videos.insert calls, and 10,000 units per day" (Audit page) | Permission to compute the Amendment's metric categories, and to keep statistics up to 36 months (III.L, Amendment) |
+| Rule | Policies III.D.3: "you can apply for a quota extension by completing an API Compliance Audit where you must specify the use case for which you need the extension." | Policies III.L: only for "audited developers with analytics use cases that have **explicitly applied for permission** to create additional metrics, store statistical data, or both" |
+| Prerequisite | Audit page: "If you would like to request additional quota beyond the default allocation, you must first complete an audit" | "audited developers" (III.L) |
+| How | "YouTube API Services - Audit and Quota Extension Form" (Audit page) | The same "standard quota extension request" form (III.L), choosing "Section 5 …" → "Analytics & Reporting" and accepting the amendment (Amendment) |
+| Does one imply the other? | No. A quota increase alone doesn't grant derived-metric permission; III.L requires an **explicit** application for it. | No. It's about metrics and storage, not units. |
+
+**What the pages don't say:**
+- whether you can apply for derived-metrics permission without also requesting extra quota
+- how long review takes
+- whether a single-user, local tool qualifies as an "analytics use case"
+
+The form itself may answer the first point. **Nothing has been submitted.**
+
+**What the audit will likely check** (preparation, not submission). Policies III.A.1 requires API clients to "display a link to YouTube's Terms of Service" and to state users agree to it. III.A.2 requires a privacy policy that links to the Google Privacy Policy and explains what data is collected. The dashboard now shows the ToS link and the Google Privacy Policy link. **A full privacy policy page is still missing.**
+
+## Feature-by-feature classification
+
+Legend:
+- **Allowed** without approval.
+- **Requires approval** under III.L and the Amendment.
+- **Not allowed** even with that approval, by my reading.
+- **Unclear**: ask Google.
+- **Alternative**: a compliant substitute.
+
+### Phase 1 (built)
+
+| # | Feature | Classification | Clauses | Status in code / alternative |
+|---|---|---|---|---|
+| 1 | Add own channels by URL; fetch public channel and video metadata with an API key | **Allowed** | III.D.1 (credentials); IV (Non-Authorized Data) | Implemented |
+| 2 | Store snapshots of public statistics for up to 30 days | **Allowed** | R-STORE | Implemented: purged after 30 days |
+| 3 | Store statistics for more than 30 days | **Requires approval** (up to 36 months) | R-STORE, R-AMEND storage | Not implemented. **Alternative:** add OAuth for your own channels. Their statistics then become Authorized Data, which III.E.4.b.3 allows "for as long as is necessary", with a re-check every 30 days. |
+| 4 | Titles and descriptions kept for more than 30 days without refresh | **Not allowed** (even approved: "must still follow the 30-day refresh") | III.E.4.d; Amendment storage | **Fixed today:** videos not refreshed in 30 days are deleted. Stale channels have their API fields removed. Old job records and daily log files are deleted after 30 days. |
+| 5 | Show raw counts, and history "in context of time" | **Allowed** | R-DISPLAY | Dashboard dates every snapshot |
+| 6 | Views per 24 hours, channel average views | **Allowed**: subtraction, division, average | R-ACCEPTABLE ("Average daily views", "increase in views") | Implemented, labelled † "calculated by this tool" per III.E.4.h |
+| 7 | Outlier ratio (video views ÷ channel median) | **Requires approval** (Amendment §1 "Custom Channel Scores and Ratios") | R-METRICS; R-PROHIBITED ("custom scores … ratios") | **Switched off by default today** (`YTI_DERIVED_METRICS_APPROVED=false`). **Alternative:** show the video's views next to the channel average, two acceptable numbers with no combined score. |
+| 8 | Sort a channel's videos by views | **Allowed** | R-ACCEPTABLE ("sorted by views") | Default sort when derived metrics are off |
+
+### Phase 2: competitor intelligence
+
+| # | Feature | Classification | Clauses | Alternative |
+|---|---|---|---|---|
+| 9 | Use `search.list` to find videos and channels for a topic; show what the API returned | **Allowed** | API function; quota per III.D.3 | — |
+| 10 | Extract topics or keywords from your titles to decide what to search | **Allowed (my reading).** You're using your own titles to build queries, not labelling anyone's content. | — | Keep these query terms internal; don't present them as categories of other channels |
+| 11 | Score competitors by "relevance" or topic overlap | **Requires approval** (Amendment §1, §3) | R-METRICS; R-PROHIBITED ("custom scores", "infer … content category") | List channels as the API returned them per query, with the query shown. You approve or ignore manually. |
+| 12 | Sorted list of competitor channels by subscribers or views | **Allowed per the Guide; unclear under III.E.2.a** | R-ACCEPTABLE ("Top viewed … channels sorted by … subscribers") vs R-AGGREGATE | Ask Google. Until then, show per-channel facts without cross-channel totals. |
+| 13 | Rank or track competitors' views against each other over time, leaderboards | **Requires approval** (Amendment §5 "Gamification and Leaderboards") | R-PROHIBITED ("ranking or tracking views between different channels"); R-AGGREGATE | Per-channel pages without cross-channel ranking |
+| 14 | Detect new uploads by tracked competitors | **Allowed** | Raw API data | — |
+| 15 | "Breakout" detection by ratio to the channel's norm | **Requires approval** (§1) | R-METRICS | Filter on raw thresholds, for example: published in the last 14 days AND views ≥ X AND channel subscribers ≤ Y. These are filters on API values, not new metrics. |
+
+### Phases 3–5
+
+| # | Feature | Classification | Clauses | Alternative |
+|---|---|---|---|---|
+| 16 | Keyword clustering or niche categorization of other people's videos and channels | **Requires approval** (Amendment §3 "Content Categorization and Tagging": tags must be "additive and distinct from YouTube's video categories" and disclosed) | R-PROHIBITED ("Infer or estimate the content category/type") | Without approval, use only the API's own `categoryId`/topic fields and your search queries |
+| 17 | Keyword "competition" or "opportunity" scores | **Requires approval** (§1) | R-METRICS | Show raw counts: number of results, view counts of top results, publish dates |
+| 18 | Read comments (`commentThreads.list`), store the text for up to 30 days | **Allowed** | R-STORE | — |
+| 19 | NLP on comments: question extraction, sentiment | **Requires approval** (Amendment §4, listed under "Allowed": "Using Natural Language Processing (NLP) on comments fetched via the Data API to publish a "Channel Happiness Report" or satisfaction rating"; under "Do not": "Infer or estimate sensitive protected attributes of the audience or creator") | R-PROHIBITED ("Estimate viewer satisfaction") | Show raw comments filtered by a literal "?" search. That's a filter, not inference. |
+| 20 | Competitor transcripts through the API | **Not allowed for others' videos** | captions.download: "Calling this method requires permission to edit the video's captions." | Titles, descriptions, tags, comments |
+| 21 | Transcripts or metadata via scraping, yt-dlp, or `youtube-transcript-api`-style tools | **Not allowed** | R-SCRAPE; R-YTTOS; III.E.1 (no downloading audiovisual content) | — |
+| 22 | YouTube or Google autocomplete suggestions | **Not allowed** (scraping "Google Applications") | R-SCRAPE | Official Google Trends API, only if accepted to its alpha; separate terms not reviewed here |
+| 23 | Merging Trends or other external data into YouTube metrics | **Not allowed** | R-PROHIBITED ("Merge or combine YouTube API data with any other data") | Display side by side with a clear "not from YouTube" label (III.E.4.h second sentence) |
+| 24 | Using third-party research data (vidIQ, NexLev, etc.) inside this tool | **Risk: avoid.** Can't merge (R-PROHIBITED). If a vendor's data is scraped, III.E.6 forbids obtaining it, and their sourcing is unverified. | R-SCRAPE, R-PROHIBITED | Keep vendor tools separate from this API client |
+| 25 | Market-wide trend findings ("niche X is growing on YouTube") | **Unclear, high risk even with approval.** The Amendment doesn't mention III.E.2.b. | R-AGGREGATE b; R-PROHIBITED ("Gain insights … any other aspect of YouTube's business") | Frame findings as facts about specific channels and videos, not YouTube-wide statistics. Ask Google. |
+| 26 | Per-market discovery: `search.list` with `regionCode`/`relevanceLanguage`; a channel's self-declared `country` | **Allowed** (raw API results and fields) | — | — |
+| 27 | Estimating which country or language a channel's **audience** is in | **Not allowed** (not among the Amendment's categories) | R-PROHIBITED ("Estimate audience … demographics, or audience composition") | Your own channels: YouTube Analytics API with OAuth (Authorized Data) |
+| 28 | RPM, CPM or revenue estimates for other channels or videos | **Requires approval** (Amendment §2: "clearly presented as third-party estimates", with a disclaimer that they're "not approved by Google") | R-PROHIBITED ("average advertising CPM", "financial performance") | Show market-level ad context from **non-YouTube** sources, separately and labelled. Never compute it with API data. Your own revenue: YouTube Analytics API with OAuth. |
+| 29 | Saying whether a channel is monetized, or should be | **Not allowed** (not among the Amendment's categories) | R-PROHIBITED ("Estimate the monetization status") | — |
+
+### Phases 6–7
+
+| # | Feature | Classification | Clauses | Alternative |
+|---|---|---|---|---|
+| 30 | Local LLM writes video ideas and titles from API data | **Unclear.** III.E.4.h(ii) "create new or derived data" read literally covers it. The Amendment's categories don't name ideation. | R-METRICS | Ask Google explicitly. Interim: the LLM sees only allowed data (raw facts, acceptable metrics), and its output is labelled "suggestion generated by this tool, not YouTube data". |
+| 31 | Daily reports containing API data | **Allowed for up to 30 days** | R-STORE | Archive older than 30 days must drop API fields, keeping only IDs and our own text, or be deleted. To design in Phase 7. |
+| 32 | Daily scheduled collection with API key | **Allowed** | III.D.3 (quota) | — |
+| 33 | Same API key in Codespaces and on the laptop | **Allowed**: one API Project per client; not shared with third parties | III.D.1.c, III.D.1.d | Don't give the key to any other service |
+
+## What this means for Phase 2
+
+**Without approval, Phase 2 can still deliver:**
+- search-based discovery
+- per-query competitor lists you approve by hand
+- new-upload detection
+- raw-threshold breakout filters
+- acceptable metrics (averages, view gains, sorted lists)
+
+**Every score, ranking, categorization and estimate has to sit behind `YTI_DERIVED_METRICS_APPROVED`**, which defaults to false.
+
+**Before relying on interpretation, ask Google directly in the application:**
+1. Does III.E.2.a apply to Non-Authorized Data about competitors?
+2. Does the Amendment's §5 approval override III.E.2.a?
+3. Are niche-level findings an "insight into YouTube's business" under III.E.2.b?
+4. Is LLM-generated ideation "derived data"?
+
+## Open compliance to-dos (not yet done)
+
+1. Privacy policy page in the dashboard (III.A.2). Needed before any audit.
+2. A data-deletion control (III.E.4.g) if the tool ever handles Authorized Data (OAuth). Not needed while it's API-key only.
+3. Phase 7 report archive retention design (item 31).

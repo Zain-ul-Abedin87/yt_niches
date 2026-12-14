@@ -24,6 +24,11 @@ class Settings(BaseSettings):
     # longer than 30 days unless Google approves you under the derived-metrics
     # policy. Snapshots older than this are purged on every run.
     snapshot_retention_days: int = Field(default=30, ge=1)
+    # Developer Policies III.E.4.h forbids derived metrics/custom scores unless
+    # Google approves the client under III.L. Keep False until written approval.
+    # Simple sums/averages/differences ("Acceptable metrics" in the Developer
+    # Policies Guide) stay on regardless. See docs/POLICY_COMPLIANCE.md.
+    derived_metrics_approved: bool = False
     recent_uploads_per_channel: int = Field(default=50, ge=1, le=500)
     log_level: str = "INFO"
 
@@ -33,8 +38,9 @@ class Settings(BaseSettings):
     ollama_base_url: str = "http://127.0.0.1:11434"
     # Primary model is provisional until scripts/benchmark_llm.py passes on this laptop.
     llm_model: str = "qwen3:4b"
-    # 8B is evaluated, not assumed: it likely spills past 6 GB VRAM at 8k context.
-    llm_candidate_models: str = "qwen3:4b,qwen3:8b"
+    # Only 4B is approved for download/testing. 8B is evaluated only if the 4B
+    # benchmark shows a genuine need (user decision 2026-12-14).
+    llm_candidate_models: str = "qwen3:4b"
     llm_num_ctx: int = Field(default=8192, ge=2048, le=32768)
     llm_max_concurrency: int = Field(default=1, ge=1, le=2)  # one LLM request at a time
     llm_keep_alive: str = "5m"  # unload after idle so VRAM is freed for the desktop

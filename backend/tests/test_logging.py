@@ -38,3 +38,12 @@ def test_migrations_do_not_replace_app_logging(tmp_path, monkeypatch):
     root = logging.getLogger()
     assert any(isinstance(h.formatter, JsonFormatter) for h in root.handlers)
     assert not logging.getLogger("backend.app.services.channels").disabled
+
+
+def test_old_log_files_are_purged(tmp_path):
+    from backend.app.logging_setup import purge_old_logs
+    (tmp_path / "yti-2020-01-01.log").write_text("old")
+    (tmp_path / "yti-2999-01-01.log").write_text("future")
+    (tmp_path / "notes.log").write_text("keep")
+    assert purge_old_logs(tmp_path, 30) == 1
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["notes.log", "yti-2999-01-01.log"]

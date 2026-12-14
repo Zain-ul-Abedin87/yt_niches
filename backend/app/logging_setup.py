@@ -1,4 +1,4 @@
-"""Structured (JSON-lines) logging to stdout and logs/yti.log."""
+"""Structured (JSON-lines) logging to stdout and logs/yti-YYYY-MM-DD.log (30-day retention)."""
 from __future__ import annotations
 
 import json
@@ -24,7 +24,22 @@ class JsonFormatter(logging.Formatter):
         return json.dumps(payload, default=str)
 
 
-def configure_logging(level: str = "INFO") -> None:
+def purge_old_logs(log_dir, retention_days: int = 30) -> int:
+    """Logs quote channel/video titles, which are API data (III.E.4.d)."""
+    cutoff = datetime.now(timezone.utc).date().toordinal() - retention_days
+    removed = 0
+    for f in log_dir.glob("yti-*.log"):
+        try:
+            day = datetime.strptime(f.stem[4:], "%Y-%m-%d").date()
+        except ValueError:
+            continue
+        if day.toordinal() < cutoff:
+            f.unlink(missing_ok=True)
+            removed += 1
+    return removed
+
+
+def configure_logging(level: str = "INFO", retention_days: int = 30) -> None:
     root = logging.getLogger()
     if getattr(root, "_yti_configured", False):
         return
@@ -35,7 +50,11 @@ def configure_logging(level: str = "INFO") -> None:
     root.addHandler(stream)
     log_dir = REPO_ROOT / "logs"
     log_dir.mkdir(exist_ok=True)
-    file_handler = logging.FileHandler(log_dir / "yti.log", encoding="utf-8")
+    # One file per UTC day (no rename-on-rollover, which fails on Windows when
+    # the dashboard and the scheduled job hold the file open at the same time).
+    purge_old_logs(log_dir, retention_days)
+    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    file_handler = logging.FileHandler(log_dir / f"yti-{today}.log", encoding="utf-8")
     file_handler.setFormatter(fmt)
     root.addHandler(file_handler)
     # httpx logs full request URLs at INFO, which include ?key=<API key>.

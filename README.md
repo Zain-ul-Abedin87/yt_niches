@@ -53,7 +53,7 @@ Accepted inputs:
 
 This registers a per-user Task Scheduler job. The job:
 - backs up the SQLite file (keeps the 14 newest)
-- runs `collect` and logs to `logs\yti.log` as JSON lines
+- runs `collect` and logs to `logs\yti-YYYY-MM-DD.log` as JSON lines, one file per day, deleted after 30 days
 - runs as soon as the machine wakes if it missed its time
 - never starts a second copy while one is running
 
@@ -99,4 +99,6 @@ Run tests with `.venv\Scripts\python -m pytest backend/tests`.
 
 **No yt-dlp or autocomplete scraping.** See audit §3.
 
-**Snapshot retention defaults to 30 days.** See audit §2.
+**Snapshot retention defaults to 30 days.** See audit §2. All API data (including titles, old job records and logs) is deleted or refreshed within 30 days.
+
+**Outlier ratio is off by default** (`YTI_DERIVED_METRICS_APPROVED=false`). It's a custom ratio score, which YouTube's Developer Policies (III.E.4.h) allow only after approval. See `docs/POLICY_COMPLIANCE.md`.

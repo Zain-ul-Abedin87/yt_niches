@@ -8,7 +8,7 @@ Status as of 2026-12-14. The product is **not complete** until every acceptance 
 |---|---|
 | 0: Audit | Done (`docs/PHASE0_AUDIT.md`) |
 | 1: Foundation | Code done. Live validation in progress: day 1 pending, day 2 due after 2026-12-15 06:36 UTC. Windows untested. |
-| 2–8 | Not started. Gated on Phase 1 validation. |
+| 2–8 | Not started. Gated on Phase 1 validation (day 1 + day 2) **and** your review of `docs/POLICY_COMPLIANCE.md`. |
 
 ## 2. Hard constraints every phase designs around
 
@@ -32,7 +32,7 @@ API facts below were verified on 2026-12-14 against developers.google.com pages 
 
 | # | Risk | Impact | Mitigation | Owner |
 |---|---|---|---|---|
-| R1 | **Policy: derived metrics and aggregation without Google approval.** Competitor scoring, niche ranking and outlier ratios all derive metrics from multiple owners' data. | API key suspension; the core product can't legally run on the API | Apply **now** via the quota extension form, use case "Analytics & Reporting", accepting the derived-metrics amendment. Until approved: personal, non-distributed use; 30-day retention; every derived number labelled "calculated by this tool, not YouTube data". Approval time is unknown. | **You** |
+| R1 | **Policy.** The current Developer Policies (III.E.4.h, III.E.2, III.L) forbid custom scores, ratios, categorization, cross-channel ranking and financial estimates unless Google approves the client. Simple sums, averages and differences are allowed. Full clause-by-clause classification in `docs/POLICY_COMPLIANCE.md`. | Without approval, competitor scoring, niche categorization and RPM estimates can't run. Some items are unclear even with approval (III.E.2.b). | Derived metrics sit behind `YTI_DERIVED_METRICS_APPROVED=false`, so Phase 2 can ship the allowed parts first. You decide whether and when to apply through the Audit and Quota Extension Form, and nothing is submitted for you. | **You** |
 | R2 | Search budget too small for "discover everything daily" | Shallow discovery | Search scheduler with per-module allocation, rotate topics across days, de-duplicate queries, cache results 7 days, expand via 1-unit calls | Me |
 | R3 | Local LLM quality and hardware (RTX 3050 **6 GB VRAM**, 32 GB RAM) | Weak or hallucinated recommendations; 8B may spill to CPU | LLM only writes text from structured evidence; every claim must cite a DB row; deterministic scoring does the ranking. Model chosen by `scripts/benchmark_llm.py` on your laptop. Proposal in `docs/LOCAL_AI_SETUP.md`. | Both |
 | R4 | No keyword volume data | Keyword scores could mislead | Estimates from result counts, recency, view distribution and repetition across competitors, labelled as estimates with confidence | Me |
@@ -168,6 +168,6 @@ Earliest honest "complete": about 3–4 weeks of calendar time after M1. That as
 ## 6. What I need from you
 
 1. **Now:** paste `day1.json`. Run day 2 after 2026-12-15 06:36 UTC.
-2. **Now:** submit the quota extension / derived-metrics application (R1). Start it early, because the approval time is unknown.
+2. **Now:** review `docs/POLICY_COMPLIANCE.md` and decide whether to apply (Audit and Quota Extension Form, Analytics & Reporting). The decision and the submission are yours.
 3. **Before Phase 6:** approve `docs/LOCAL_AI_SETUP.md`, then pull models and run `scripts/benchmark_llm.py`. Hardware is recorded: HP Victus, i5-13420H, 32 GB, RTX 3050 6 GB.
 4. **Optional, speeds everything up:** put the API key on environment **yt_niches** as variable `YTI_YOUTUBE_API_KEY`, so I can run live validations myself.

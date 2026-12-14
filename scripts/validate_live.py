@@ -218,7 +218,7 @@ def _main() -> int:
 
     # key-leak scan
     places = {"http responses": "\n".join(bodies),
-              "logs/yti.log": (ROOT / "logs" / "yti.log").read_text(encoding="utf-8", errors="ignore") if (ROOT / "logs" / "yti.log").exists() else "",
+              "logs/yti-*.log": "".join(f.read_text(encoding="utf-8", errors="ignore") for f in (ROOT / "logs").glob("yti*.log")),
               "sqlite db": db_path.read_bytes().decode("latin-1"),
               "templates": "".join(p.read_text(encoding="utf-8") for p in (ROOT / "backend/app/templates").glob("*.html"))}
     for place, text in places.items():

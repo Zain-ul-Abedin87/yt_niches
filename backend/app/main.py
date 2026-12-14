@@ -48,7 +48,8 @@ def create_app(run_migrations: bool = True) -> FastAPI:
         if ch is None:
             return RedirectResponse("/?msg=Channel+not+found", status_code=303)
         perf = [asdict(p) for p in channel_video_performance(session, channel_id)]
-        return templates.TemplateResponse(request, "channel.html", {"ch": ch, "perf": perf})
+        return templates.TemplateResponse(request, "channel.html", {
+            "ch": ch, "perf": perf, "derived": get_settings().derived_metrics_approved})
 
     @app.post("/ui/channels")
     def ui_add_channel(url: str = Form(...), niche_label: str = Form(""), target_markets: str = Form(""),

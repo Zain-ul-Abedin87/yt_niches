@@ -4,16 +4,18 @@
 <p class="muted">{{ ch.youtube_channel_id }} · created {{ ch.channel_created_at.date() if ch.channel_created_at else "unknown" }} · country {{ ch.country or "not declared" }}</p>
 
 <h2>Video performance</h2>
-<p class="muted">Outlier ratio = this video's views ÷ median views of the channel's videos older than 14 days (excluding itself). Velocity = views gained per 24h between our last two snapshots. These are our calculations from public counts, not YouTube Analytics.</p>
-<table><tr><th>Video</th><th class="num">Age (d)</th><th class="num">Views</th><th class="num">Outlier ×</th><th class="num">Views/24h</th><th>Confidence</th><th>Notes</th></tr>
+<p class="muted">Views/24h† = views gained between our last two snapshots, scaled to 24 hours. Channel average† = mean views of this channel's collected videos.
+{% if derived %}Outlier ×† = this video's views ÷ median views of the channel's videos older than 14 days (excluding itself).{% else %}Outlier ratio is switched off until YouTube approves derived metrics for this tool (see docs/POLICY_COMPLIANCE.md).{% endif %}</p>
+<table><tr><th>Video</th><th class="num">Age (d)</th><th class="num">Views</th><th class="num">Channel avg†</th>{% if derived %}<th class="num">Outlier ×†</th><th>Confidence</th>{% endif %}<th class="num">Views/24h†</th><th>Notes</th></tr>
 {% for p in perf %}<tr>
 <td><a href="https://www.youtube.com/watch?v={{ p.youtube_video_id }}" rel="noopener">{{ p.title }}</a></td>
 <td class="num">{{ p.age_days if p.age_days is not none else "—" }}</td>
 <td class="num">{{ "{:,}".format(p.views) if p.views is not none else "—" }}</td>
-<td class="num">{{ p.outlier_ratio if p.outlier_ratio is not none else "—" }}</td>
+<td class="num">{{ "{:,.0f}".format(p.channel_average_views) if p.channel_average_views is not none else "—" }}</td>
+{% if derived %}<td class="num">{{ p.outlier_ratio if p.outlier_ratio is not none else "—" }}</td><td>{{ p.confidence }}</td>{% endif %}
 <td class="num">{{ "{:,.0f}".format(p.daily_view_velocity) if p.daily_view_velocity is not none else "—" }}</td>
-<td>{{ p.confidence }}</td><td class="muted">{{ p.notes|join("; ") }}</td></tr>
-{% else %}<tr><td colspan="7" class="muted">No videos collected yet. Run a collection.</td></tr>{% endfor %}</table>
+<td class="muted">{{ p.notes|join("; ") }}</td></tr>
+{% else %}<tr><td colspan="8" class="muted">No videos collected yet. Run a collection.</td></tr>{% endfor %}</table>
 
 <h2>Channel snapshots (last 30 days max, per API policy)</h2>
 <table><tr><th>Collected (UTC)</th><th class="num">Subscribers</th><th class="num">Views</th><th class="num">Videos</th></tr>

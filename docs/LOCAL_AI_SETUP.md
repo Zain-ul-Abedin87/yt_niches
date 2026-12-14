@@ -1,6 +1,6 @@
 # Local AI setup: HP Victus 15-fa1xxx (PROPOSED, not applied)
 
-**Status:** proposal only. Nothing has been downloaded or changed on the laptop. Every step below needs your approval and is run by you.
+**Status:** configuration approved for documentation and local testing (2026-12-14), `qwen3:4b` only. Nothing has been downloaded or changed on the laptop yet. You run every command yourself.
 
 ## Hardware profile (as provided by you, 2026-12-14)
 
@@ -29,7 +29,7 @@ Verified from Ollama's official repository (github.com/ollama/ollama, `docs/gpu.
 | Order | Model | Why | Expected fit on 6 GB (estimate, must be measured) |
 |---|---|---|---|
 | 1 | `qwen3:4b` | Small and multilingual (EN/DE/FR/NL matter for Module 08). Has a non-thinking mode, which we use for speed. | Weights about 2.5 GB at 4-bit, plus cache. Should be **100% GPU** at 8k context. |
-| 2 | `qwen3:8b` | Evaluate only. Recommend it only if it beats 4B on grounding and stays fast enough. | Weights about 5 GB at 4-bit. With cache and overhead, it **likely spills partly to CPU** at 8k context, so it'll be slower. |
+| 2 | `qwen3:8b` | **Not approved for download.** Considered only if 4B shows a genuine need (see below). | Weights about 5 GB at 4-bit. With cache and overhead, it **likely spills partly to CPU** at 8k context, so it'll be slower. |
 
 The size figures are my arithmetic (parameters × about 4.9 bits ÷ 8). I couldn't check them: ollama.com and Hugging Face are blocked in this environment. `scripts/benchmark_llm.py` measures the real numbers on your laptop. Newer small models may exist by now. If you want one evaluated, name it and it's just another entry in `--models`.
 
@@ -53,13 +53,47 @@ The size figures are my arithmetic (parameters × about 4.9 bits ÷ 8). I couldn
 | `OLLAMA_KEEP_ALIVE` | `5m` | Frees VRAM 5 minutes after the last request, so the desktop and games get it back |
 | `OLLAMA_MAX_QUEUE` | `16` | The app never needs 512 queued requests. A runaway loop fails fast. |
 
-**How to apply (after approval).** Per Ollama's Windows FAQ:
-1. Quit Ollama from the taskbar.
-2. Open Settings → search "environment variables" → **Edit environment variables for your account**.
-3. Add the variables above.
-4. Start Ollama again.
+Your approval (2026-12-14) covers documentation and local testing, under these conditions:
+- `qwen3:4b` only. **No `qwen3:8b` download.**
+- Commands are shown first. The model downloads only after you approve these commands.
+- No other Windows settings changed and no other software installed.
 
-Or, in PowerShell (user scope, no admin needed):
+The steps below are numbered. Steps 0–1 are read-only. Steps 2–4 change only the seven `OLLAMA_*` variables for **your user account**: no admin, no system-wide settings, no registry edits beyond what `SetEnvironmentVariable` does for user variables. Step 5 downloads about 2.5 GB.
+
+### Step 0: Read-only checks (changes nothing)
+
+```powershell
+# Is Ollama installed? If this errors, STOP: installing Ollama is a separate approval.
+ollama --version
+
+# GPU and driver as Windows sees them (nvidia-smi ships with the NVIDIA driver)
+nvidia-smi --query-gpu=name,memory.used,memory.total,driver_version --format=csv
+
+# Current values of the variables we would set (blank = not set)
+$names = "OLLAMA_CONTEXT_LENGTH","OLLAMA_NUM_PARALLEL","OLLAMA_MAX_LOADED_MODELS","OLLAMA_FLASH_ATTENTION","OLLAMA_KV_CACHE_TYPE","OLLAMA_KEEP_ALIVE","OLLAMA_MAX_QUEUE"
+foreach ($n in $names) { "{0} = user:'{1}' machine:'{2}'" -f $n, [Environment]::GetEnvironmentVariable($n,"User"), [Environment]::GetEnvironmentVariable($n,"Machine") }
+
+# Models already installed (nothing is downloaded)
+ollama list
+```
+
+Send me the output if anything looks unexpected. In particular, if any `machine:` value is set: a machine-level value may override or conflict, and I won't propose touching machine settings.
+
+### Step 1: Back up current values (writes one small file)
+
+```powershell
+cd $HOME\yt_niches
+$names = "OLLAMA_CONTEXT_LENGTH","OLLAMA_NUM_PARALLEL","OLLAMA_MAX_LOADED_MODELS","OLLAMA_FLASH_ATTENTION","OLLAMA_KV_CACHE_TYPE","OLLAMA_KEEP_ALIVE","OLLAMA_MAX_QUEUE"
+$backup = @{}; foreach ($n in $names) { $backup[$n] = [Environment]::GetEnvironmentVariable($n,"User") }
+$backup | ConvertTo-Json | Set-Content -Encoding UTF8 ollama_env_backup.json
+Get-Content ollama_env_backup.json
+```
+
+### Step 2: Quit Ollama
+
+Right-click the Ollama icon in the taskbar tray and choose **Quit**. Ollama reads these variables only when it starts (Ollama Windows FAQ).
+
+### Step 3: Apply (user scope only)
 
 ```powershell
 [Environment]::SetEnvironmentVariable("OLLAMA_CONTEXT_LENGTH", "8192", "User")
@@ -71,23 +105,68 @@ Or, in PowerShell (user scope, no admin needed):
 [Environment]::SetEnvironmentVariable("OLLAMA_MAX_QUEUE", "16", "User")
 ```
 
-To undo, set each value to `$null` with the same command.
+### Step 4: Verify, then start Ollama again
 
-**Model download (after approval, about 2.5 GB, then about 5 GB for 8B):**
+```powershell
+foreach ($n in "OLLAMA_CONTEXT_LENGTH","OLLAMA_NUM_PARALLEL","OLLAMA_MAX_LOADED_MODELS","OLLAMA_FLASH_ATTENTION","OLLAMA_KV_CACHE_TYPE","OLLAMA_KEEP_ALIVE","OLLAMA_MAX_QUEUE") { "{0} = {1}" -f $n, [Environment]::GetEnvironmentVariable($n,"User") }
+```
+
+Then start Ollama from the Start menu. Open a **new** PowerShell window afterwards, because already-open windows keep the old environment.
+
+### Rollback (restores exactly what Step 1 saved)
+
+Quit Ollama first, then:
+
+```powershell
+cd $HOME\yt_niches
+$backup = Get-Content ollama_env_backup.json -Raw | ConvertFrom-Json
+foreach ($p in $backup.PSObject.Properties) { [Environment]::SetEnvironmentVariable($p.Name, $p.Value, "User") }
+```
+
+Values that were blank before are removed again (`$null` deletes a user variable).
+
+### Step 5: Download qwen3:4b only (needs your separate go-ahead; about 2.5 GB, estimate)
 
 ```powershell
 ollama pull qwen3:4b
-ollama pull qwen3:8b      # only for the evaluation; remove with `ollama rm qwen3:8b` if it fails
+ollama show qwen3:4b        # confirms parameters, quantization and context length
 ```
 
-**Evaluate:**
+To remove it later: `ollama rm qwen3:4b`.
+
+### Step 6: Benchmark (read-only apart from writing the report file)
+
+Plug in the charger and close games and heavy apps. Then:
 
 ```powershell
-.\.venv\Scripts\python.exe scripts\benchmark_llm.py --out llm_benchmark.json
-ollama ps                 # while a model is loaded: check the PROCESSOR column
+cd $HOME\yt_niches
+git pull
+.\.venv\Scripts\python.exe scripts\benchmark_llm.py --out llm_benchmark_4b.json
 ```
 
-Paste `llm_benchmark.json` back for review. Plug the laptop in and use a performance power mode while benchmarking. On battery, NVIDIA laptop GPUs run at lower power and the numbers would understate the machine.
+While it runs, a second PowerShell window can show the live split between GPU and CPU:
+
+```powershell
+ollama ps
+```
+
+Paste `llm_benchmark_4b.json` (and the `ollama ps` line) back. The report contains:
+- **GPU offload:** `memory_fit.gpu_percent`, plus `ollama ps` PROCESSOR
+- **VRAM use:** `memory_fit.size_vram_gb`, plus nvidia-smi before, while loaded, and after unload
+- **Speed:** `median_tokens_per_s`, plus load time
+- **Response quality:** distinct titles, title length, reasons present, no clickbait phrases, and the full generated text for review
+- **Evidence grounding:** cited IDs exist, and no numbers that aren't in the evidence
+
+The benchmark evidence is synthetic. It tests the model's behaviour, not real YouTube data.
+
+### When qwen3:8b would be proposed
+
+Only if the 4B results show a genuine need, meaning at least one of these:
+- it fails grounding in any trial
+- it fails editorial quality checks repeatedly
+- its output, reviewed by you, is too shallow to be useful
+
+Slow speed alone isn't a reason, because 8B would be slower still on 6 GB. Any 8B proposal comes back to you with its download size and expected fit, before anything is downloaded.
 
 ## App-side settings (already in the code, override in `.env`)
 

@@ -30,7 +30,7 @@ def test_invalid_json_fails():
     assert not b.score_output("Sure! Here are ideas:")["json_valid"]
 
 
-def test_benchmark_flow_never_pulls_and_unloads():
+def test_benchmark_flow_never_pulls_and_unloads(monkeypatch):
     calls = []
 
     def handler(req: httpx.Request):
@@ -47,6 +47,8 @@ def test_benchmark_flow_never_pulls_and_unloads():
         return httpx.Response(404)
 
     http = httpx.Client(transport=httpx.MockTransport(handler))
+    monkeypatch.setattr(b.time, "sleep", lambda _: None)
+    monkeypatch.setattr(b, "gpu_memory", lambda: None)
     res = b.benchmark_model(http, "http://x", "qwen3:4b", trials=2, num_ctx=8192)
     assert res["grounded_runs"] == 2 and res["median_tokens_per_s"] == 30.0
     assert res["memory_fit"]["gpu_percent"] == 100
@@ -58,5 +60,24 @@ def test_benchmark_flow_never_pulls_and_unloads():
 
 
 def test_partial_gpu_is_flagged():
-    res = {"grounded_runs": 3, "trials": 3, "median_tokens_per_s": 12, "memory_fit": {"gpu_percent": 82}}
+    res = {"grounded_runs": 3, "quality_passed_runs": 3, "trials": 3, "median_tokens_per_s": 12, "memory_fit": {"gpu_percent": 82}}
     assert b.verdict(res, 10).startswith("USABLE WITH CAUTION")
+
+
+def test_quality_checks():
+    assert b.quality_checks(GOOD)["passed"]
+    bad = json.loads(GOOD)
+    bad["ideas"][1]["title"] = bad["ideas"][0]["title"]
+    bad["ideas"][2]["title"] = "SHOCKING filter test"
+    q = b.quality_checks(json.dumps(bad))
+    assert not q["distinct_titles"] and not q["no_banned_phrases"] and not q["passed"]
+
+
+def test_gpu_memory_absent_is_none(monkeypatch):
+    monkeypatch.setattr(b.shutil, "which", lambda _: None)
+    assert b.gpu_memory() is None
+
+
+def test_default_candidate_is_4b_only():
+    from backend.app.config import Settings
+    assert Settings(_env_file=None).llm_candidate_models == "qwen3:4b"

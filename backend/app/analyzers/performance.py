@@ -5,6 +5,14 @@ Definitions (shown in the dashboard so nobody mistakes them for YouTube data):
   channel's *mature* videos (published >= MATURE_AFTER_DAYS ago), excluding itself.
 - daily_view_velocity = view delta between the two most recent snapshots,
   scaled to 24h. Needs at least two snapshots, i.e. two collection days.
+- channel_average_views = mean latest views of the channel's videos.
+
+Compliance (docs/POLICY_COMPLIANCE.md):
+- velocity and channel average are "Acceptable metrics" in YouTube's Developer
+  Policies Guide (simple subtraction/division/averages of API data).
+- outlier_ratio is a custom ratio score: Developer Policies III.E.4.h forbids it
+  unless the client is approved under III.L. It is only computed when
+  settings.derived_metrics_approved is True.
 """
 from __future__ import annotations
 
@@ -33,6 +41,7 @@ class VideoPerformance:
     baseline_median_views: float | None
     baseline_size: int
     daily_view_velocity: float | None
+    channel_average_views: float | None
     confidence: str  # none | low | medium
     notes: list[str]
 
@@ -50,7 +59,15 @@ def _last_two(session: Session, video_id: int) -> list[VideoSnapshot]:
     ))
 
 
-def channel_video_performance(session: Session, channel_id: int, now: datetime | None = None) -> list[VideoPerformance]:
+DERIVED_DISABLED_NOTE = ("outlier ratio disabled: needs YouTube derived-metrics approval "
+                         "(Developer Policies III.E.4.h, III.L)")
+
+
+def channel_video_performance(session: Session, channel_id: int, now: datetime | None = None,
+                              include_derived: bool | None = None) -> list[VideoPerformance]:
+    if include_derived is None:
+        from ..config import get_settings
+        include_derived = get_settings().derived_metrics_approved
     now = now or datetime.now(timezone.utc)
     videos = session.scalars(select(Video).where(Video.channel_id == channel_id)).all()
     latest: dict[int, list[VideoSnapshot]] = {v.id: _last_two(session, v.id) for v in videos}
@@ -65,6 +82,9 @@ def channel_video_performance(session: Session, channel_id: int, now: datetime |
         and views_of(v) is not None
     ]
 
+    all_views = [views_of(v) for v in videos if views_of(v) is not None]
+    channel_avg = round(sum(all_views) / len(all_views), 1) if all_views else None
+
     out: list[VideoPerformance] = []
     for v in videos:
         notes: list[str] = []
@@ -76,11 +96,14 @@ def channel_video_performance(session: Session, channel_id: int, now: datetime |
         base_med = median(baseline) if baseline else None
 
         ratio = None
-        if views is not None and base_med and len(baseline) >= MIN_BASELINE_VIDEOS:
+        if not include_derived:
+            base_med = None
+            notes.append(DERIVED_DISABLED_NOTE)
+        elif views is not None and base_med and len(baseline) >= MIN_BASELINE_VIDEOS:
             ratio = round(views / base_med, 2)
         else:
             notes.append(f"baseline has {len(baseline)} mature videos (<{MIN_BASELINE_VIDEOS})")
-        if age is not None and age < MATURE_AFTER_DAYS:
+        if include_derived and age is not None and age < MATURE_AFTER_DAYS:
             notes.append("video younger than baseline videos; ratio understates it")
 
         snaps = latest[v.id]
@@ -103,7 +126,11 @@ def channel_video_performance(session: Session, channel_id: int, now: datetime |
             youtube_video_id=v.youtube_video_id, title=v.title, published_at=pub,
             age_days=round(age, 1) if age is not None else None, views=views,
             outlier_ratio=ratio, baseline_median_views=base_med, baseline_size=len(baseline),
-            daily_view_velocity=velocity, confidence=conf, notes=notes,
+            daily_view_velocity=velocity, channel_average_views=channel_avg,
+            confidence=conf, notes=notes,
         ))
-    out.sort(key=lambda p: (p.outlier_ratio is None, -(p.outlier_ratio or 0)))
+    if include_derived:
+        out.sort(key=lambda p: (p.outlier_ratio is None, -(p.outlier_ratio or 0)))
+    else:  # "sorted by views" is an acceptable metric
+        out.sort(key=lambda p: -(p.views or 0))
     return out

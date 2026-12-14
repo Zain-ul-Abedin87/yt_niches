@@ -24,7 +24,7 @@ def _make(session, views_by_age: list[tuple[int, float]]):
 def test_outlier_ratio_and_velocity(session):
     data = [(1000, 30 + i) for i in range(10)] + [(10000, 20)]
     ch = _make(session, data)
-    perf = channel_video_performance(session, ch.id, now=NOW)
+    perf = channel_video_performance(session, ch.id, now=NOW, include_derived=True)
     top = perf[0]
     assert top.views == 10000 and top.outlier_ratio == 10.0
     assert top.daily_view_velocity == 1000.0
@@ -33,7 +33,18 @@ def test_outlier_ratio_and_velocity(session):
 
 def test_thin_baseline_gives_no_ratio(session):
     ch = _make(session, [(500, 30), (700, 40), (90000, 2)])
-    perf = channel_video_performance(session, ch.id, now=NOW)
+    perf = channel_video_performance(session, ch.id, now=NOW, include_derived=True)
     assert all(p.outlier_ratio is None and p.confidence == "none" for p in perf)
     young = [p for p in perf if p.views == 90000][0]
     assert any("younger" in n for n in young.notes)
+
+
+def test_derived_metrics_off_by_default_keeps_acceptable_metrics(session):
+    data = [(1000, 30 + i) for i in range(10)] + [(10000, 20)]
+    ch = _make(session, data)
+    perf = channel_video_performance(session, ch.id, now=NOW)  # settings default: not approved
+    assert all(p.outlier_ratio is None and p.baseline_median_views is None for p in perf)
+    assert perf[0].views == 10000  # sorted by views
+    assert perf[0].daily_view_velocity == 1000.0  # subtraction/division: acceptable metric
+    assert perf[0].channel_average_views == round((10 * 1000 + 10000) / 11, 1)
+    assert any("III.E.4.h" in n for n in perf[0].notes)

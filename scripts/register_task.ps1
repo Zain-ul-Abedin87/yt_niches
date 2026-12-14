@@ -11,4 +11,4 @@ $Trigger = New-ScheduledTaskTrigger -Daily -At $Time
 $Settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -RunOnlyIfNetworkAvailable `
     -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Hours 2)
 Register-ScheduledTask -TaskName $TaskName -Action $Action -Trigger $Trigger -Settings $Settings -Force
-Write-Host "Registered '$TaskName' daily at $Time. Logs: $Root\logs\yti.log"
+Write-Host "Registered '$TaskName' daily at $Time. Logs: $Root\logs\yti-YYYY-MM-DD.log"

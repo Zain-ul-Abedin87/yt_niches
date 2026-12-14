@@ -5,12 +5,18 @@ and prints the pull command for any candidate that is missing.
 
     .\\.venv\\Scripts\\python.exe scripts\\benchmark_llm.py --out llm_benchmark.json
 
+Default candidate: qwen3:4b only (8B is not evaluated unless you pass it).
+
 What it measures per model (3 trials by default):
   - VRAM fit: size vs size_vram from /api/ps (100% GPU or spilled to CPU RAM)
   - load time, generation speed (eval_count / eval_duration)
   - JSON validity against the schema
   - grounding: every cited evidence ID exists, and every number in the
     output appears in the evidence (no invented statistics)
+  - response quality: 3 distinct ideas, sensible title length, a reason for
+    each, no clickbait/misleading phrases; generated text is saved for review
+  - GPU memory from nvidia-smi (part of the NVIDIA driver) before load, while
+    loaded and after unload, if nvidia-smi is on PATH
 The evidence is a SYNTHETIC fixture, not real YouTube data.
 """
 from __future__ import annotations
@@ -18,6 +24,8 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import shutil
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -106,8 +114,47 @@ def score_output(raw: str) -> dict[str, Any]:
     return result
 
 
+BANNED_PHRASES = ("you won't believe", "shocking", "gone wrong", "100% guaranteed", "secret they", "must watch")
+
+
+def quality_checks(raw: str) -> dict[str, Any]:
+    """Editorial checks on one response (pure, tested). Not a CTR prediction."""
+    out = {"distinct_titles": False, "title_lengths_ok": False, "reasons_present": False,
+           "no_banned_phrases": False, "titles": []}
+    try:
+        ideas = json.loads(raw)["ideas"]
+    except Exception:
+        return out
+    titles = [str(i.get("title", "")).strip() for i in ideas]
+    out["titles"] = titles
+    out["distinct_titles"] = len({t.lower() for t in titles}) == len(titles) == 3
+    out["title_lengths_ok"] = all(20 <= len(t) <= 100 for t in titles)
+    out["reasons_present"] = all(len(str(i.get("reason", "")).strip()) >= 15 for i in ideas)
+    low = " ".join(titles).lower()
+    out["no_banned_phrases"] = not any(b in low for b in BANNED_PHRASES)
+    out["passed"] = all(out[k] for k in ("distinct_titles", "title_lengths_ok", "reasons_present", "no_banned_phrases"))
+    return out
+
+
+def gpu_memory() -> dict[str, Any] | None:
+    """Reads nvidia-smi if present; never installs anything."""
+    exe = shutil.which("nvidia-smi")
+    if not exe:
+        return None
+    try:
+        line = subprocess.run(
+            [exe, "--query-gpu=name,memory.used,memory.total,driver_version", "--format=csv,noheader,nounits"],
+            capture_output=True, text=True, timeout=15, check=True).stdout.strip().splitlines()[0]
+        name, used, total, driver = [x.strip() for x in line.split(",")]
+        return {"gpu": name, "used_mib": int(used), "total_mib": int(total), "driver": driver}
+    except Exception as exc:  # report, don't crash the benchmark
+        return {"error": repr(exc)}
+
+
 def benchmark_model(http: httpx.Client, base: str, model: str, trials: int, num_ctx: int) -> dict[str, Any]:
     runs = []
+    vram_before = gpu_memory()
+    vram_loaded = None
     for i in range(trials):
         t0 = time.perf_counter()
         r = http.post(f"{base}/api/chat", json={
@@ -125,7 +172,11 @@ def benchmark_model(http: httpx.Client, base: str, model: str, trials: int, num_
             "load_s": round((body.get("load_duration") or 0) / 1e9, 2),
             "tokens_per_s": round(body["eval_count"] / eval_s, 1) if eval_s else None,
             "score": score_output(body.get("message", {}).get("content", "")),
+            "quality": quality_checks(body.get("message", {}).get("content", "")),
+            "response": body.get("message", {}).get("content", "")[:4000],
         })
+        if vram_loaded is None:
+            vram_loaded = gpu_memory()
     ps = http.get(f"{base}/api/ps").json().get("models", [])
     loaded = next((m for m in ps if m.get("name") == model or m.get("model") == model), None)
     fit = None
@@ -135,11 +186,15 @@ def benchmark_model(http: httpx.Client, base: str, model: str, trials: int, num_
                "quantization": (loaded.get("details") or {}).get("quantization_level")}
     # Free the VRAM before the next model.
     http.post(f"{base}/api/chat", json={"model": model, "messages": [], "keep_alive": 0})
+    time.sleep(2)
+    vram_after = gpu_memory()
     speeds = [r["tokens_per_s"] for r in runs if r["tokens_per_s"]]
     return {
         "model": model, "num_ctx": num_ctx, "memory_fit": fit, "runs": runs,
         "median_tokens_per_s": sorted(speeds)[len(speeds) // 2] if speeds else None,
-        "grounded_runs": sum(r["score"]["grounded"] for r in runs), "trials": trials,
+        "grounded_runs": sum(r["score"]["grounded"] for r in runs),
+        "quality_passed_runs": sum(bool(r["quality"].get("passed")) for r in runs), "trials": trials,
+        "nvidia_smi": {"before_load": vram_before, "while_loaded": vram_loaded, "after_unload": vram_after},
     }
 
 
@@ -147,6 +202,8 @@ def verdict(res: dict[str, Any], min_tps: float) -> str:
     fit = res.get("memory_fit") or {}
     if res["grounded_runs"] < res["trials"]:
         return "REJECT: not grounded in every trial"
+    if res.get("quality_passed_runs", res["trials"]) < res["trials"]:
+        return "REJECT: failed editorial quality checks"
     if (res["median_tokens_per_s"] or 0) < min_tps:
         return f"REJECT: slower than {min_tps} tokens/s"
     if fit.get("gpu_percent", 0) < 100:
