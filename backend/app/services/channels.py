@@ -1,0 +1,109 @@
+"""Module 01: add and manage owned channels by URL (no OAuth)."""
+from __future__ import annotations
+
+import logging
+from typing import Any
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from ..collectors.youtube_client import YouTubeClient
+from ..collectors.youtube_url import RefKind, parse_youtube_reference
+from ..models import Channel, ChannelSnapshot, utcnow
+from .parsing import best_thumbnail, parse_dt, parse_int
+
+log = logging.getLogger(__name__)
+
+
+class ChannelNotFound(LookupError):
+    pass
+
+
+def resolve_channel_resource(client: YouTubeClient, raw_url: str) -> dict[str, Any]:
+    ref = parse_youtube_reference(raw_url)
+    item: dict[str, Any] | None = None
+    if ref.kind is RefKind.CHANNEL_ID:
+        items = client.channels_by_ids([ref.value])
+        item = items[0] if items else None
+    elif ref.kind is RefKind.HANDLE:
+        item = client.channel_by_handle(ref.value)
+    elif ref.kind is RefKind.LEGACY_USERNAME:
+        item = client.channel_by_username(ref.value)
+    elif ref.kind is RefKind.CUSTOM_URL:
+        # The API has no lookup for /c/ URLs. Many custom names match the handle,
+        # so try that (1 unit) rather than a 100-unit search.
+        item = client.channel_by_handle("@" + ref.value)
+        if item is None:
+            raise ChannelNotFound(
+                f"/c/{ref.value} can't be resolved by the API. Paste the channel's @handle "
+                "or /channel/UC... URL instead."
+            )
+    elif ref.kind is RefKind.VIDEO_ID:
+        videos = client.videos_by_ids([ref.value])
+        if videos:
+            cid = videos[0]["snippet"]["channelId"]
+            items = client.channels_by_ids([cid])
+            item = items[0] if items else None
+    if item is None:
+        raise ChannelNotFound(f"No public channel found for {raw_url!r}")
+    return item
+
+
+def apply_channel_resource(channel: Channel, item: dict[str, Any]) -> None:
+    sn = item.get("snippet") or {}
+    channel.title = sn.get("title") or channel.title or "(untitled)"
+    channel.description = sn.get("description")
+    channel.handle = sn.get("customUrl") or channel.handle
+    channel.channel_created_at = parse_dt(sn.get("publishedAt"))
+    channel.country = sn.get("country")
+    channel.default_language = sn.get("defaultLanguage")
+    channel.thumbnail_url = best_thumbnail(sn)
+    uploads = ((item.get("contentDetails") or {}).get("relatedPlaylists") or {}).get("uploads")
+    channel.uploads_playlist_id = uploads or channel.uploads_playlist_id
+
+
+def snapshot_from_resource(item: dict[str, Any]) -> ChannelSnapshot:
+    st = item.get("statistics") or {}
+    hidden = bool(st.get("hiddenSubscriberCount"))
+    return ChannelSnapshot(
+        collected_at=utcnow(),
+        subscriber_count=None if hidden else parse_int(st.get("subscriberCount")),
+        subscriber_count_hidden=hidden,
+        view_count=parse_int(st.get("viewCount")),
+        video_count=parse_int(st.get("videoCount")),
+    )
+
+
+def add_owned_channel(
+    session: Session,
+    client: YouTubeClient,
+    raw_url: str,
+    *,
+    category_label: str | None = None,
+    niche_label: str | None = None,
+    target_markets: str | None = None,
+) -> tuple[Channel, bool]:
+    """Returns (channel, created). Re-adding an existing channel updates it."""
+    item = resolve_channel_resource(client, raw_url)
+    yt_id = item["id"]
+    channel = session.scalar(select(Channel).where(Channel.youtube_channel_id == yt_id))
+    created = channel is None
+    if channel is None:
+        channel = Channel(youtube_channel_id=yt_id, title="", source_url=raw_url)
+        session.add(channel)
+    channel.is_owned = True
+    channel.tracking_status = "owned"
+    channel.is_enabled = True
+    if category_label is not None:
+        channel.category_label = category_label
+    if niche_label is not None:
+        channel.niche_label = niche_label
+    if target_markets is not None:
+        channel.target_markets = target_markets
+    apply_channel_resource(channel, item)
+    channel.snapshots.append(snapshot_from_resource(item))
+    channel.last_scanned_at = utcnow()
+    session.flush()
+    log.info("channel added" if created else "channel refreshed",
+             extra={"data": {"channel_id": yt_id, "title": channel.title}})
+    return channel, created

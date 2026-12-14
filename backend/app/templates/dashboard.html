@@ -1,0 +1,38 @@
+{% extends "base.html" %}{% block body %}
+<h1>YouTube Intelligence Engine <span class="muted">Phase 1</span></h1>
+{% if msg %}<p class="msg">{{ msg }}</p>{% endif %}
+{% if not has_key %}<p class="msg">No API key configured. Set YTI_YOUTUBE_API_KEY in .env.</p>{% endif %}
+<p class="muted">API quota today (Pacific day):
+{% for b, q in quota.items() %}{{ b }} {{ q.used }}/{{ q.budget }} units{% if not loop.last %} · {% endif %}{% endfor %}</p>
+
+<h2>Add a channel you own</h2>
+<form method="post" action="/ui/channels">
+  <input name="url" placeholder="https://www.youtube.com/@handle" size="40" required>
+  <input name="niche_label" placeholder="niche (optional)">
+  <input name="target_markets" placeholder="US,UK (optional)">
+  <button>Add</button>
+</form>
+<p class="muted">Accepts @handle, /channel/UC…, /user/…, or any video/Shorts URL. Public data only, no Google login.</p>
+
+<h2>Channels</h2>
+<table><tr><th>Channel</th><th>Created</th><th>Country</th><th class="num">Subscribers*</th><th class="num">Views</th><th class="num">Videos</th><th>Last scan</th><th></th></tr>
+{% for c in channels %}{% set s = c.snapshots[-1] if c.snapshots else None %}
+<tr><td><a href="/channels/{{ c.id }}">{{ c.title }}</a><br><span class="muted">{{ c.handle or c.youtube_channel_id }}{% if c.niche_label %} · {{ c.niche_label }}{% endif %}</span></td>
+<td>{{ c.channel_created_at.date() if c.channel_created_at else "—" }}</td>
+<td>{{ c.country or "not declared" }}</td>
+<td class="num">{% if s and s.subscriber_count_hidden %}hidden{% elif s and s.subscriber_count is not none %}{{ "{:,}".format(s.subscriber_count) }}{% else %}—{% endif %}</td>
+<td class="num">{{ "{:,}".format(s.view_count) if s and s.view_count is not none else "—" }}</td>
+<td class="num">{{ s.video_count if s and s.video_count is not none else "—" }}</td>
+<td class="muted">{{ c.last_scanned_at.strftime("%Y-%m-%d %H:%M") if c.last_scanned_at else "never" }}</td>
+<td><form class="inline" method="post" action="/ui/channels/{{ c.id }}/toggle"><button>{{ "Disable" if c.is_enabled else "Enable" }}</button></form></td></tr>
+{% else %}<tr><td colspan="8" class="muted">No channels yet.</td></tr>{% endfor %}
+</table>
+<p class="muted">*YouTube rounds public subscriber counts down to 3 significant figures.</p>
+
+<form method="post" action="/ui/collect"><button>Run collection now</button></form>
+
+<h2>Recent jobs</h2>
+<table><tr><th>#</th><th>Type</th><th>Status</th><th>Started (UTC)</th><th class="num">Items</th><th>Errors</th></tr>
+{% for j in jobs %}<tr><td>{{ j.id }}</td><td>{{ j.job_type }}</td><td>{{ j.status }}</td><td>{{ j.started_at.strftime("%Y-%m-%d %H:%M") }}</td><td class="num">{{ j.items_processed }}</td><td class="muted">{{ j.error_summary or "" }}</td></tr>
+{% else %}<tr><td colspan="6" class="muted">No jobs yet.</td></tr>{% endfor %}</table>
+{% endblock %}

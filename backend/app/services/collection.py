@@ -1,0 +1,185 @@
+"""Daily public-data collection for tracked channels (Phase 1).
+
+Cost per run, with N enabled channels and K recent uploads each:
+  channels.list      ceil(N/50) units
+  playlistItems.list N * ceil(K/50) units
+  videos.list        ceil(N*K/50) units
+With 10 channels and K=50 that is about 21 units. No search.list is used.
+"""
+from __future__ import annotations
+
+import json
+import logging
+from dataclasses import dataclass, field
+from datetime import timedelta
+
+from sqlalchemy import delete, select
+from sqlalchemy.orm import Session
+
+from ..collectors.quota import QuotaBudgetExceeded, QuotaExhaustedByGoogle
+from ..collectors.youtube_client import YouTubeApiError, YouTubeClient
+from ..models import Channel, ChannelSnapshot, ResearchJob, Video, VideoSnapshot, utcnow
+from .channels import apply_channel_resource, snapshot_from_resource
+from .parsing import SHORTS_MAX_SECONDS, parse_dt, parse_duration, parse_int
+
+log = logging.getLogger(__name__)
+
+# Re-running the job within this window refreshes metadata but does not add
+# a duplicate snapshot.
+MIN_SNAPSHOT_INTERVAL = timedelta(hours=20)
+STALE_JOB_AFTER = timedelta(hours=6)
+
+
+class JobAlreadyRunning(RuntimeError):
+    pass
+
+
+@dataclass
+class CollectionResult:
+    job_id: int
+    status: str
+    channels_scanned: int = 0
+    videos_seen: int = 0
+    new_videos: int = 0
+    video_snapshots_added: int = 0
+    snapshots_purged: int = 0
+    errors: list[str] = field(default_factory=list)
+
+
+def _start_job(session: Session, job_type: str) -> ResearchJob:
+    now = utcnow()
+    running = session.scalars(
+        select(ResearchJob).where(ResearchJob.job_type == job_type, ResearchJob.status == "running")
+    ).all()
+    for job in running:
+        started = job.started_at if job.started_at.tzinfo else job.started_at.replace(tzinfo=now.tzinfo)
+        if now - started < STALE_JOB_AFTER:
+            raise JobAlreadyRunning(f"{job_type} job #{job.id} is already running (started {started}).")
+        job.status = "failed"
+        job.finished_at = now
+        job.error_summary = "Marked failed: process died or was interrupted."
+    job = ResearchJob(job_type=job_type, status="running", started_at=now)
+    session.add(job)
+    session.commit()
+    return job
+
+
+def _latest_snapshot_time(session: Session, model, fk_col, fk_value):
+    return session.scalar(
+        select(model.collected_at).where(fk_col == fk_value).order_by(model.collected_at.desc()).limit(1)
+    )
+
+
+def _is_recent(ts, now) -> bool:
+    if ts is None:
+        return False
+    if ts.tzinfo is None:
+        ts = ts.replace(tzinfo=now.tzinfo)
+    return now - ts < MIN_SNAPSHOT_INTERVAL
+
+
+def upsert_video(session: Session, channel: Channel, item: dict, now) -> tuple[Video, bool]:
+    vid = item["id"]
+    video = session.scalar(select(Video).where(Video.youtube_video_id == vid))
+    created = video is None
+    if video is None:
+        video = Video(youtube_video_id=vid, channel_id=channel.id, title="", first_seen_at=now)
+        session.add(video)
+    sn = item.get("snippet") or {}
+    cd = item.get("contentDetails") or {}
+    video.title = sn.get("title") or video.title
+    video.description = sn.get("description")
+    video.published_at = parse_dt(sn.get("publishedAt"))
+    video.duration_seconds = parse_duration(cd.get("duration"))
+    video.is_short_guess = (
+        video.duration_seconds <= SHORTS_MAX_SECONDS if video.duration_seconds is not None else None
+    )
+    tags = sn.get("tags")
+    video.tags = json.dumps(tags) if tags else None
+    video.category_id = sn.get("categoryId")
+    video.default_language = sn.get("defaultLanguage")
+    video.default_audio_language = sn.get("defaultAudioLanguage")
+    video.live_broadcast_content = sn.get("liveBroadcastContent")
+    video.last_updated_at = now
+    session.flush()
+    return video, created
+
+
+def purge_old_snapshots(session: Session, retention_days: int) -> int:
+    cutoff = utcnow() - timedelta(days=retention_days)
+    n1 = session.execute(delete(VideoSnapshot).where(VideoSnapshot.collected_at < cutoff)).rowcount or 0
+    n2 = session.execute(delete(ChannelSnapshot).where(ChannelSnapshot.collected_at < cutoff)).rowcount or 0
+    return n1 + n2
+
+
+def collect_tracked_channels(
+    session: Session,
+    client: YouTubeClient,
+    *,
+    recent_uploads: int = 50,
+    retention_days: int = 30,
+) -> CollectionResult:
+    job = _start_job(session, "collect_tracked_channels")
+    result = CollectionResult(job_id=job.id, status="running")
+    now = utcnow()
+    try:
+        channels = session.scalars(select(Channel).where(Channel.is_enabled.is_(True))).all()
+        by_yt_id = {c.youtube_channel_id: c for c in channels}
+
+        # 1) Refresh channel metadata + statistics in one batched call per 50.
+        for item in client.channels_by_ids(list(by_yt_id)):
+            ch = by_yt_id[item["id"]]
+            apply_channel_resource(ch, item)
+            if not _is_recent(_latest_snapshot_time(session, ChannelSnapshot, ChannelSnapshot.channel_id, ch.id), now):
+                ch.snapshots.append(snapshot_from_resource(item))
+            ch.last_scanned_at = now
+        session.commit()
+
+        # 2) Per channel: recent upload IDs, then batched video details.
+        for ch in channels:
+            if not ch.uploads_playlist_id:
+                result.errors.append(f"{ch.title}: no uploads playlist")
+                continue
+            try:
+                ids = client.playlist_video_ids(ch.uploads_playlist_id, recent_uploads)
+                for item in client.videos_by_ids(ids):
+                    video, created = upsert_video(session, ch, item, now)
+                    result.videos_seen += 1
+                    result.new_videos += int(created)
+                    if not _is_recent(_latest_snapshot_time(session, VideoSnapshot, VideoSnapshot.video_id, video.id), now):
+                        st = item.get("statistics") or {}
+                        session.add(VideoSnapshot(
+                            video_id=video.id, collected_at=now,
+                            view_count=parse_int(st.get("viewCount")),
+                            like_count=parse_int(st.get("likeCount")),
+                            comment_count=parse_int(st.get("commentCount")),
+                        ))
+                        result.video_snapshots_added += 1
+                session.commit()
+                result.channels_scanned += 1
+            except YouTubeApiError as exc:
+                session.rollback()
+                result.errors.append(f"{ch.title}: {exc}")
+                log.warning("channel collection failed", extra={"data": {"channel": ch.youtube_channel_id, "err": str(exc)}})
+
+        result.snapshots_purged = purge_old_snapshots(session, retention_days)
+        result.status = "partial" if result.errors else "succeeded"
+    except (QuotaBudgetExceeded, QuotaExhaustedByGoogle) as exc:
+        session.rollback()
+        result.status = "partial"
+        result.errors.append(f"Quota stop: {exc}")
+    except Exception as exc:
+        session.rollback()
+        result.status = "failed"
+        result.errors.append(repr(exc))
+        log.exception("collection failed")
+    finally:
+        job = session.get(ResearchJob, result.job_id)
+        assert job is not None
+        job.status = result.status
+        job.finished_at = utcnow()
+        job.items_processed = result.videos_seen
+        job.error_summary = "\n".join(result.errors) or None
+        job.detail_json = json.dumps({k: v for k, v in result.__dict__.items() if k != "errors"})
+        session.commit()
+    return result

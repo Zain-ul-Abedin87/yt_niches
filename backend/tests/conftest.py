@@ -1,0 +1,115 @@
+from __future__ import annotations
+
+import os
+
+os.environ.setdefault("YTI_YOUTUBE_API_KEY", "test-key")
+os.environ["YTI_DATABASE_URL"] = "sqlite:///:memory:"
+
+import logging
+
+import httpx
+import pytest
+from sqlalchemy.pool import StaticPool
+from sqlalchemy import create_engine
+
+from backend.app import db as dbmod
+from backend.app.collectors.quota import QuotaTracker
+from backend.app.collectors.youtube_client import YouTubeClient
+from backend.app.db import Base
+
+
+logging.getLogger("httpx").setLevel(logging.WARNING)
+
+
+@pytest.fixture(autouse=True)
+def engine():
+    eng = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    Base.metadata.create_all(eng)
+    dbmod.set_engine(eng)
+    yield eng
+    eng.dispose()
+
+
+@pytest.fixture
+def session(engine):
+    from sqlalchemy.orm import sessionmaker
+    s = sessionmaker(bind=engine, expire_on_commit=False)()
+    yield s
+    s.close()
+
+
+class FakeYouTube:
+    """Routes httpx requests to canned API responses and records calls."""
+
+    def __init__(self):
+        self.channels: dict[str, dict] = {}
+        self.handles: dict[str, str] = {}
+        self.playlists: dict[str, list[str]] = {}
+        self.videos: dict[str, dict] = {}
+        self.calls: list[tuple[str, dict]] = []
+        self.fail_next: list[tuple[int, str]] = []
+
+    def handler(self, request: httpx.Request) -> httpx.Response:
+        resource = request.url.path.rsplit("/", 1)[-1]
+        p = dict(request.url.params)
+        self.calls.append((resource, p))
+        if self.fail_next:
+            status, reason = self.fail_next.pop(0)
+            return httpx.Response(status, json={"error": {"message": reason, "errors": [{"reason": reason}]}})
+        if resource == "channels":
+            if "forHandle" in p:
+                cid = self.handles.get(p["forHandle"].lstrip("@").lower())
+                items = [self.channels[cid]] if cid else []
+            elif "forUsername" in p:
+                items = []
+            else:
+                items = [self.channels[i] for i in p["id"].split(",") if i in self.channels]
+            return httpx.Response(200, json={"items": items})
+        if resource == "playlistItems":
+            ids = self.playlists.get(p["playlistId"], [])
+            start = int(p.get("pageToken") or 0)
+            n = int(p["maxResults"])
+            page = ids[start:start + n]
+            body = {"items": [{"contentDetails": {"videoId": v}} for v in page]}
+            if start + n < len(ids):
+                body["nextPageToken"] = str(start + n)
+            return httpx.Response(200, json=body)
+        if resource == "videos":
+            return httpx.Response(200, json={"items": [self.videos[i] for i in p["id"].split(",") if i in self.videos]})
+        return httpx.Response(404, json={"error": {"message": "nope", "errors": [{"reason": "notFound"}]}})
+
+    # builders
+    def add_channel(self, cid: str, handle: str, subs: str | None = "1230", hidden=False, country="US"):
+        stats = {"viewCount": "50000", "videoCount": "3", "hiddenSubscriberCount": hidden}
+        if subs is not None and not hidden:
+            stats["subscriberCount"] = subs
+        self.channels[cid] = {
+            "id": cid,
+            "snippet": {"title": f"Channel {handle}", "customUrl": f"@{handle}",
+                        "publishedAt": "2024-03-01T12:00:00Z", "country": country, "thumbnails": {}},
+            "statistics": stats,
+            "contentDetails": {"relatedPlaylists": {"uploads": "UU" + cid[2:]}},
+        }
+        self.handles[handle.lower()] = cid
+        self.playlists.setdefault("UU" + cid[2:], [])
+
+    def add_video(self, cid: str, vid: str, views: int, published: str, duration="PT8M5S"):
+        self.videos[vid] = {
+            "id": vid,
+            "snippet": {"channelId": cid, "title": f"Video {vid}", "publishedAt": published,
+                        "tags": ["a", "b"], "categoryId": "28"},
+            "statistics": {"viewCount": str(views), "likeCount": "10", "commentCount": "2"},
+            "contentDetails": {"duration": duration},
+        }
+        self.playlists["UU" + cid[2:]].insert(0, vid)
+
+
+@pytest.fixture
+def fake():
+    return FakeYouTube()
+
+
+@pytest.fixture
+def client(fake):
+    http = httpx.Client(transport=httpx.MockTransport(fake.handler))
+    return YouTubeClient("test-key", QuotaTracker(daily_budget=1000), http=http, backoff_seconds=0)
