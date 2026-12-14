@@ -37,6 +37,9 @@ class Settings(BaseSettings):
     # Hard cap on scheduled searches per run (each is 1 unit of the 100/day search bucket).
     discovery_max_queries_per_run: int = Field(default=20, ge=0, le=100)
     weekly_report_weekday: int = Field(default=0, ge=0, le=6)  # 0 = Monday
+    # Your clock, for "which day is it" decisions in the daily run (weekly report day,
+    # one set of reports per day). Pakistan: 5 (no daylight saving). Not used for API dates.
+    local_utc_offset_hours: float = Field(default=0, ge=-12, le=14)
     # ---- Local MCP server -------------------------------------------------
     # Read-only unless this is true. Write tools: create_research_note,
     # discover_emerging_channels (spends quota), generate_research_report.

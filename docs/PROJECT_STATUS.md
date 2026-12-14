@@ -9,7 +9,7 @@ Each column means exactly this:
 - **Live validated**: run against the real YouTube API with the owner's key. Only the owner's PC has the key, and **nothing below is live validated yet.**
 - **Awaiting approval**: blocked on Google or on the owner.
 
-Test suite: 188 tests passing on Python 3.12.3 and 3.13.18 (at commit time).
+Test suite: 190 tests passing on Python 3.12.3 and 3.13.18 (at commit time).
 
 ## Feature matrix
 
@@ -64,9 +64,10 @@ Three independent reviews (security and policy, backend, dashboard) found no der
   - import converts time zones to UTC;
   - MCP lookups are exact matches, and its lists are capped at 200.
 
+- **Reports once per day:** a second `daily` run on the same day no longer stores a second copy of that day's reports. A new emerging-channels report is still built when new channels turn up.
+- **Your day, not UTC:** the weekly report day and "same day" follow `YTI_LOCAL_UTC_OFFSET_HOURS`. Set it to 5 in `.env` for Pakistan.
+
 Known and not changed:
-- Running `daily` twice in one day stores two copies of that day's reports.
-- The weekly report uses the UTC weekday.
 - The end-of-run VACUUM can report "database is locked" if another program holds a long read; the run then shows partial.
 
 ## Windows fixes (2026-12-14), to confirm on your PC
@@ -103,7 +104,8 @@ What only your PC can confirm: the exact error you saw, that `backup` and `expor
 7. Run `.venv\Scripts\python -m backend.app.cli backup` once by hand. It cleans the backups the old script made, which can hold API data older than 30 days. Check that it prints no FAILED line.
 8. Run `.venv\Scripts\python -m backend.app.cli export-user-data` once and check that the counts it prints match what you entered (channels you labelled, queries, notes).
 9. Optional: on Keyword Research, save one of your searches for several markets ("Same search in several English-speaking markets") and run it. Each market costs 1 search unit per run. Check that the per-market page shows results for each country.
-10. Re-register the scheduled task if it was registered before 2026-12-14. `run_daily.ps1` now calls `daily` instead of `collect`; the task itself doesn't need changing, because it calls the script.
+10. Add `YTI_LOCAL_UTC_OFFSET_HOURS=5` to `.env` so the weekly report lands on your Monday, not UTC's.
+11. Re-register the scheduled task if it was registered before 2026-12-14. `run_daily.ps1` now calls `daily` instead of `collect`; the task itself doesn't need changing, because it calls the script.
 
 ## Waiting on decisions
 

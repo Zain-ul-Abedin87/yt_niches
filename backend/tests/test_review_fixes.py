@@ -288,3 +288,27 @@ def test_channel_missing_from_api_skips_its_uploads(session, client, fake):
 def test_import_converts_offset_timestamps_to_utc():
     from backend.app.services.user_data import _parse_ts
     assert _parse_ts("2026-12-14T10:00:00+05:00", "x") == datetime(2026, 12, 14, 5, 0, tzinfo=timezone.utc)
+
+
+def test_second_daily_run_same_day_does_not_duplicate_reports(session, client, fake):
+    from backend.app.models import Report
+    from backend.app.services.automation import run_daily
+    fake.add_channel(OWN, "mine")
+    add_owned_channel(session, client, "@mine")
+    run_daily(session, client, get_settings(), weekly_report=True)
+    out = run_daily(session, client, get_settings(), weekly_report=True)
+    assert out["steps"]["report:daily_research"]["note"].startswith("already built today")
+    assert session.scalar(select(func.count()).select_from(Report).where(Report.report_type == "quota")) == 1
+
+
+def test_weekly_report_day_uses_local_offset(session, client, fake, monkeypatch):
+    from backend.app.services.automation import run_daily
+    monkeypatch.setenv("YTI_LOCAL_UTC_OFFSET_HOURS", "5")
+    monkeypatch.setenv("YTI_WEEKLY_REPORT_WEEKDAY", "0")
+    get_settings.cache_clear()
+    try:
+        # Sunday 20:00 UTC is Monday 01:00 in Pakistan.
+        out = run_daily(session, None, get_settings(), now=datetime(2026, 12, 13, 20, 0, tzinfo=timezone.utc))
+    finally:
+        get_settings.cache_clear()
+    assert {r["type"] for r in out["reports"]} >= {"weekly_competitor", "quota"}
