@@ -9,7 +9,7 @@ Each column means exactly this:
 - **Live validated**: run against the real YouTube API with the owner's key. Only the owner's PC has the key, and **nothing below is live validated yet.**
 - **Awaiting approval**: blocked on Google or on the owner.
 
-Test suite: 158 tests passing on Python 3.12.3 and 3.13.18 (at commit time).
+Test suite: 188 tests passing on Python 3.12.3 and 3.13.18 (at commit time).
 
 ## Feature matrix
 
@@ -43,6 +43,32 @@ Test suite: 158 tests passing on Python 3.12.3 and 3.13.18 (at commit time).
 | Market research: one typed search stored per English-speaking market (US, GB, CA, AU, NZ, IE; `regionCode`), side-by-side latest results per market (Keyword Research page, `/api/discovery/markets`, `add-query --markets`, `compare-markets`, MCP `compare_search_markets`) | yes | yes | yes (mocked API; real CLI subprocesses) | **no**: never run against the live API | — |
 | Privacy policy page (III.A.2) + accept-before-use gate | yes (`/privacy`, footer link on every page) | yes | yes: gate redirects until accepted; `/api` stays open; no response sets a cookie | no | owner: read and edit the text before any Google audit |
 
+## Review fixes (2026-12-14)
+
+Three independent reviews (security and policy, backend, dashboard) found no derived metric and no key leak. They did find these, now fixed, each with a test in `backend/tests/test_review_fixes.py`:
+
+- **Retention:** the 30-day rule used to be skipped whenever collection stopped early (quota, bad key, network). It now always runs, and `cli daily` applies it first, even without an API key. The setting can't exceed 30.
+- **Discovery:** a quota stop or one bad search used to lose the channels that the earlier searches had found, and stop the searches after it. Scheduled searches now rotate oldest first, so a per-run cap can't starve the same ones every day.
+- **"Any region" / "no date filter"** were silently stored as US / en / 30 days.
+- **Exit codes:** `cli daily` now exits 1 (failed) when nothing reached YouTube, for example a dead key, instead of 2 (partial). Known errors print one line instead of a traceback.
+- **Dashboard safety:** the `back` form field could redirect to another site; a note's source link could be `javascript:`; a video title could inject a link into a report. All closed.
+- **Dashboard usability:**
+  - buttons now follow the channel's state (Stop tracking, Restore);
+  - bad numbers and blank fields get a plain message;
+  - "run" on a missing search says not found;
+  - the on/off switch only works for your own channels.
+- **Ordering:** with derived metrics off, videos are listed newest first, no longer by view count (POLICY_COMPLIANCE row 8).
+- **Other fixes:**
+  - a note on a video that retention deletes becomes a general note, instead of attaching to a later video;
+  - a channel the API no longer returns is reported, and its uploads aren't requested;
+  - import converts time zones to UTC;
+  - MCP lookups are exact matches, and its lists are capped at 200.
+
+Known and not changed:
+- Running `daily` twice in one day stores two copies of that day's reports.
+- The weekly report uses the UTC weekday.
+- The end-of-run VACUUM can report "database is locked" if another program holds a long read; the run then shows partial.
+
 ## Windows fixes (2026-12-14), to confirm on your PC
 
 Four faults were reproduced on Linux with a database folder named like `D:\!Zain #1 %x`, and fixed. Each has a test in `backend/tests/test_windows_paths.py` that fails without the fix.
@@ -61,6 +87,7 @@ What only your PC can confirm: the exact error you saw, that `backup` and `expor
   `.venv\Scripts\python scripts\validate_live.py --key-env YTI_YOUTUBE_API_KEY --out day1.json '@SurvivalPulseZone' '@TheSurvivalLegacy'`
   (quote the handles in PowerShell; see the script's docstring).
 - **Day 2: not done.** Run the same command again 20+ hours after Day 1, with the same `--db`, as the script specifies. Don't shorten the wait.
+- `day1.json`, `day2.json` and the validation database hold API data that the tool does not clean up. Delete them within 30 days of the run.
 - Nothing in this repo was run against the live API from the cloud session. All "integration tested" results use a mocked API.
 
 ## Your next steps (in order)

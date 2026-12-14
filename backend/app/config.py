@@ -23,7 +23,7 @@ class Settings(BaseSettings):
     # YouTube API Developer Policies: non-authorized statistics may not be kept
     # longer than 30 days unless Google approves you under the derived-metrics
     # policy. Snapshots older than this are purged on every run.
-    snapshot_retention_days: int = Field(default=30, ge=1)
+    snapshot_retention_days: int = Field(default=30, ge=1, le=30)  # III.E.4: never more than 30
     # Developer Policies III.E.4.h forbids creating "new or derived data or
     # metrics" unless Google approves the client (III.L, derived-metrics
     # amendment). Keep False until approval is confirmed in writing.

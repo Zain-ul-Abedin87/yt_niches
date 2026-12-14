@@ -43,7 +43,20 @@ def _safe_console() -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
+    """Known user-facing errors (no API key, a bad value, a missing record) print one line,
+    not a traceback. Exit code 1, as before."""
     _safe_console()
+    from .collectors.youtube_client import MissingApiKey
+    from .services.discovery import InvalidQuery
+    from .services.research import ResearchError
+    try:
+        return _main(argv)
+    except (MissingApiKey, InvalidQuery, ResearchError, LookupError, ValueError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+
+
+def _main(argv: list[str] | None) -> int:
     parser = argparse.ArgumentParser(prog="yti")
     sub = parser.add_subparsers(dest="cmd", required=True)
     a = sub.add_parser("add-channel", help="Add a channel you own by URL")
@@ -161,6 +174,19 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd in ("add-query", "list-queries", "compare-markets", "report"):
         return _offline(args)
 
+    if args.cmd == "daily":
+        from .collectors.youtube_client import MissingApiKey
+        from .services.automation import run_daily
+        try:
+            client = build_client(settings)
+        except MissingApiKey as exc:  # retention, reports and compaction still run
+            client = None
+            print(f"warning: {exc} Only the steps that need no API will run.", file=sys.stderr)
+        with session_scope() as s:
+            r = run_daily(s, client, settings, weekly_report=args.weekly_report)
+        print(json.dumps(r, indent=2, default=str))
+        return {"succeeded": 0, "partial": 2}.get(r["status"], 1)
+
     client = build_client(settings)
     if args.cmd == "seed-profiles":
         from pathlib import Path
@@ -183,13 +209,6 @@ def main(argv: list[str] | None = None) -> int:
         with session_scope() as s:
             print(f"Observed {refresh_observed_channels(s, client)} channels.")
         return 0
-
-    if args.cmd == "daily":
-        from .services.automation import run_daily
-        with session_scope() as s:
-            r = run_daily(s, client, settings, weekly_report=args.weekly_report)
-        print(json.dumps(r, indent=2, default=str))
-        return 0 if r["status"] == "succeeded" else 2
 
     if args.cmd == "add-channel":
         from .services.channels import add_owned_channel

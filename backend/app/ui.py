@@ -39,11 +39,12 @@ from .services.markets import (
 from .services.reports import REPORT_TYPES, build_report
 from .services.research import (
     PROFILE_FIELDS, RELATIONSHIP_TYPES, add_note, add_relationship, classify_channel, create_topic,
-    get_profile, notes_for, relationships_for, remove_relationship, review_channel, upsert_profile,
+    get_profile, is_web_url, notes_for, relationships_for, remove_relationship, review_channel, upsert_profile,
 )
 from .services.runtime import build_client, build_quota
 
 templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
+templates.env.tests["weburl"] = is_web_url  # {% if url is weburl %}: only http(s) becomes a link
 
 NAV = [
     ("/", "Overview"), ("/my-channels", "My Channels"), ("/competitors", "Competitors"),
@@ -66,7 +67,7 @@ def render_markdown(md: str) -> Markup:
     out, in_list, in_table = [], False, False
     for raw in md.splitlines():
         line = html.escape(raw, quote=False)
-        line = _LINK.sub(lambda m: f'<a href="{html.escape(m.group(2))}" rel="noopener">{m.group(1)}</a>', line)
+        line = _LINK.sub(lambda m: f'<a href="{html.escape(html.unescape(m.group(2)))}" rel="noopener">{m.group(1)}</a>', line)
         line = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", line)
         if line.startswith("|"):
             cells = [c.strip() for c in line.strip("|").split("|")]
@@ -103,7 +104,27 @@ def render_markdown(md: str) -> Markup:
     return Markup("\n".join(out))
 
 
+def _local_path(path: str | None, default: str = "/") -> str:
+    """Only same-site paths: "/x" yes; "https://…", "//host", "/\\host", "javascript:" no."""
+    p = (path or "").strip()
+    if not p.startswith("/") or p.startswith(("//", "/\\")) or any(c in p for c in "\r\n"):
+        return default
+    return p
+
+
+def _opt_int(value: str | None, label: str) -> int | None:
+    """Blank -> None; a whole number -> int; anything else -> a plain-language error."""
+    v = (value or "").strip()
+    if not v:
+        return None
+    try:
+        return int(v)
+    except ValueError:
+        raise ValueError(f"{label} must be a whole number (got {v[:40]!r})") from None
+
+
 def _back(path: str, msg: str | None = None) -> RedirectResponse:
+    path = _local_path(path)
     sep = "&" if "?" in path else "?"
     return RedirectResponse(f"{path}{sep}msg={quote(msg[:300])}" if msg else path, status_code=303)
 
@@ -425,8 +446,8 @@ def ui_add_relationship(owned_channel_id: int = Form(...), other_channel_id: int
 
 @router.post("/ui/relationships/{rel_id}/delete")
 def ui_delete_relationship(rel_id: int, back: str = Form("/competitors"), session: Session = Depends(get_session)):
-    remove_relationship(session, rel_id)
-    return _back(back, "Relationship removed")
+    removed = remove_relationship(session, rel_id)
+    return _back(back, "Relationship removed" if removed else "Relationship not found (already removed?)")
 
 
 @router.post("/ui/notes")
@@ -434,7 +455,7 @@ def ui_add_note(body: str = Form(...), subject_type: str = Form("general"), subj
                 kind: str = Form("note"), source_url: str = Form(""), back: str = Form("/saved"),
                 session: Session = Depends(get_session)):
     try:
-        add_note(session, body, subject_type=subject_type, subject_id=int(subject_id) if subject_id else None,
+        add_note(session, body, subject_type=subject_type, subject_id=_opt_int(subject_id, "subject id"),
                  kind=kind, source_url=_opt(source_url))
         msg = "Note saved"
     except Exception as exc:
@@ -451,7 +472,7 @@ def ui_add_query(query_text: str = Form(...), niche: str = Form(""), region_code
     try:
         q, created = add_query(session, query_text, niche=_opt(niche), region_code=_opt(region_code),
                                relevance_language=_opt(relevance_language),
-                               published_within_days=int(published_within_days) if published_within_days.strip() else None,
+                               published_within_days=_opt_int(published_within_days, "Published within (days)"),
                                max_results=max_results, order=order, schedule=schedule)
         session.commit()
     except Exception as exc:
@@ -473,7 +494,7 @@ def ui_add_market_queries(query_text: str = Form(...), markets: list[str] = Form
             raise ValueError("pick at least one market")
         pairs = add_market_queries(
             session, query_text, markets, language=_opt(relevance_language), niche=_opt(niche),
-            published_within_days=int(published_within_days) if published_within_days.strip() else None,
+            published_within_days=_opt_int(published_within_days, "Published within (days)"),
             max_results=max_results, order=order, schedule=schedule)
         session.commit()
     except Exception as exc:
@@ -515,6 +536,8 @@ def _run_queries(session: Session, ids: list[int], back: str, force: bool = Fals
 
 @router.post("/ui/queries/{query_id}/run")
 def ui_run_query(query_id: int, force: str = Form(""), back: str = Form(""), session: Session = Depends(get_session)):
+    if session.get(DiscoveryQuery, query_id) is None:
+        return _back("/keywords", "Query not found")
     return _run_queries(session, [query_id], back or f"/keywords/{query_id}", force=bool(force))
 
 

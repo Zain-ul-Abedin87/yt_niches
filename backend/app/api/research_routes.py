@@ -24,6 +24,7 @@ from ..models import Alert, DiscoveryQuery, Report, ResearchNote, ResearchTopic,
 from ..services.discovery import (
     InvalidQuery, add_query, hits_for_query, list_emerging, run_discovery,
 )
+from ..services.collection import JobAlreadyRunning
 from ..services.markets import add_market_queries, compare_markets
 from ..services.reports import REPORT_TYPES, build_report
 from ..services.research import (
@@ -147,6 +148,8 @@ def run_queries(body: DiscoveryRun, session: Session = Depends(get_session),
         r = run_discovery(session, client, query_ids=body.query_ids or None, force=body.force)
     except (QuotaBudgetExceeded, QuotaExhaustedByGoogle) as exc:
         raise HTTPException(429, str(exc)) from exc
+    except JobAlreadyRunning as exc:
+        raise HTTPException(409, str(exc)) from exc
     return asdict(r)
 
 

@@ -1,4 +1,4 @@
-{% extends "base.html" %}{% from "_macros.html" import snap, dt, ytc, note_form, notes_list %}{% block title %}{{ ch.title }}{% endblock %}{% block body %}
+{% extends "base.html" %}{% from "_macros.html" import snap, dt, ytc, note_form, notes_list, review_buttons %}{% block title %}{{ ch.title }}{% endblock %}{% block body %}
 <p><a href="{{ '/my-channels' if ch.is_owned else '/emerging' if ch.discovered_at else '/competitors' }}">← Back</a></p>
 <h1>{{ ch.title }}</h1>
 <p class="muted">{{ ytc(ch) }} · {{ ch.youtube_channel_id }} · created {{ ch.channel_created_at.date() if ch.channel_created_at else "unknown" }} · country {{ ch.country or "not declared" }}</p>
@@ -15,8 +15,7 @@
 
 {% if not ch.is_owned %}<h2>Review</h2>
 <div class="row">
-{% for action, label in [("track","Track (collect uploads daily)"),("reviewed","Mark reviewed"),("ignore","Ignore")] %}
-<form class="inline" method="post" action="/ui/channels/{{ ch.id }}/review"><input type="hidden" name="action" value="{{ action }}"><button>{{ label }}</button></form>{% endfor %}
+{{ review_buttons(ch) }}
 <form class="inline" method="post" action="/ui/channels/{{ ch.id }}/classify"><select name="classification">{% for c in classifications %}<option value="{{ c }}" {{ 'selected' if c == ch.classification else '' }}>{{ labels[c] }}</option>{% endfor %}</select><button>Set classification</button></form>
 </div>
 <h3>Relationship to your channels</h3>

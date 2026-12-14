@@ -12,15 +12,21 @@ from sqlalchemy.orm import Session
 from ..collectors.youtube_client import YouTubeClient
 from ..config import Settings
 from .backup import compact_database
-from .collection import collect_tracked_channels
+from .collection import collect_tracked_channels, enforce_retention
 from .discovery import due_queries, refresh_observed_channels, run_discovery
 from .reports import build_report
 
 log = logging.getLogger(__name__)
 
 
-def run_daily(session: Session, client: YouTubeClient, settings: Settings, *, weekly_report: bool = False,
+API_STEPS = ("collect", "refresh_observed", "discover")
+NO_KEY = "no YouTube API key (set YTI_YOUTUBE_API_KEY in .env); this step needs the API"
+
+
+def run_daily(session: Session, client: YouTubeClient | None, settings: Settings, *, weekly_report: bool = False,
               now: datetime | None = None) -> dict:
+    """client=None (no API key) still runs the 30-day retention, the reports and compaction;
+    the API steps are recorded as failed."""
     now = now or datetime.now(timezone.utc)
     out: dict = {"steps": {}, "reports": [], "status": "succeeded",
                  "notifications": "in-app alerts only; no e-mail or push integration is connected"}
@@ -33,10 +39,25 @@ def run_daily(session: Session, client: YouTubeClient, settings: Settings, *, we
             out["steps"][name] = {"status": "failed", "error": str(exc)}
             log.exception("daily step failed", extra={"data": {"step": name}})
 
-    step("collect", lambda: asdict(collect_tracked_channels(
+    # The 30-day rule first, with no API call, so it holds even when every API step fails.
+    def retention():
+        r = enforce_retention(session, settings.snapshot_retention_days)
+        session.commit()
+        return {"status": "succeeded", **r}
+    step("retention", retention)
+
+    def needs_api(fn):
+        def run():
+            if client is None:
+                return {"status": "failed", "error": NO_KEY}
+            return fn()
+        return run
+
+    step("collect", needs_api(lambda: asdict(collect_tracked_channels(
         session, client, recent_uploads=settings.recent_uploads_per_channel,
-        retention_days=settings.snapshot_retention_days)))
-    step("refresh_observed", lambda: {"status": "succeeded", "channels": refresh_observed_channels(session, client)})
+        retention_days=settings.snapshot_retention_days))))
+    step("refresh_observed", needs_api(
+        lambda: {"status": "succeeded", "channels": refresh_observed_channels(session, client)}))
 
     new_channels: list[str] = []
     if settings.automation_discovery_enabled:
@@ -47,7 +68,7 @@ def run_daily(session: Session, client: YouTubeClient, settings: Settings, *, we
             r = run_discovery(session, client, query_ids=[q.id for q in due], now=now)
             new_channels.extend(r.new_channel_ids)
             return asdict(r)
-        step("discover", discover)
+        step("discover", needs_api(discover))
     else:
         out["steps"]["discover"] = {"status": "skipped", "note": "YTI_AUTOMATION_DISCOVERY_ENABLED=false"}
 
@@ -64,12 +85,21 @@ def run_daily(session: Session, client: YouTubeClient, settings: Settings, *, we
             return {"status": "succeeded", "report_id": r.id}
         step(f"report:{rtype}", make)
 
-    # Retention ran inside "collect"; make the deletions physical (free pages, WAL).
+    # Make the retention deletions physical (free pages, WAL).
     def compact():
         session.commit()
         return compact_database(session.get_bind())
     step("compact", compact)
 
-    if any(isinstance(v, dict) and v.get("status") in ("failed", "partial") for v in out["steps"].values()):
+    def bad(v):
+        return isinstance(v, dict) and v.get("status") in ("failed", "partial")
+    if any(bad(v) for v in out["steps"].values()):
         out["status"] = "partial"
+    def idle(v):  # succeeded without calling the API (nothing due, nothing to observe)
+        return v.get("status") == "succeeded" and (v.get("channels") == 0 or "note" in v)
+    api = [v for k in API_STEPS if isinstance(v := out["steps"].get(k), dict)
+           and v.get("status") != "skipped" and not idle(v)]
+    if out["steps"]["retention"].get("status") == "failed" or (
+            api and all(isinstance(v, dict) and v.get("status") == "failed" for v in api)):
+        out["status"] = "failed"  # nothing reached YouTube (dead key, network), or the 30-day rule failed
     return out

@@ -46,6 +46,7 @@ from ..models import (
     CLASSIFICATIONS, NOTE_KINDS, REVIEW_STATUSES, Channel, ChannelProfile, ChannelRelationship, DiscoveryQuery,
     Niche, ResearchNote, ResearchTopic, Video, utcnow,
 )
+from .research import is_web_url
 
 log = logging.getLogger(__name__)
 
@@ -84,7 +85,8 @@ def _parse_ts(value: Any, where: str) -> datetime | None:
         dt = datetime.fromisoformat(str(value))
     except ValueError as exc:
         raise UserDataError(f"{where}: bad timestamp {value!r}") from exc
-    return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+    # Stored as UTC (SQLite drops the offset, so "+05:00" kept as-is would read 5 hours off).
+    return dt.astimezone(timezone.utc) if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
 
 
 def _same_ts(a: datetime | None, b: datetime | None) -> bool:
@@ -480,7 +482,11 @@ def _import(session: Session, data: dict, r: ImportResult) -> None:
         if st != "general" and subject_id is None:
             r.warnings.append(f"{st} note from {item.get('created_at')} imported without its {st} "
                               f"(not in this database)")
+        src = item.get("source_url")
+        if src and not is_web_url(src):
+            r.warnings.append(f"note from {item.get('created_at')}: source URL dropped (not http/https)")
+            src = None
         session.add(ResearchNote(subject_type=st, subject_id=subject_id, kind=item.get("kind", "note"),
-                                 body=item["body"], source_url=item.get("source_url"),
+                                 body=item["body"], source_url=src,
                                  created_by=item.get("created_by") or "user", created_at=created or utcnow()))
         r._bump("added", "research_notes")

@@ -13,7 +13,17 @@
 </form>
 {%- endmacro %}
 {% macro notes_list(notes) -%}
-{% for n in notes %}<div class="card"><span class="tag">{{ n.kind }}</span> {{ n.body }}{% if n.source_url %} · <a href="{{ n.source_url }}" rel="noopener">source</a>{% endif %}
+{% for n in notes %}<div class="card"><span class="tag">{{ n.kind }}</span> {{ n.body }}{% if n.source_url is weburl %} · <a href="{{ n.source_url }}" rel="noopener">source</a>{% elif n.source_url %} · <span class="muted">source: {{ n.source_url }}</span>{% endif %}
 <div class="muted">{{ n.created_at.strftime("%Y-%m-%d %H:%M") }} · by {{ n.created_by }}</div></div>
 {% else %}<p class="muted">No notes yet.</p>{% endfor %}
+{%- endmacro %}
+
+{% macro review_buttons(c, back="") -%}
+{%- set actions = {
+  "discovered": [("track","Track (collect uploads daily)"),("reviewed","Mark reviewed"),("ignore","Ignore")],
+  "reviewed": [("track","Track (collect uploads daily)"),("ignore","Ignore")],
+  "tracked": [("untrack","Stop tracking"),("ignore","Ignore")],
+  "ignored": [("reviewed","Restore (stop ignoring)"),("track","Track (collect uploads daily)")],
+}.get(c.tracking_status, [("track","Track (collect uploads daily)"),("ignore","Ignore")]) -%}
+{% for action, label in actions %}<form class="inline" method="post" action="/ui/channels/{{ c.id }}/review"><input type="hidden" name="action" value="{{ action }}">{% if back %}<input type="hidden" name="back" value="{{ back }}">{% endif %}<button>{{ label }}</button></form>{% endfor %}
 {%- endmacro %}

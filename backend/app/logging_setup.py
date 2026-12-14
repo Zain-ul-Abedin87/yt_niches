@@ -33,7 +33,7 @@ def purge_old_logs(log_dir, retention_days: int = 30) -> int:
             day = datetime.strptime(f.stem[4:], "%Y-%m-%d").date()
         except ValueError:
             continue
-        if day.toordinal() < cutoff:
+        if day.toordinal() <= cutoff:  # the file of day -30 can already hold 30-day-old lines
             try:
                 f.unlink(missing_ok=True)
             except OSError:  # Windows: still open in a long-running dashboard; next run retries
@@ -61,6 +61,6 @@ def configure_logging(level: str = "INFO", retention_days: int = 30) -> None:
     file_handler.setFormatter(fmt)
     root.addHandler(file_handler)
     # httpx logs full request URLs at INFO, which include ?key=<API key>.
-    for noisy in ("httpx", "httpcore"):
+    for noisy in ("httpx", "httpcore", "httpx2"):
         logging.getLogger(noisy).setLevel(logging.WARNING)
     root._yti_configured = True  # type: ignore[attr-defined]

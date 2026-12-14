@@ -222,10 +222,12 @@ class DiscoveryQuery(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     niche_id: Mapped[int | None] = mapped_column(ForeignKey("niches.id", ondelete="SET NULL"), index=True)
     query_text: Mapped[str] = mapped_column(String(256))
-    region_code: Mapped[str | None] = mapped_column(String(8), default="US")
-    relevance_language: Mapped[str | None] = mapped_column(String(16), default="en")
+    region_code: Mapped[str | None] = mapped_column(String(8))
+    relevance_language: Mapped[str | None] = mapped_column(String(16))
     # search.list publishedAfter is set to (run time - this many days). None = no filter.
-    published_within_days: Mapped[int | None] = mapped_column(Integer, default=30)
+    # No Python defaults on these three: add_query sets them, and a default would replace an
+    # explicit None ("any region", "no filter").
+    published_within_days: Mapped[int | None] = mapped_column(Integer)
     max_results: Mapped[int] = mapped_column(Integer, default=25)
     order: Mapped[str] = mapped_column(String(16), default="relevance")  # relevance | date
     schedule: Mapped[str] = mapped_column(String(16), default="manual")  # manual | daily | weekly

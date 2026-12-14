@@ -79,7 +79,7 @@ def _latest_video_snapshot(session: Session, video_id: int) -> VideoSnapshot | N
 def _video_line(session: Session, v: Video) -> str:
     snap = _latest_video_snapshot(session, v.id)
     views = f"views {_num(snap.view_count)} (collected {_fmt(snap.collected_at)})" if snap else "views not collected"
-    return (f"- [{v.title}](https://www.youtube.com/watch?v={v.youtube_video_id}): published {_fmt(v.published_at)}, "
+    return (f"- [{_md(v.title)}](https://www.youtube.com/watch?v={v.youtube_video_id}): published {_fmt(v.published_at)}, "
             f"{views}")
 
 
@@ -87,6 +87,13 @@ def _since_line(prev: Report | None) -> tuple[datetime | None, str]:
     if prev is None:
         return None, "First report of this type: everything recorded so far is listed."
     return _aware(prev.created_at), f"Changes since the previous report (#{prev.id}, {_fmt(prev.created_at)})."
+
+
+def _md(text: str | None) -> str:
+    """API or user text inside report Markdown: it must not create links, table cells or lines.
+    "[x](url)" in a video title would otherwise become a link on the report page."""
+    t = " ".join((text or "").split())
+    return t.replace("[", "(").replace("]", ")").replace("|", "/").replace("**", "*")
 
 
 def _save(session: Session, report_type: str, title: str, lines: list[str], params: dict) -> Report:
@@ -115,7 +122,7 @@ def emerging_discovery_report(session: Session) -> Report:
     for c in chans:
         obs = list(c.snapshots)
         lines += [
-            f"### {c.title} ({c.handle or c.youtube_channel_id})",
+            f"### {_md(c.title)} ({c.handle or c.youtube_channel_id})",
             f"- Channel: https://www.youtube.com/channel/{c.youtube_channel_id}",
             f"- Niche: {c.niche_label or 'not set'} · review status: {c.tracking_status} · classification: {c.classification}",
             f"- Discovered: {_fmt(c.discovered_at)} via {c.discovery_source or 'unknown'}",
@@ -126,8 +133,8 @@ def emerging_discovery_report(session: Session) -> Report:
         hits = session.scalars(select(DiscoveryHit).where(DiscoveryHit.youtube_channel_id == c.youtube_channel_id)
                                .order_by(DiscoveryHit.observed_at.desc()).limit(5))
         for h in hits:
-            lines.append(f"  - Found by \"{h.query.query_text}\" at position {h.result_position} on {_fmt(h.observed_at)}: "
-                         f"[{h.video_title}](https://www.youtube.com/watch?v={h.youtube_video_id}), "
+            lines.append(f"  - Found by \"{_md(h.query.query_text)}\" at position {h.result_position} on {_fmt(h.observed_at)}: "
+                         f"[{_md(h.video_title)}](https://www.youtube.com/watch?v={h.youtube_video_id}), "
                          f"published {_fmt(h.video_published_at)}")
     lines += _missing(["Whether a discovered channel is growing: needs approved derived metrics (see above)."])
     return _save(session, "emerging_discovery", REPORT_TYPES["emerging_discovery"], lines, {})
@@ -143,11 +150,11 @@ def weekly_competitor_report(session: Session) -> Report:
         lines.append("No channels are classified as competitors yet. Classify channels on the Emerging Channels page.")
     for c in chans:
         obs = list(c.snapshots)
-        lines += ["", f"## {c.title} ({c.classification.replace('_', ' ')})",
+        lines += ["", f"## {_md(c.title)} ({c.classification.replace('_', ' ')})",
                   f"- Latest observation: {_subs(obs[-1] if obs else None)}"]
         for rel in session.scalars(select(ChannelRelationship).where(ChannelRelationship.other_channel_id == c.id)):
             owner = session.get(Channel, rel.owned_channel_id)
-            lines.append(f"- Marked as {rel.relationship_type.replace('_', ' ')} of {owner.title if owner else '?'}")
+            lines.append(f"- Marked as {rel.relationship_type.replace('_', ' ')} of {_md(owner.title) if owner else '?'}")
         new = [v for v in session.scalars(select(Video).where(Video.channel_id == c.id)
                                           .order_by(Video.published_at.desc()))
                if since is None or _aware(v.first_seen_at) > since]
@@ -179,8 +186,8 @@ def daily_research_report(session: Session) -> Report:
                 if since is None or _aware(h.observed_at) > since]
         if hits:
             any_hits = True
-            lines.append(f"### \"{q.query_text}\" ({q.region_code or 'any region'}, {q.relevance_language or 'any language'})")
-            lines += [f"- {h.result_position}. [{h.video_title}](https://www.youtube.com/watch?v={h.youtube_video_id}) "
+            lines.append(f"### \"{_md(q.query_text)}\" ({q.region_code or 'any region'}, {q.relevance_language or 'any language'})")
+            lines += [f"- {h.result_position}. [{_md(h.video_title)}](https://www.youtube.com/watch?v={h.youtube_video_id}) "
                       f"(published {_fmt(h.video_published_at)}, observed {_fmt(h.observed_at)})" for h in hits[:15]]
     if not any_hits:
         lines.append("- None.")
@@ -211,7 +218,7 @@ def topic_brief(session: Session, topic_id: int) -> Report:
                                 .order_by(DiscoveryHit.observed_at.desc(), DiscoveryHit.result_position))) \
         if topic.query_id else []
     q = topic.query
-    lines = [f"# {REPORT_TYPES['topic']}: {topic.title}", "",
+    lines = [f"# {REPORT_TYPES['topic']}: {_md(topic.title)}", "",
              f"Search used: \"{q.query_text}\" ({q.region_code or 'any region'}, {q.relevance_language or 'any language'}, "
              f"order={q.order})" if q else "No search attached.",
              f"Last search run: {_fmt(q.last_run_at) if q else 'never'}", "", since_txt, "",
@@ -226,8 +233,8 @@ def topic_brief(session: Session, topic_id: int) -> Report:
             seen.add(h.youtube_video_id)
             v = session.scalar(select(Video).where(Video.youtube_video_id == h.youtube_video_id))
             ch = session.scalar(select(Channel).where(Channel.youtube_channel_id == h.youtube_channel_id))
-            line = (f"- [{h.video_title}](https://www.youtube.com/watch?v={h.youtube_video_id}) by "
-                    f"{ch.title if ch else h.youtube_channel_id}: published {_fmt(h.video_published_at)}, "
+            line = (f"- [{_md(h.video_title)}](https://www.youtube.com/watch?v={h.youtube_video_id}) by "
+                    f"{_md(ch.title) if ch else h.youtube_channel_id}: published {_fmt(h.video_published_at)}, "
                     f"search position {h.result_position} on {_fmt(h.observed_at)}")
             if v:
                 snap = _latest_video_snapshot(session, v.id)

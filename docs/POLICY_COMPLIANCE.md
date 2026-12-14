@@ -144,7 +144,7 @@ Legend:
 | 5 | Show raw counts, and history "in context of time" | **Allowed** | R-DISPLAY | Dashboard dates every snapshot |
 | 6 | Views per 24 hours, channel average views | **Off until approval** (decision 2026-12-14). Derived: difference, division, average. | R-METRICS, R-AMEND-ACCEPTABLE | **Fixed 2026-12-14:** both now sit behind `YTI_DERIVED_METRICS_APPROVED` (default false). When false they are not computed, and their fields (with outlier ratio, baseline size and confidence) are removed from `/api/channels/{id}/performance` and from the channel page. Raw view counts and stored snapshots are unchanged. Set true only after Google's approval is confirmed. |
 | 7 | Outlier ratio (video views ÷ channel median) | **Requires approval** (Amendment §1 "Custom Channel Scores and Ratios") | R-METRICS; R-PROHIBITED ("custom scores … ratios") | **Switched off by default today** (`YTI_DERIVED_METRICS_APPROVED=false`). **Alternative:** show raw view counts and publish dates only. (The earlier alternative, views next to the channel average, uses an average and is withdrawn.) |
-| 8 | Sort a channel's videos by views | **Unclear.** Not a calculation, but the Guide lists sorting under "metrics". | R-ACCEPTABLE (not relied on) | Current default sort when derived metrics are off. Ask Google. New features use the API's own order. |
+| 8 | Sort a channel's videos by views | **Unclear.** Not a calculation, but the Guide lists sorting under "metrics". | R-ACCEPTABLE (not relied on) | **No longer used (2026-12-14).** With the switch off, videos are listed newest first, then by title. Ask Google before sorting by any YouTube figure again. |
 
 ### Phase 2: competitor intelligence
 
@@ -268,7 +268,14 @@ Built under the "no derived metrics" decision. Each row says what the code does,
 
    It is stored but not shown anywhere. If Google says even a unit conversion counts, store the raw string instead (a schema change, needs your approval).
 
-   **Display order (unchanged, unresolved):** with the switch off, the channel page and API still order videos by raw view count. Sorting computes no number, but Google's Guide lists sorting among "metrics" (row 8). Kept as is until Google answers. Option if the answer is no: use the API's own order (uploads playlist, newest first).
+   **Display order (changed 2026-12-14):** with the switch off, the channel page and API now list videos newest first, then by title. They no longer order by view count, which your "no rankings" rule covers and Google's Guide lists among "metrics" (row 8).
+
+   **Review fixes, 2026-12-14.**
+   - The 30-day rule now runs even when the API work fails (quota, revoked key, network). `cli daily` applies it first, with no API call, and also runs without a key.
+   - `YTI_SNAPSHOT_RETENTION_DAYS` can no longer be set above 30.
+   - Log files are deleted on day 30, not day 31.
+   - The MCP `create_research_note` tool tells Claude not to copy titles or YouTube figures into notes, because notes are user records kept past 30 days. The owner should still not paste API figures into notes.
+   - Live-validation outputs (`day*.json`, `data/validation.db`) hold API data and are not cleaned by the tool: delete them within 30 days of the run.
 1. Privacy policy page in the dashboard (III.A.2). Needed before any audit.
 2. A data-deletion control (III.E.4.g) if the tool ever handles Authorized Data (OAuth). Not needed while it's API-key only.
 3. Phase 7 report archive retention design (item 31).

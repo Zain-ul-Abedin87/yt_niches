@@ -84,10 +84,30 @@ def create_app(run_migrations: bool = True) -> FastAPI:
 
     @app.post("/ui/channels/{channel_id}/toggle")
     def ui_toggle(channel_id: int, session: Session = Depends(get_session)):
+        # Owned channels only: for other channels, Track / Stop tracking on the channel page decides.
         ch = session.get(Channel, channel_id)
-        if ch:
+        if ch is None or not ch.is_owned:
+            msg = "Only your own channels can be switched on or off here"
+        else:
             ch.is_enabled = not ch.is_enabled
-        return RedirectResponse("/my-channels", status_code=303)
+            msg = f"{ch.title}: collection {'on' if ch.is_enabled else 'off'}"
+        return RedirectResponse(f"/my-channels?msg={quote(msg)}", status_code=303)
+
+    # A dashboard form with a blank required field gets a message on the page, not raw JSON.
+    from fastapi.exceptions import RequestValidationError
+    from fastapi.exception_handlers import request_validation_exception_handler
+
+    @app.exception_handler(RequestValidationError)
+    async def ui_validation(request, exc):
+        if request.method == "POST" and request.url.path.startswith("/ui/"):
+            fields = sorted({str(e.get("loc", ["", "?"])[-1]) for e in exc.errors()})
+            ref = request.headers.get("referer") or ""
+            back = urlsplit(ref)
+            path = back.path if back.netloc == request.headers.get("host", "") and back.path.startswith("/") \
+                and not back.path.startswith("//") else "/"
+            msg = quote(f"Please fill in: {', '.join(fields)}")
+            return RedirectResponse(f"{path}?msg={msg}", status_code=303)
+        return await request_validation_exception_handler(request, exc)
 
     @app.post("/ui/collect")
     def ui_collect(session: Session = Depends(get_session)):

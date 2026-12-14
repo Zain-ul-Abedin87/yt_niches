@@ -17,14 +17,18 @@ import functools
 
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 
 from . import serializers as ser
+from .collectors.youtube_client import MissingApiKey
 from .config import REPO_ROOT, get_settings
 from .db import session_scope
+from .services.collection import JobAlreadyRunning
 from .models import (
     Channel, DiscoveryQuery, ResearchTopic, Video, VideoSnapshot,
 )
+
+MAX_CHANNELS = 200  # bound every channel list a tool returns
 
 INSTRUCTIONS = (
     "Research database of a local YouTube research tool. Figures are raw YouTube Data API values "
@@ -43,7 +47,7 @@ def tool(fn):
     def wrapper(*args, **kwargs):
         try:
             return fn(*args, **kwargs)
-        except (ValueError, LookupError, PermissionError) as exc:
+        except (ValueError, LookupError, PermissionError, MissingApiKey, JobAlreadyRunning) as exc:
             raise ToolError(str(exc)) from exc
     return server.tool()(wrapper)
 
@@ -69,8 +73,10 @@ def _find_channel(session, channel: str) -> Channel:
         ch = session.get(Channel, int(text))
     if ch is None:
         handle = text if text.startswith("@") else "@" + text
+        # Exact (case-insensitive) match only: "%" or "_" in the text are not wildcards here.
         ch = session.scalar(select(Channel).where(or_(
-            Channel.youtube_channel_id == text, Channel.handle.ilike(handle), Channel.title.ilike(text))))
+            Channel.youtube_channel_id == text, func.lower(Channel.handle) == handle.lower(),
+            func.lower(Channel.title) == text.lower())))
     if ch is None:
         raise ValueError(f"No stored channel matches {channel!r}. Use list_tracked_channels to see what exists.")
     return ch
@@ -107,7 +113,7 @@ def list_tracked_channels(classification: str | None = None) -> list[dict]:
         stmt = select(Channel).where(Channel.tracking_status != "ignored").order_by(Channel.classification, Channel.title)
         if classification:
             stmt = stmt.where(Channel.classification == classification)
-        return [_channel_brief(c) for c in s.scalars(stmt)]
+        return [_channel_brief(c) for c in s.scalars(stmt.limit(MAX_CHANNELS))]
 
 
 @tool
@@ -187,7 +193,7 @@ def list_emerging_channels(niche: str | None = None, status: str | None = None) 
     from .services.discovery import list_emerging
     with session_scope() as s:
         out = []
-        for v in list_emerging(s, niche=niche, status=status):
+        for v in list_emerging(s, niche=niche, status=status)[:MAX_CHANNELS]:
             d = _channel_brief(v.channel)
             d["evidence_statement"] = v.evidence_statement
             d["search_hits"] = [{"query": h.query.query_text, "position": h.result_position,
@@ -262,7 +268,10 @@ def get_quota_status() -> dict:
 def create_research_note(body: str, kind: str = "note", subject_type: str = "general",
                          subject_id: int | None = None, source_url: str | None = None) -> dict:
     """WRITE. Save a research note (marked created_by=mcp). kind: note | fact (needs source_url) |
-    observation | hypothesis | recommendation | question. subject_type: general | channel | video | topic."""
+    observation | hypothesis | recommendation | question. subject_type: general | channel | video | topic.
+    Notes are the owner's records and are kept beyond 30 days, so write your own words only: do NOT copy
+    YouTube titles, descriptions, view/subscriber/like counts or other API figures into a note (YouTube
+    API data may be stored for 30 days at most). Refer to a video or channel by subject_type/subject_id."""
     _writes_allowed()
     from .services.research import add_note
     with session_scope() as s:

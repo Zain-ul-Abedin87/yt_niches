@@ -68,7 +68,9 @@ def test_switch_off_hides_derived_figures_from_api_and_page(monkeypatch, session
     try:
         tc = _with_switch(monkeypatch, False)
         rows = tc.get(f"/api/channels/{cid}/performance").json()
-        assert len(rows) == 2 and rows[0]["views"] == 3000  # raw views stay
+        assert sorted(r["views"] for r in rows) == [1000, 3000]  # raw views stay
+        # Not ordered by views (no ranking): newest first, then title.
+        assert [r["title"] for r in rows] == ["seed0", "seed1"]
         assert all(not set(DERIVED_FIELDS) & set(r) for r in rows)
         page = tc.get(f"/channels/{cid}").text
         for hidden in ("Views/24h†", "Channel avg†", "Outlier ×", "Confidence"):

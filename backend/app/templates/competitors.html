@@ -9,6 +9,6 @@
 <button>Add (tracks uploads daily)</button></form>
 {% for g, chans in groups.items() %}<h2>{{ labels[g] }}s</h2>
 <div class="tbl"><table><tr><th>Channel</th><th>Niche</th><th>Latest raw observation</th><th>Created</th></tr>
-{% for c in chans %}<tr><td><a href="/channels/{{ c.id }}">{{ c.title }}</a><br><span class="muted">{{ ytc(c) }}</span></td><td>{{ c.niche_label or "—" }}</td><td>{{ snap(latest(c)) }}</td><td>{{ c.channel_created_at.date() if c.channel_created_at else "—" }}</td></tr>
+{% for c in chans %}<tr><td><a href="/channels/{{ c.id }}">{{ c.title }}</a>{% if c.tracking_status != "tracked" and not c.is_owned %} <span class="tag">{{ c.tracking_status }}</span>{% endif %}<br><span class="muted">{{ ytc(c) }}</span></td><td>{{ c.niche_label or "—" }}</td><td>{{ snap(latest(c)) }}</td><td>{{ c.channel_created_at.date() if c.channel_created_at else "—" }}</td></tr>
 {% else %}<tr><td colspan="4" class="muted">None. Classify channels from Emerging Channels or add one above.</td></tr>{% endfor %}</table></div>{% endfor %}
 {% endblock %}

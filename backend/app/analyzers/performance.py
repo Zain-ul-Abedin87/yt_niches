@@ -152,6 +152,7 @@ def channel_video_performance(session: Session, channel_id: int, now: datetime |
         ))
     if include_derived:
         out.sort(key=lambda p: (p.outlier_ratio is None, -(p.outlier_ratio or 0)))
-    else:  # display order only; listed as an open question in POLICY_COMPLIANCE.md row 8
-        out.sort(key=lambda p: -(p.views or 0))
+    else:  # newest first: no ordering by a YouTube figure (no ranking) until Google approves
+        out.sort(key=lambda p: (p.published_at is None, p.title or ""))
+        out.sort(key=lambda p: p.published_at or datetime.min.replace(tzinfo=timezone.utc), reverse=True)
     return out

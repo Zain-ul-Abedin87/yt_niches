@@ -19,6 +19,8 @@ channels / 50) channels.list units and ceil(videos / 50) videos.list units.
 """
 from __future__ import annotations
 
+import re
+
 import json
 import logging
 from dataclasses import dataclass, field
@@ -86,8 +88,14 @@ def add_query(
         raise InvalidQuery("order must be 'relevance' or 'date'")
     if published_within_days is not None and not 1 <= published_within_days <= 3650:
         raise InvalidQuery("published_within_days must be 1-3650 or empty")
-    region_code = (region_code or "").upper() or None
-    relevance_language = (relevance_language or "").lower() or None
+    region_code = (region_code or "").strip().upper() or None
+    relevance_language = (relevance_language or "").strip().lower() or None
+    if region_code and not (len(region_code) == 2 and region_code.isascii() and region_code.isalpha()):
+        raise InvalidQuery(f"Region {region_code!r} is not a two-letter country code (e.g. US, GB).")
+    if relevance_language and not re.fullmatch(r"[a-z]{2,3}(-[a-z]{2,4})?", relevance_language):
+        raise InvalidQuery(f"Language {relevance_language!r} is not a language code (e.g. en).")
+    if niche and len(niche.strip()) > 128:
+        raise InvalidQuery("Niche name is longer than 128 characters.")
     existing = session.scalar(select(DiscoveryQuery).where(
         DiscoveryQuery.query_text == text, DiscoveryQuery.region_code.is_(region_code) if region_code is None
         else DiscoveryQuery.region_code == region_code,
@@ -117,8 +125,10 @@ def due_queries(session: Session, now: datetime | None = None) -> list[Discovery
     """Enabled daily/weekly queries whose last run is older than their period (operational timing only)."""
     now = now or utcnow()
     out = []
+    # Never-run first, then the longest-waiting, so a per-run cap rotates through all queries.
     for q in session.scalars(select(DiscoveryQuery).where(
-            DiscoveryQuery.enabled.is_(True), DiscoveryQuery.schedule.in_(("daily", "weekly")))):
+            DiscoveryQuery.enabled.is_(True), DiscoveryQuery.schedule.in_(("daily", "weekly")))
+            .order_by(DiscoveryQuery.last_run_at.is_not(None), DiscoveryQuery.last_run_at, DiscoveryQuery.id)):
         last = _aware(q.last_run_at)
         if last is None or now - last >= DUE_AFTER[q.schedule]:
             out.append(q)
@@ -162,6 +172,8 @@ def run_discovery(
             queries = due_queries(session, now)
         else:
             queries = list(session.scalars(select(DiscoveryQuery).where(DiscoveryQuery.id.in_(query_ids))))
+        quota_stopped = False
+        failed_queries = 0
         hit_video_ids: dict[str, str] = {}  # video -> channel
         first_source: dict[str, tuple[str, str | None]] = {}  # channel -> (source text, niche)
         for q in queries:
@@ -175,9 +187,22 @@ def run_discovery(
             published_after = None
             if q.published_within_days:
                 published_after = (now - timedelta(days=q.published_within_days)).strftime("%Y-%m-%dT%H:%M:%SZ")
-            items = client.search_videos(
-                q.query_text, max_results=q.max_results, region_code=q.region_code,
-                relevance_language=q.relevance_language, published_after=published_after, order=q.order)
+            try:
+                items = client.search_videos(
+                    q.query_text, max_results=q.max_results, region_code=q.region_code,
+                    relevance_language=q.relevance_language, published_after=published_after, order=q.order)
+            except (QuotaBudgetExceeded, QuotaExhaustedByGoogle) as exc:
+                # Search quota is its own bucket: stop searching, but still record the channels
+                # the queries that already ran found (channels.list uses the default bucket).
+                session.rollback()
+                result.errors.append(f"Quota stop: {exc}")
+                quota_stopped = True
+                break
+            except YouTubeApiError as exc:  # one bad query (e.g. HTTP 400) must not stop the others
+                session.rollback()
+                result.errors.append(f'"{q.query_text}" ({q.region_code or "any region"}): {exc}')
+                failed_queries += 1
+                continue
             seen_here: set[str] = set()
             for pos, item in enumerate(items, start=1):
                 vid = item["id"]["videoId"]
@@ -198,7 +223,10 @@ def run_discovery(
             result.queries_run.append(q.query_text)
 
         _record_channels_and_videos(session, client, hit_video_ids, first_source, now, result)
-        result.status = "partial" if result.errors else "succeeded"
+        if failed_queries and not result.queries_run and not quota_stopped:
+            result.status = "failed"
+        else:
+            result.status = "partial" if result.errors else "succeeded"
     except (QuotaBudgetExceeded, QuotaExhaustedByGoogle) as exc:
         session.rollback()
         result.status = "partial"
@@ -314,6 +342,9 @@ def evidence_statement(ch: Channel, observations: list[ChannelSnapshot]) -> str:
     if len(observations) > 1:
         return ("This channel has multiple dated public observations available. Review the recorded "
                 "subscriber and video statistics to evaluate its development. " + GROWTH_DISABLED)
+    if not observations:
+        return ("No dated observation of this channel is stored yet; the next daily run records one. "
+                + GROWTH_DISABLED)
     return "Its channel and video information has been recorded. " + NO_GROWTH_YET + " " + GROWTH_DISABLED
 
 

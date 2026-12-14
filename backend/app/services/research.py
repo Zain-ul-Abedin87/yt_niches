@@ -9,7 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..models import (
-    CLASSIFICATIONS, NOTE_KINDS, Channel, ChannelProfile, ChannelRelationship, ResearchNote, ResearchTopic,
+    CLASSIFICATIONS, NOTE_KINDS, Channel, ChannelProfile, ChannelRelationship, ResearchNote, ResearchTopic, Video,
 )
 from .discovery import add_query
 
@@ -26,8 +26,20 @@ REVIEW_ACTIONS = {
 SUBJECT_TYPES = ("channel", "video", "topic", "general")
 
 
+def is_web_url(url: str | None) -> bool:
+    """Only http(s) links are stored or rendered (a javascript: link would run in the dashboard)."""
+    from urllib.parse import urlsplit
+    if not url:
+        return False
+    parts = urlsplit(url.strip())
+    return parts.scheme.lower() in ("http", "https") and bool(parts.netloc)
+
+
 class ResearchError(ValueError):
     pass
+
+
+_SUBJECT_MODELS = {"channel": Channel, "video": Video, "topic": ResearchTopic}
 
 
 def _channel(session: Session, channel_id: int) -> Channel:
@@ -104,11 +116,14 @@ def add_relationship(session: Session, owned_channel_id: int, other_channel_id: 
     return rel
 
 
-def remove_relationship(session: Session, relationship_id: int) -> None:
+def remove_relationship(session: Session, relationship_id: int) -> bool:
+    """True if a relationship was removed, False if there was none with that id."""
     rel = session.get(ChannelRelationship, relationship_id)
-    if rel is not None:
-        session.delete(rel)
-        session.flush()
+    if rel is None:
+        return False
+    session.delete(rel)
+    session.flush()
+    return True
 
 
 def relationships_for(session: Session, channel_id: int) -> list[ChannelRelationship]:
@@ -129,8 +144,13 @@ def add_note(session: Session, body: str, *, subject_type: str = "general", subj
         raise ResearchError("a verified fact needs a source URL (primary source)")
     if subject_type != "general" and subject_id is None:
         raise ResearchError("subject_id is required for channel/video/topic notes")
+    if subject_type != "general" and session.get(_SUBJECT_MODELS[subject_type], subject_id) is None:
+        raise ResearchError(f"{subject_type} {subject_id} not found")
+    source_url = (source_url or "").strip() or None
+    if source_url and not is_web_url(source_url):
+        raise ResearchError("source URL must start with http:// or https://")
     note = ResearchNote(subject_type=subject_type, subject_id=subject_id, kind=kind, body=body,
-                        source_url=(source_url or "").strip() or None, created_by=created_by)
+                        source_url=source_url, created_by=created_by)
     session.add(note)
     session.flush()
     return note

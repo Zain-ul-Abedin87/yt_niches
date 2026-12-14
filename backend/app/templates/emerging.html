@@ -1,4 +1,4 @@
-{% extends "base.html" %}{% from "_macros.html" import snap, dt, ytc %}{% block title %}Emerging Channels{% endblock %}{% block body %}
+{% extends "base.html" %}{% from "_macros.html" import snap, dt, ytc, review_buttons %}{% block title %}Emerging Channels{% endblock %}{% block body %}
 <h1>Emerging Channels</h1>
 <p class="muted">Channels found by your own searches (Keyword Research / Topic Research). Each shows where it came from and its raw dated observations. Growth is not calculated: rates, differences and scores stay off until Google approves derived metrics. History is kept for at most 30 days (YouTube API policy).</p>
 <form method="get" class="row card">
@@ -21,7 +21,7 @@ Latest: {{ snap(v.latest) }}<br>
 {% for s in v.observations|reverse %}<tr><td>{{ dt(s.collected_at) }}</td><td class="num">{% if s.subscriber_count_hidden %}hidden{% else %}{{ "{:,}".format(s.subscriber_count) if s.subscriber_count is not none else "—" }}{% endif %}</td><td class="num">{{ "{:,}".format(s.view_count) if s.view_count is not none else "—" }}</td><td class="num">{{ s.video_count if s.video_count is not none else "—" }}</td></tr>{% endfor %}</table>
 </details>
 <div class="row">
-{% for action, label in [("track","Track"),("ignore","Ignore")] %}<form class="inline" method="post" action="/ui/channels/{{ c.id }}/review"><input type="hidden" name="action" value="{{ action }}"><input type="hidden" name="back" value="/emerging"><button>{{ label }}</button></form>{% endfor %}
+{{ review_buttons(c, "/emerging") }}
 {% for cl, label in [("direct_competitor","Direct competitor"),("niche_competitor","Niche competitor"),("creative_reference","Creative reference")] %}<form class="inline" method="post" action="/ui/channels/{{ c.id }}/classify"><input type="hidden" name="classification" value="{{ cl }}"><input type="hidden" name="back" value="/emerging"><button>Mark: {{ label }}</button></form>{% endfor %}
 <a href="/channels/{{ c.id }}">Notes & history →</a>
 </div></div>
