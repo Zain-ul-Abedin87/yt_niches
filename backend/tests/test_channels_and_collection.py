@@ -56,8 +56,10 @@ def test_collection_is_incremental_and_deduplicated(session, client, fake):
     assert r2.new_videos == 0 and r2.video_snapshots_added == 0  # same-day rerun: no duplicate snapshots
     assert session.scalar(select(func.count()).select_from(VideoSnapshot)) == 55
     assert session.scalar(select(func.count()).select_from(ChannelSnapshot)) == 1
-    shorts = session.scalars(select(Video).where(Video.is_short_guess.is_(True))).all()
-    assert len(shorts) == 5  # videos 10,20,30,40,50 among the 55 newest
+    # is_short_guess is no longer generated: even the PT45S videos get no format guess.
+    assert session.scalar(select(func.count()).select_from(Video).where(Video.is_short_guess.is_not(None))) == 0
+    # duration_seconds is still stored unchanged (raw ISO 8601 duration in seconds).
+    assert session.scalar(select(func.count()).select_from(Video).where(Video.duration_seconds == 45)) == 5
 
 
 def test_quota_budget_stops_job_as_partial(session, fake):
@@ -140,3 +142,45 @@ def test_retention_removes_stale_api_metadata_not_user_fields(session, client, f
     assert ch.title == STALE_TITLE and ch.description is None and ch.handle is None
     assert ch.niche_label == "survival" and ch.youtube_channel_id == CID  # user-entered config kept
     assert enforce_retention(session, 30)["stale_channels_scrubbed"] == 0  # idempotent
+
+
+def test_is_short_guess_not_generated_or_stored_for_new_records(session, client, fake):
+    fake.add_channel(CID, "spacedocs")
+    fake.add_video(CID, "SHORTSHORT1", 10, _iso(2), duration="PT15S")
+    fake.add_video(CID, "LONGLONGLO1", 10, _iso(3), duration="PT20M")
+    add_owned_channel(session, client, "@spacedocs")
+    session.commit()
+    collect_tracked_channels(session, client, recent_uploads=10)
+    session.expire_all()
+    rows = session.scalars(select(Video)).all()
+    assert {v.youtube_video_id for v in rows} == {"SHORTSHORT1", "LONGLONGLO1"}
+    assert all(v.is_short_guess is None for v in rows)
+    assert {v.youtube_video_id: v.duration_seconds for v in rows} == {"SHORTSHORT1": 15, "LONGLONGLO1": 1200}
+
+
+def test_upsert_leaves_historical_is_short_guess_untouched(session):
+    from backend.app.models import Channel, utcnow
+    from backend.app.services.collection import upsert_video
+    ch = Channel(youtube_channel_id=CID, title="t")
+    session.add(ch)
+    session.flush()
+    old = Video(youtube_video_id="HISTORICAL1", channel_id=ch.id, title="old", is_short_guess=True)
+    session.add(old)
+    session.commit()
+    item = {"id": "HISTORICAL1", "snippet": {"title": "new", "publishedAt": _iso(5)},
+            "contentDetails": {"duration": "PT9M"}}
+    video, created = upsert_video(session, ch, item, utcnow())
+    session.commit()
+    session.expire_all()
+    v = session.scalar(select(Video).where(Video.youtube_video_id == "HISTORICAL1"))
+    assert not created and v.title == "new" and v.duration_seconds == 540
+    assert v.is_short_guess is True  # not recomputed, not deleted (owner decides later)
+
+
+def test_parse_duration_is_a_plain_unit_conversion():
+    from backend.app.services.parsing import parse_duration
+    assert parse_duration("PT15M51S") == 951
+    assert parse_duration("PT1H2M3S") == 3723
+    assert parse_duration("P1DT1S") == 86401
+    assert parse_duration("P0D") == 0  # live broadcasts, per the videos resource docs
+    assert parse_duration(None) is None and parse_duration("garbage") is None

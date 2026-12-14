@@ -230,13 +230,18 @@ Full spec: `docs/TOPIC_CARDS.md`.
    - **The tool's own operational data:** quota units used, job status, and items processed.
    - **Nothing else.** The performance endpoint returns exactly `youtube_video_id`, `title`, `published_at`, `views` and `notes`. A test enforces this.
 
-   **Stored but never shown (not a display leak, but derived under the strict rule):**
-   - `videos.is_short_guess` is "duration ≤ 60 s", an inferred content type. It sits under R-PROHIBITED ("Infer or estimate the content category/type").
-   - `videos.duration_seconds` is the API's ISO 8601 duration converted to seconds. My reading is that this is a format conversion, not a metric. Unconfirmed.
+   **`videos.is_short_guess`: generation stopped 2026-12-14.** The collector used to set it to "duration ≤ 180 s" (an earlier version of this note wrongly said 60 s). That is a guess at the video's format, which falls under R-PROHIBITED ("Infer or estimate the content category/type"). Now:
+   - `upsert_video` no longer computes or writes it. New rows get NULL; an existing row's old value is neither recomputed nor cleared. The `SHORTS_MAX_SECONDS` constant is gone.
+   - The column and the old values are still in the database. Deleting them is your decision and hasn't been done.
+   - The field was never in an API schema, template or `VideoPerformance`. A test now checks every GET endpoint and page that returns channel or video data (with a stored historical value present), in both switch states.
 
-   Neither is exposed. Stopping `is_short_guess` from being written needs your approval (collection code and the database column).
+   **`videos.duration_seconds`: reviewed, unchanged.** The API's `contentDetails.duration` is an ISO 8601 string. The [videos resource page](https://developers.google.com/youtube/v3/docs/videos) (last updated 2026-12-03) says: "The length of the video. The value is an ISO 8601 duration", e.g. `PT15M51S`, or `P0D` for live broadcasts. `parse_duration` turns it into whole seconds (`days×86400 + hours×3600 + minutes×60 + seconds`). It adds nothing that isn't in the string, and it uses no other video, channel or time. My reading is that it's a representation of YouTube's raw value, not independently derived data. Google hasn't confirmed this. Two edge cases:
+   - An unparseable string is stored as NULL, not guessed.
+   - `P0D` becomes 0.
 
-   **Display order:** with the switch off, the channel page and API still order videos by raw view count (row 8, unresolved).
+   It is stored but not shown anywhere. If Google says even a unit conversion counts, store the raw string instead (a schema change, needs your approval).
+
+   **Display order (unchanged, unresolved):** with the switch off, the channel page and API still order videos by raw view count. Sorting computes no number, but Google's Guide lists sorting among "metrics" (row 8). Kept as is until Google answers. Option if the answer is no: use the API's own order (uploads playlist, newest first).
 1. Privacy policy page in the dashboard (III.A.2). Needed before any audit.
 2. A data-deletion control (III.E.4.g) if the tool ever handles Authorized Data (OAuth). Not needed while it's API-key only.
 3. Phase 7 report archive retention design (item 31).

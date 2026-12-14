@@ -20,7 +20,7 @@ from ..collectors.quota import QuotaBudgetExceeded, QuotaExhaustedByGoogle
 from ..collectors.youtube_client import YouTubeApiError, YouTubeClient
 from ..models import Channel, ChannelSnapshot, ResearchJob, Video, VideoSnapshot, utcnow
 from .channels import MIN_SNAPSHOT_INTERVAL, apply_channel_resource, snapshot_from_resource
-from .parsing import SHORTS_MAX_SECONDS, parse_dt, parse_duration, parse_int
+from .parsing import parse_dt, parse_duration, parse_int
 
 log = logging.getLogger(__name__)
 
@@ -91,9 +91,9 @@ def upsert_video(session: Session, channel: Channel, item: dict, now) -> tuple[V
     video.description = sn.get("description")
     video.published_at = parse_dt(sn.get("publishedAt"))
     video.duration_seconds = parse_duration(cd.get("duration"))
-    video.is_short_guess = (
-        video.duration_seconds <= SHORTS_MAX_SECONDS if video.duration_seconds is not None else None
-    )
+    # is_short_guess is no longer written: guessing a video's format from its
+    # duration is inferring content type (Developer Policies III.E.4.h; see
+    # docs/POLICY_COMPLIANCE.md). The column and old values stay until the owner decides.
     tags = sn.get("tags")
     video.tags = json.dumps(tags) if tags else None
     video.category_id = sn.get("categoryId")

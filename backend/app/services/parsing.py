@@ -6,7 +6,6 @@ from datetime import datetime
 from typing import Any
 
 _ISO_DURATION = re.compile(r"^P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$")
-SHORTS_MAX_SECONDS = 180  # YouTube raised the Shorts limit to 3 min in Oct 2024
 
 
 def parse_dt(value: str | None) -> datetime | None:

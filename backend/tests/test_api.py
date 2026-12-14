@@ -104,3 +104,25 @@ def test_switch_on_shows_derived_figures_only_when_approved(monkeypatch, session
         assert "Published (UTC)" in page and "Age (d)" not in page  # the column is the raw date in both states
     finally:
         get_settings.cache_clear()
+
+
+def test_is_short_guess_not_exposed_in_api_or_pages(monkeypatch, session):
+    from sqlalchemy import update
+
+    from backend.app.config import get_settings
+    from backend.app.models import Video
+    cid = _seed(session)
+    session.execute(update(Video).values(is_short_guess=True))  # a historical value
+    session.commit()
+    try:
+        for approved in (False, True):
+            tc = _with_switch(monkeypatch, approved)
+            for path in ("/api/channels", f"/api/channels/{cid}/performance", "/api/jobs", "/",
+                         f"/channels/{cid}"):
+                r = tc.get(path)
+                assert "short_guess" not in r.text.lower(), path
+                if path.startswith("/api/"):
+                    rows = r.json() if isinstance(r.json(), list) else [r.json()]
+                    assert not any("short" in k.lower() for row in rows for k in row), path
+    finally:
+        get_settings.cache_clear()

@@ -93,6 +93,7 @@ class Video(Base):
     published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)
     duration_seconds: Mapped[int | None] = mapped_column(Integer)
     # Heuristic only: the API has no "is Short" field. <=180s since Oct 2024 limit change.
+    # Legacy: no longer written (policy). Kept so historical rows are not deleted.
     is_short_guess: Mapped[bool | None] = mapped_column(Boolean)
     tags: Mapped[str | None] = mapped_column(Text)  # JSON list; tags are often absent
     category_id: Mapped[str | None] = mapped_column(String(8))
