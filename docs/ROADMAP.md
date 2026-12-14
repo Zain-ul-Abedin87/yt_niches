@@ -10,6 +10,14 @@ Status as of 2026-12-14. The product is **not complete** until every acceptance 
 | 1: Foundation | Code done. Live validation in progress: day 1 pending, day 2 due after 2026-12-15 06:36 UTC. Windows untested. |
 | 2–8 | Not started. Gated on Phase 1 validation (day 1 + day 2) **and** your review of `docs/POLICY_COMPLIANCE.md`. |
 
+## 1a. Decisions of 2026-12-14 that override the phase plans below
+
+- **No LLM output.** Qwen 3 4B is installed but unused (`YTI_LLM_ENABLED=false`).
+- **Topic cards are built by code from raw YouTube API data** (`docs/TOPIC_CARDS.md`). Each card's topic is a search query you type yourself. The tool never extracts topics automatically.
+- **All derived calculations are off until Google's approval is confirmed:** averages, sums, counts, views per day, ratios, scores, rankings and cross-channel figures. Only raw API figures are shown, subject to the storage rules. Every phase item below that relies on scoring, tiers, clustering, outlier detection, NLP on comments or automatic topic extraction is **on hold** until that approval. It will be rewritten when Stage B is planned.
+- **Audience questions** come from the literal "?" filter only, with no NLP or AI.
+- **No Phase 2** until Day 1 validation, Day 2 validation and your policy review are complete.
+
 ## 2. Hard constraints every phase designs around
 
 API facts below were verified on 2026-12-14 against developers.google.com pages fetched directly.
@@ -22,7 +30,7 @@ API facts below were verified on 2026-12-14 against developers.google.com pages 
 | Comments | `commentThreads.list`: 1 unit, 1–100 per page | Audience questions for content gaps are affordable. |
 | Transcripts | `captions.download` "requires permission to edit the video's captions" | **No competitor transcripts via the API.** Content gaps use titles, descriptions, tags and comments only. Scraping transcripts violates the YouTube ToS. |
 | Retention | Non-authorized statistics: max 30 days | Growth windows capped at 30 days unless approved (36 months after approval). |
-| Derived metrics | Developer Policies III.E: must not "create new or derived data or metrics" | Scores, ratios and rankings need approval under III.L. See §3, risk R1. |
+| Derived metrics | Developer Policies III.E: must not "create new or derived data or metrics" | **All** derived calculations (averages, sums, views per day, ratios, scores, rankings) stay off until approval under III.L is confirmed (decision 2026-12-14). See §3, risk R1. |
 | Aggregation | "Do not aggregate API Data" across content owners | Cross-competitor niche rankings need approval. See R1. |
 | Keyword volume | No official public source | Keyword scores are our own estimates from observable signals, always labelled as such. |
 | Google Trends | Official API is a limited alpha; `pytrends` archived 2025-04-17 | Optional input only if accepted. Never a dependency. |
@@ -32,9 +40,9 @@ API facts below were verified on 2026-12-14 against developers.google.com pages 
 
 | # | Risk | Impact | Mitigation | Owner |
 |---|---|---|---|---|
-| R1 | **Policy.** The current Developer Policies (III.E.4.h, III.E.2, III.L) forbid custom scores, ratios, categorization, cross-channel ranking and financial estimates unless Google approves the client. Simple sums, averages and differences are allowed. Full clause-by-clause classification in `docs/POLICY_COMPLIANCE.md`. | Without approval, competitor scoring, niche categorization and RPM estimates can't run. Some items are unclear even with approval (III.E.2.b). | Derived metrics sit behind `YTI_DERIVED_METRICS_APPROVED=false`, so Phase 2 can ship the allowed parts first. You decide whether and when to apply through the Audit and Quota Extension Form, and nothing is submitted for you. | **You** |
+| R1 | **Policy.** The current Developer Policies (III.E.4.h, III.E.2, III.L) forbid custom scores, ratios, categorization, cross-channel ranking and financial estimates unless Google approves the client. The Policies Guide still lists simple sums and averages as "acceptable metrics", but the binding Policies text and the derived-metrics page (both re-read 2026-12-14) tie acceptable metrics to the amendment, so **all derived calculations stay off until approval** (decision 2026-12-14). Full clause-by-clause classification in `docs/POLICY_COMPLIANCE.md`. | Without approval, competitor scoring, niche categorization and RPM estimates can't run. Some items are unclear even with approval (III.E.2.b). | Derived metrics sit behind `YTI_DERIVED_METRICS_APPROVED=false`, so Phase 2 can ship the allowed parts first. You decide whether and when to apply through the Audit and Quota Extension Form, and nothing is submitted for you. | **You** |
 | R2 | Search budget too small for "discover everything daily" | Shallow discovery | Search scheduler with per-module allocation, rotate topics across days, de-duplicate queries, cache results 7 days, expand via 1-unit calls | Me |
-| R3 | Local LLM quality and hardware (RTX 3050 **6 GB VRAM**, 32 GB RAM) | Weak or hallucinated recommendations; 8B may spill to CPU | LLM only writes text from structured evidence; every claim must cite a DB row; deterministic scoring does the ranking. Model chosen by `scripts/benchmark_llm.py` on your laptop. Proposal in `docs/LOCAL_AI_SETUP.md`. | Both |
+| R3 | Local LLM quality | **Realised.** 4 benchmarks, 33 trials, 0 usable outputs (`docs/LOCAL_AI_SETUP.md`). | **Decision 2026-12-14:** no LLM ideas or titles. Code-built topic cards (`docs/TOPIC_CARDS.md`). Qwen stays installed, unused, `YTI_LLM_ENABLED=false`. | Done |
 | R4 | No keyword volume data | Keyword scores could mislead | Estimates from result counts, recency, view distribution and repetition across competitors, labelled as estimates with confidence | Me |
 | R5 | RPM tiers can't be fully sourced | Module 09 weakest | Ship it only with a cited source table (publisher, date, URL). Unsourced cells show "no data". | Me + your review |
 | R6 | I can't run live API tests myself (key isn't in this session's environment) | Slow validation loop | Either add the key as an env var `YTI_YOUTUBE_API_KEY` on environment **yt_niches** (new sessions pick it up), or keep running `scripts/validate_*.py` in Codespaces | **You** |
@@ -111,7 +119,10 @@ Acceptance:
 - No market is recommended on views alone.
 - Every tier cell cites a source or says "no data".
 
-### Phase 6: AI recommendation engine (Modules 07, 10)
+### Phase 6: Topic cards replace the AI recommendation engine (decision 2026-12-14)
+**The plan below this paragraph is superseded and kept only as a record.** No LLM writes ideas, titles, causes, trends or conclusions. The output is a deterministic topic card per search query **that you type yourself** (`docs/TOPIC_CARDS.md`). Building it is "Stage B". It is blocked until Day 1 and Day 2 validation and your policy review are complete, and it needs its own approval.
+
+Superseded plan:
 Depends on Phases 2–5 data, and on R3: your approved Ollama config plus benchmark results (`docs/LOCAL_AI_SETUP.md`).
 
 Build:
@@ -159,7 +170,7 @@ I can't promise calendar dates: three gates depend on things outside the code (G
 | M3: Keywords and content gaps | ~2 sessions | 2 days | M2 corpus |
 | M4: New channels and niches | ~2–3 sessions | **7 days** of snapshots for durability | M2, M3 |
 | M5: Countries, languages, RPM tiers | ~2 sessions | 2 days + your review of the source table | M4 |
-| M6: AI recommendations | ~2 sessions | your local Ollama benchmark | M2–M5; approved Ollama config |
+| M6: Topic cards (Stage B; replaces AI recommendations) | ~2 sessions | 2 collection days + your manual check of 2 real cards | M1 gates, your approval of Stage B, policy decisions in `docs/POLICY_COMPLIANCE.md` |
 | M7: Daily automation and reports | ~1–2 sessions | **7 consecutive days** on Windows | M6 |
 | M8: Hardening, product complete | ~1–2 sessions | — | M7 |
 
@@ -169,5 +180,5 @@ Earliest honest "complete": about 3–4 weeks of calendar time after M1. That as
 
 1. **Now:** paste `day1.json`. Run day 2 after 2026-12-15 06:36 UTC.
 2. **Now:** review `docs/POLICY_COMPLIANCE.md` and decide whether to apply (Audit and Quota Extension Form, Analytics & Reporting). The decision and the submission are yours.
-3. **Before Phase 6:** approve `docs/LOCAL_AI_SETUP.md`, then pull models and run `scripts/benchmark_llm.py`. Hardware is recorded: HP Victus, i5-13420H, 32 GB, RTX 3050 6 GB.
+3. **Done:** the LLM benchmarks are complete and the LLM is not used (decision 2026-12-14). Nothing more is needed from you here.
 4. **Optional, speeds everything up:** put the API key on environment **yt_niches** as variable `YTI_YOUTUBE_API_KEY`, so I can run live validations myself.

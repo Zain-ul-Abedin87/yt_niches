@@ -1,6 +1,11 @@
 # Local AI setup: HP Victus 15-fa1xxx
 
-**Status (2026-12-14):** You installed Ollama and checked it yourself. The two approved variables are **set and active**. **No model is downloaded yet.** Every step below waits for your approval, and you run each command yourself.
+**Status (2026-12-14, decision):** Ollama 0.40.22 and `qwen3:4b-instruct-2507-q4_K_M` are **installed but unused**. After 4 benchmarks (33 trials, 0 usable outputs; reports in `docs/benchmarks/`), the LLM is removed from idea and title generation. The app uses code-built topic cards instead (`docs/TOPIC_CARDS.md`). `YTI_LLM_ENABLED` defaults to `false`, and no feature may call Ollama.
+- Do not uninstall Ollama or delete the model.
+- No comment-classification benchmark until you approve one.
+- No other model is to be downloaded.
+
+The sections below are the historical record of the setup and the benchmarks.
 
 ## Your laptop: reported results (2026-12-14)
 

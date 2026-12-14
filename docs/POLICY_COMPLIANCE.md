@@ -1,6 +1,6 @@
 # YouTube API policy compliance review
 
-**Prepared:** 2026-12-14. **Status:** review document. It isn't legal advice, and no application has been submitted to Google.
+**Prepared:** 2026-12-14. **Status:** review document. It isn't legal advice, and no application has been submitted to Google. **Revised 2026-12-14:** all derived calculations off until approval (see "Raw figures vs derived calculations"); topic-card rows 34–40 added; LLM row 30 closed.
 
 ## Sources
 
@@ -27,7 +27,12 @@ All fetched directly on 2026-12-14. Quotes are verbatim.
 **R-METRICS: Policies III.E.4.h**
 > "Your API Clients must not (i) replace API Data with similar, independently calculated data, or (ii) access or use API Data to create new or derived data or metrics. To the extent your API Clients display any information, data or metrics not based on API Data alongside API Data, your API Clients must include a clear and prominent disclosure there that such information, data and metrics are not from YouTube and are part of your own product."
 
-**R-ACCEPTABLE: Guide, "Acceptable metrics"**
+**R-AMEND-ACCEPTABLE: Amendment, "Acceptable metrics"** (re-fetched 2026-12-14; page last updated 2026-09-14)
+> "As a developer, you are generally prohibited from creating metrics that replace or modify the data returned by the YouTube API Services. However, subject to your acceptance of the amendment to the Developer Policies, to support advanced analytics and creator tools, YouTube permits the calculation of specific additional metrics …"
+>
+> "Acceptable metrics are those that use YouTube API Data for analytics purposes and created in compliance with the amendment to the Developer Policies."
+
+**R-ACCEPTABLE: Guide, "Acceptable metrics"** (re-fetched 2026-12-14; page last updated 2026-09-14). **Not relied on; see the decision below.**
 > "Acceptable metrics are those that use only YouTube API data and combine them via simple mathematical calculations (combine them via addition, subtraction, averages, multiplication, division). These metrics must not incorporate any other external data sources."
 
 Examples given: "Average daily views in a month", "Average video duration", "Number of subscribers gained or lost", "Average number of new subscribers in a month", "Total views in a group of videos/channels", "Top viewed videos/channels sorted by views, likes/dislikes, subscribers", "Graphs visualizing raw metrics, e.g: increase in views, subscribers, likes/dislikes".
@@ -44,7 +49,21 @@ Examples given: "Average daily views in a month", "Average video duration", "Num
 - "Gain insights into the number of users, number of videos uploaded, watch time, financial performance, or any other aspect of YouTube's business."
 - "Merge or combine YouTube API data with any other data."
 
-**Conflict inside the Guide.** It forbids custom scores "based on independently calculated averages", yet lists averages as acceptable. My reading: a plain average shown as itself (for example "average views: 12,400") is acceptable. Folding averages or ratios into a named score is not, unless approved.
+**Raw figures vs derived calculations (decision 2026-12-14).** The documents disagree:
+- The binding Policies text (III.E.4.h) forbids using API Data "to create new or derived data or metrics", and makes no exception for simple maths.
+- The Amendment calls metrics acceptable only when "created in compliance with the amendment", which you accept through the Analytics & Reporting use case.
+- Only the Guide, an explanatory companion, still lists addition, subtraction, averages, multiplication and division as acceptable. It also forbids scores "based on independently calculated averages".
+
+An earlier version of this review relied on the Guide and classified averages and views per day as allowed. **That was the weaker reading, and it is withdrawn.** The project now follows this rule:
+
+| Kind | Examples | Status until Google's approval is confirmed |
+|---|---|---|
+| **Raw API figures** | a video's `viewCount`, `likeCount`, `commentCount`, `publishedAt`; a channel's `subscriberCount` (or hidden), `videoCount`; comment text and `likeCount` | **Shown**, subject to the 30-day storage and refresh rules (R-STORE), with the fetch time |
+| **Derived calculations** | averages, sums and totals, counts of results, differences between snapshots, views per day, ratios, medians, scores, ranks, tiers, any cross-channel figure | **Off.** Not computed for display. Gated by `YTI_DERIVED_METRICS_APPROVED=false`. |
+
+**Display order:** a list in the order the API returned it is raw. Re-sorting by a field is not a calculation, but the Guide lists sorting under "metrics". Until Google confirms, new features use the API's own order.
+
+**Internal filters:** a filter or threshold on a raw value that decides what to show (for example, "comment text contains '?'") is my reading of not creating a metric, because nothing new is displayed. It is unconfirmed, so ask Google.
 
 **R-AGGREGATE: Policies III.E.2**
 > a. "Do not aggregate API Data except that you may only aggregate API Data relating to YouTube channels that are under the same content owner as recognized by YouTube pursuant to content licensing agreement(s) between YouTube and such content owner. Such aggregated API Data must only be viewable by that content owner."
@@ -123,9 +142,9 @@ Legend:
 | 3 | Store statistics for more than 30 days | **Requires approval** (up to 36 months) | R-STORE, R-AMEND storage | Not implemented. **Alternative:** add OAuth for your own channels. Their statistics then become Authorized Data, which III.E.4.b.3 allows "for as long as is necessary", with a re-check every 30 days. |
 | 4 | Titles and descriptions kept for more than 30 days without refresh | **Not allowed** (even approved: "must still follow the 30-day refresh") | III.E.4.d; Amendment storage | **Fixed today:** videos not refreshed in 30 days are deleted. Stale channels have their API fields removed. Old job records and daily log files are deleted after 30 days. |
 | 5 | Show raw counts, and history "in context of time" | **Allowed** | R-DISPLAY | Dashboard dates every snapshot |
-| 6 | Views per 24 hours, channel average views | **Allowed**: subtraction, division, average | R-ACCEPTABLE ("Average daily views", "increase in views") | Implemented, labelled † "calculated by this tool" per III.E.4.h |
-| 7 | Outlier ratio (video views ÷ channel median) | **Requires approval** (Amendment §1 "Custom Channel Scores and Ratios") | R-METRICS; R-PROHIBITED ("custom scores … ratios") | **Switched off by default today** (`YTI_DERIVED_METRICS_APPROVED=false`). **Alternative:** show the video's views next to the channel average, two acceptable numbers with no combined score. |
-| 8 | Sort a channel's videos by views | **Allowed** | R-ACCEPTABLE ("sorted by views") | Default sort when derived metrics are off |
+| 6 | Views per 24 hours, channel average views | **Off until approval** (decision 2026-12-14). Derived: difference, division, average. | R-METRICS, R-AMEND-ACCEPTABLE | **⚠ Conflict, not yet fixed:** the Phase 1 channel page still computes and shows both (labelled †) with no gate (`backend/app/analyzers/performance.py`, `templates/channel.html`). Putting them behind `YTI_DERIVED_METRICS_APPROVED` is a code change outside Stage A and needs your approval. |
+| 7 | Outlier ratio (video views ÷ channel median) | **Requires approval** (Amendment §1 "Custom Channel Scores and Ratios") | R-METRICS; R-PROHIBITED ("custom scores … ratios") | **Switched off by default today** (`YTI_DERIVED_METRICS_APPROVED=false`). **Alternative:** show raw view counts and publish dates only. (The earlier alternative, views next to the channel average, uses an average and is withdrawn.) |
+| 8 | Sort a channel's videos by views | **Unclear.** Not a calculation, but the Guide lists sorting under "metrics". | R-ACCEPTABLE (not relied on) | Current default sort when derived metrics are off. Ask Google. New features use the API's own order. |
 
 ### Phase 2: competitor intelligence
 
@@ -134,7 +153,7 @@ Legend:
 | 9 | Use `search.list` to find videos and channels for a topic; show what the API returned | **Allowed** | API function; quota per III.D.3 | — |
 | 10 | Extract topics or keywords from your titles to decide what to search | **Allowed (my reading).** You're using your own titles to build queries, not labelling anyone's content. | — | Keep these query terms internal; don't present them as categories of other channels |
 | 11 | Score competitors by "relevance" or topic overlap | **Requires approval** (Amendment §1, §3) | R-METRICS; R-PROHIBITED ("custom scores", "infer … content category") | List channels as the API returned them per query, with the query shown. You approve or ignore manually. |
-| 12 | Sorted list of competitor channels by subscribers or views | **Allowed per the Guide; unclear under III.E.2.a** | R-ACCEPTABLE ("Top viewed … channels sorted by … subscribers") vs R-AGGREGATE | Ask Google. Until then, show per-channel facts without cross-channel totals. |
+| 12 | Sorted list of competitor channels by subscribers or views | **Unclear** (the Guide lists it; III.E.2.a and the 2026-12-14 decision don't rely on the Guide) | R-ACCEPTABLE ("Top viewed … channels sorted by … subscribers") vs R-AGGREGATE | Ask Google. Until then, show per-channel facts without cross-channel totals. |
 | 13 | Rank or track competitors' views against each other over time, leaderboards | **Requires approval** (Amendment §5 "Gamification and Leaderboards") | R-PROHIBITED ("ranking or tracking views between different channels"); R-AGGREGATE | Per-channel pages without cross-channel ranking |
 | 14 | Detect new uploads by tracked competitors | **Allowed** | Raw API data | — |
 | 15 | "Breakout" detection by ratio to the channel's norm | **Requires approval** (§1) | R-METRICS | Filter on raw thresholds, for example: published in the last 14 days AND views ≥ X AND channel subscribers ≤ Y. These are filters on API values, not new metrics. |
@@ -158,11 +177,25 @@ Legend:
 | 28 | RPM, CPM or revenue estimates for other channels or videos | **Requires approval** (Amendment §2: "clearly presented as third-party estimates", with a disclaimer that they're "not approved by Google") | R-PROHIBITED ("average advertising CPM", "financial performance") | Show market-level ad context from **non-YouTube** sources, separately and labelled. Never compute it with API data. Your own revenue: YouTube Analytics API with OAuth. |
 | 29 | Saying whether a channel is monetized, or should be | **Not allowed** (not among the Amendment's categories) | R-PROHIBITED ("Estimate the monetization status") | — |
 
+### Topic cards (Stage B: designed, NOT built; blocked until Day 1, Day 2 and your policy review)
+
+Full spec: `docs/TOPIC_CARDS.md`.
+
+| # | Card element | Classification | Clauses | Design |
+|---|---|---|---|---|
+| 34 | Topic = a search query you type yourself | **Allowed** (my reading) | API function (`search.list`) | No automatic topic extraction, and no labelling of anyone's content |
+| 35 | Videos and channels returned by that search, in the API's order | **Allowed** (raw results); III.E.2.a aggregation question still open (Google question 7) | III.E.2.a | No scores, ranks, totals or re-sorting |
+| 36 | Raw figures per video and channel, with fetch time | **Allowed**, within R-STORE (30 days) | R-STORE, R-DISPLAY | Raw fields only |
+| 37 | Averages, counts, views per day, ratios, cross-channel figures | **Off until approval** | R-METRICS, R-AMEND-ACCEPTABLE | Not computed. The card says "derived figures off pending YouTube approval". |
+| 38 | Audience questions: comments whose text contains "?" | **Unclear but low risk** (a filter, not a metric; Google question 6) | R-STORE (30-day text) | Literal filter only. No NLP, sentiment or AI. Comment text deleted after 30 days. |
+| 39 | Evidence IDs and source links (youtube.com URL, endpoint, fetch time) | **Allowed** | III.E.4.h disclosure | Shown on every card |
+| 40 | Limitations ("evidence is from one channel", "comments disabled", "data older than 7 days") | **Allowed** (my reading: statements about our own collection, not YouTube metrics) | — | Fixed sentences chosen by rules. No conclusions about YouTube. |
+
 ### Phases 6–7
 
 | # | Feature | Classification | Clauses | Alternative |
 |---|---|---|---|---|
-| 30 | Local LLM writes video ideas and titles from API data | **Unclear.** III.E.4.h(ii) "create new or derived data" read literally covers it. The Amendment's categories don't name ideation. | R-METRICS | Ask Google explicitly. Interim: the LLM sees only allowed data (raw facts, acceptable metrics), and its output is labelled "suggestion generated by this tool, not YouTube data". |
+| 30 | Local LLM writes video ideas and titles from API data | **Not used** (decision 2026-12-14). It was also unclear under III.E.4.h(ii). | R-METRICS | Removed from the architecture after 4 failed benchmarks. `YTI_LLM_ENABLED=false`. Replaced by topic cards (rows 34–40). |
 | 31 | Daily reports containing API data | **Allowed for up to 30 days** | R-STORE | Archive older than 30 days must drop API fields, keeping only IDs and our own text, or be deleted. To design in Phase 7. |
 | 32 | Daily scheduled collection with API key | **Allowed** | III.D.3 (quota) | — |
 | 33 | Same API key in Codespaces and on the laptop | **Allowed**: one API Project per client; not shared with third parties | III.D.1.c, III.D.1.d | Don't give the key to any other service |
@@ -174,17 +207,22 @@ Legend:
 - per-query competitor lists you approve by hand
 - new-upload detection
 - raw-threshold breakout filters
-- acceptable metrics (averages, view gains, sorted lists)
+- raw API figures with their fetch time (no averages, view gains or other derived calculations; see the decision above)
 
-**Every score, ranking, categorization and estimate has to sit behind `YTI_DERIVED_METRICS_APPROVED`**, which defaults to false.
+**Every derived calculation (averages, sums, counts, views per day, ratios, scores, rankings, categorization, estimates) has to sit behind `YTI_DERIVED_METRICS_APPROVED`**, which defaults to false.
 
 **Before relying on interpretation, ask Google directly in the application:**
 1. Does III.E.2.a apply to Non-Authorized Data about competitors?
 2. Does the Amendment's §5 approval override III.E.2.a?
 3. Are niche-level findings an "insight into YouTube's business" under III.E.2.b?
-4. Is LLM-generated ideation "derived data"?
+4. Is LLM-generated ideation "derived data"? (No longer needed for this project, but kept for the record.)
+5. Do simple averages, differences and views per day of **Non-Authorized** data need the amendment, as the Amendment page implies, or are they allowed without it, as the Guide says?
+6. Is filtering raw comments by the literal character "?" a derived metric?
+7. Is displaying search results in the API's returned order, with raw figures for each video and channel, a form of aggregation under III.E.2.a?
 
 ## Open compliance to-dos (not yet done)
+
+0. **Phase 1 conflict (row 6):** Views/24h† and Channel avg† are still shown without a gate. Fixing it needs your approval.
 
 1. Privacy policy page in the dashboard (III.A.2). Needed before any audit.
 2. A data-deletion control (III.E.4.g) if the tool ever handles Authorized Data (OAuth). Not needed while it's API-key only.

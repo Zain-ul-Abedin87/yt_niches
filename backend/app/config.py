@@ -24,10 +24,13 @@ class Settings(BaseSettings):
     # longer than 30 days unless Google approves you under the derived-metrics
     # policy. Snapshots older than this are purged on every run.
     snapshot_retention_days: int = Field(default=30, ge=1)
-    # Developer Policies III.E.4.h forbids derived metrics/custom scores unless
-    # Google approves the client under III.L. Keep False until written approval.
-    # Simple sums/averages/differences ("Acceptable metrics" in the Developer
-    # Policies Guide) stay on regardless. See docs/POLICY_COMPLIANCE.md.
+    # Developer Policies III.E.4.h forbids creating "new or derived data or
+    # metrics" unless Google approves the client (III.L, derived-metrics
+    # amendment). Keep False until approval is confirmed in writing.
+    # Decision 2026-12-14: ALL derived calculations (averages, sums, views per
+    # day, ratios, scores, cross-channel figures) stay off until then. Known open
+    # item: Phase 1's channel page still shows Views/24h and Channel avg without
+    # this gate (docs/POLICY_COMPLIANCE.md, row 6); changing it needs approval.
     derived_metrics_approved: bool = False
     recent_uploads_per_channel: int = Field(default=50, ge=1, le=500)
     log_level: str = "INFO"
@@ -35,8 +38,12 @@ class Settings(BaseSettings):
     # ---- Hardware profile: HP Victus 15-fa1xxx -------------------------------
     # i5-13420H (8 cores / 12 threads), 32 GB RAM, RTX 3050 Laptop 6 GB VRAM.
     # See docs/LOCAL_AI_SETUP.md. Nothing here downloads models.
+    # Decision 2026-12-14 (after 4 benchmarks, 0 usable outputs): the local LLM
+    # is installed but UNUSED. No feature may call Ollama while this is False.
+    # Ideas and titles are not generated; topic cards are built by code.
+    llm_enabled: bool = False
     ollama_base_url: str = "http://127.0.0.1:11434"
-    # Primary model is provisional until scripts/benchmark_llm.py passes on this laptop.
+    # Kept for scripts/benchmark_llm.py only. No benchmark run has passed.
     llm_model: str = "qwen3:4b-instruct-2507-q4_K_M"
     # Only 4B is approved for download/testing. 8B is evaluated only if the 4B
     # benchmark shows a genuine need (user decision 2026-12-14).
