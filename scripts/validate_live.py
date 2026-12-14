@@ -2,7 +2,9 @@
 
 Run from the repo root, on a machine that has your API key in an env var:
 
-    python scripts/validate_live.py --key-env YTI_YOUTUBE_API_KEY @channelOne @channelTwo
+    python scripts/validate_live.py --key-env YTI_YOUTUBE_API_KEY --out day1.json @channelOne @channelTwo
+
+On PowerShell, quote handles ('@name'): an unquoted leading @ is splatting.
 
 Run it once on day 1, then again 20+ hours later with the same --db to test
 snapshots and velocity. It prints a JSON report. The API key is never printed;
@@ -26,6 +28,7 @@ def main() -> int:
     ap.add_argument("channels", nargs=2, help="two channel URLs or @handles")
     ap.add_argument("--key-env", default="YTI_YOUTUBE_API_KEY", help="name of env var holding the key")
     ap.add_argument("--db", default="data/validation.db")
+    ap.add_argument("--out", help="write the JSON report to this file (UTF-8)")
     ap.add_argument("--uploads", type=int, default=60, help=">50 forces playlist pagination")
     args = ap.parse_args()
 
@@ -90,7 +93,12 @@ def main() -> int:
     if not ids:
         record("abort: no channel resolved; later tests skipped", False)
         report["summary"] = {"passed": 0, "failed": len(report["tests"])}
-        print(json.dumps(report, indent=2, default=str))
+        out = json.dumps(report, indent=2, default=str)
+        if args.out:
+            Path(args.out).write_text(out, encoding="utf-8")
+            print(f"Report written to {Path(args.out).resolve()} (all failed: no channel resolved)")
+        else:
+            print(out)
         return 2
 
     # alternate URL forms resolve to the same channel (uses first channel)
@@ -146,7 +154,10 @@ def main() -> int:
         record("nonexistent video id -> empty result", vids == [])
     except Exception as exc:
         record("nonexistent video id -> empty result", False, error=repr(exc))
-    bad = YouTubeClient("invalid-key-for-test", QuotaTracker(10), max_retries=0)
+    class _NoRecord(QuotaTracker):  # an invalid key isn't charged to your project
+        def record(self, endpoint):
+            return 0
+    bad = YouTubeClient("invalid-key-for-test", _NoRecord(10), max_retries=0)
     try:
         bad.channel_by_handle("@YouTube")
         record("invalid key -> YouTubeApiError", False)
@@ -178,9 +189,9 @@ def main() -> int:
 
     # key-leak scan
     places = {"http responses": "\n".join(bodies),
-              "logs/yti.log": (ROOT / "logs" / "yti.log").read_text(errors="ignore") if (ROOT / "logs" / "yti.log").exists() else "",
+              "logs/yti.log": (ROOT / "logs" / "yti.log").read_text(encoding="utf-8", errors="ignore") if (ROOT / "logs" / "yti.log").exists() else "",
               "sqlite db": db_path.read_bytes().decode("latin-1"),
-              "templates": "".join(p.read_text() for p in (ROOT / "backend/app/templates").glob("*.html"))}
+              "templates": "".join(p.read_text(encoding="utf-8") for p in (ROOT / "backend/app/templates").glob("*.html"))}
     for place, text in places.items():
         record(f"key absent from {place}", key not in text and "key=" not in text.replace("api-key", ""))
 
@@ -190,7 +201,12 @@ def main() -> int:
                          "failed": sum(t["result"] == "FAIL" for t in report["tests"])}
     out = json.dumps(report, indent=2, default=str)
     assert key not in out
-    print(out)
+    if args.out:
+        Path(args.out).write_text(out, encoding="utf-8")
+        print(f"Report written to {Path(args.out).resolve()}  "
+              f"(passed {report['summary']['passed']}, failed {report['summary']['failed']})")
+    else:
+        print(out)
     return 0 if report["summary"]["failed"] == 0 else 2
 
 

@@ -23,3 +23,18 @@ def test_api_key_sent_in_header_not_url(client, fake):
     client.channel_by_handle("@hdr")
     assert "key=" not in str(seen[0].url)
     assert seen[0].headers["X-goog-api-key"] == "test-key"
+
+
+def test_migrations_do_not_replace_app_logging(tmp_path, monkeypatch):
+    """Alembic's fileConfig used to wipe our JSON handlers on startup."""
+    import backend.app.config as cfg
+    from backend.app.logging_setup import JsonFormatter
+    from backend.app.migrate import upgrade_to_head
+    monkeypatch.setenv("YTI_DATABASE_URL", f"sqlite:///{(tmp_path / 'm.db').as_posix()}")
+    cfg.get_settings.cache_clear()
+    configure_logging("INFO")
+    upgrade_to_head()
+    cfg.get_settings.cache_clear()
+    root = logging.getLogger()
+    assert any(isinstance(h.formatter, JsonFormatter) for h in root.handlers)
+    assert not logging.getLogger("backend.app.services.channels").disabled
