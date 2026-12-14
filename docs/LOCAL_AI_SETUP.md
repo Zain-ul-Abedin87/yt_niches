@@ -1,6 +1,6 @@
 # Local AI setup: HP Victus 15-fa1xxx
 
-**Status (2026-12-14):** You installed Ollama and checked it yourself. Nothing else is applied: **no model downloaded, no environment variable set**. Every step below waits for your approval, and you run each command yourself.
+**Status (2026-12-14):** You installed Ollama and checked it yourself. The two approved variables are **set and active**. **No model is downloaded yet.** Every step below waits for your approval, and you run each command yourself.
 
 ## Your laptop: reported results (2026-12-14)
 
@@ -13,6 +13,22 @@
 | RAM | 32 GB | Not the bottleneck |
 | `ollama list` | empty | Nothing downloaded yet |
 | CPU / disk / OS | i5-13420H 8C/12T, 512 GB NVMe, Windows 11 Home | CPU matters only if the model spills off the GPU |
+
+## Verified on the laptop (2026-12-14, your PowerShell output)
+
+| Check | Result |
+|---|---|
+| Repo clone | `D:\!Zain\yt_niches`, branch `claude/kind-fermi-mkyyf2` at `6fa5c54`. Python 3.12.10 venv: **47 passed**. |
+| Env vars saved (user scope) | `OLLAMA_MAX_LOADED_MODELS=1`, `OLLAMA_NUM_PARALLEL=1`. Backup at `%USERPROFILE%\ollama_env_backup.json` (both were unset before). |
+| Env vars active | `server config` at `2026-12-14T20:50:05+05:00`: `OLLAMA_MAX_LOADED_MODELS:1`, `OLLAMA_NUM_PARALLEL:1` |
+| GPU after restart | `library=CUDA compute=8.6`, "NVIDIA GeForce RTX 3050 6GB Laptop GPU", `total="6.0 GiB" available="5.0 GiB"`, CUDA libs `cuda_v13` |
+| VRAM in use with no model | 748 MiB (nvidia-smi) |
+| Template check, `qwen3:4b-instruct-2507-q4_K_M` | **Pass.** No `<think>`, `.Think` or `IsThinkSet`. ChatML plus tool calls. Weights layer 2,497,280,480 bytes. Ollama defaults: `temperature 0.7, top_k 20, top_p 0.8, repeat_penalty 1`, stop on `<|im_start|>` and `<|im_end|>`. |
+| Models installed | none |
+
+**Lessons from the restart:**
+- **Closing the Ollama window doesn't quit it.** It keeps running in the tray, still on the old settings.
+- **What worked:** `Stop-Process -Name "ollama app","ollama"`, then `Start-Process "$env:LOCALAPPDATA\Programs\Ollama\ollama app.exe"` from a PowerShell window opened after the variables were saved.
 
 ## Verified at Ollama v0.40.22 (source files fetched from the tag, 2026-12-14)
 
