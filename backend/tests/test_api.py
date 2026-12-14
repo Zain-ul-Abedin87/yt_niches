@@ -62,7 +62,7 @@ def _with_switch(monkeypatch, approved: bool):
 
 
 def test_switch_off_hides_derived_figures_from_api_and_page(monkeypatch, session):
-    from backend.app.analyzers.performance import DERIVED_FIELDS
+    from backend.app.analyzers.performance import DERIVED_DISABLED_NOTE, DERIVED_FIELDS
     from backend.app.config import get_settings
     cid = _seed(session)
     try:
@@ -76,6 +76,15 @@ def test_switch_off_hides_derived_figures_from_api_and_page(monkeypatch, session
         assert "3,000" in page and "switched off" in page
         assert "1,000" in page  # raw views of the second video
         assert "2,000" not in page  # the channel average (1,000 + 3,000) / 2 is not shown
+        # Age: no "Age (d)" column and no age value; the raw publish date is shown instead.
+        assert "Age (d)" not in page and "Published (UTC)" in page
+        assert all("age_days" not in r and r["published_at"] for r in rows)
+        published = rows[0]["published_at"][:10]
+        assert published in page
+        assert ">30.0<" not in page
+        # Nothing but raw fields and the fixed disabled note may appear in the API response.
+        assert all(set(r) == {"youtube_video_id", "title", "published_at", "views", "notes"} for r in rows)
+        assert all(r["notes"] == [DERIVED_DISABLED_NOTE] for r in rows)
     finally:
         get_settings.cache_clear()
 
@@ -91,5 +100,7 @@ def test_switch_on_shows_derived_figures_only_when_approved(monkeypatch, session
         assert top["daily_view_velocity"] == 240.0
         page = tc.get(f"/channels/{cid}").text
         assert "Views/24h†" in page and "Channel avg†" in page and "2,000" in page
+        assert top["age_days"] == 30.0  # available via the API only when approved
+        assert "Published (UTC)" in page and "Age (d)" not in page  # the column is the raw date in both states
     finally:
         get_settings.cache_clear()

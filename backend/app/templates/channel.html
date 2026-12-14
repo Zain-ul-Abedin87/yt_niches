@@ -6,10 +6,10 @@
 <h2>Video performance</h2>
 {% if derived %}<p class="muted">Views/24h† = views gained between our last two snapshots, scaled to 24 hours. Channel average† = mean views of this channel's collected videos. Outlier ×† = this video's views ÷ median views of the channel's videos older than 14 days (excluding itself).</p>
 {% else %}<p class="muted">Derived figures (outlier ratio, views/24h, channel average) are switched off until YouTube approves derived metrics for this tool (see docs/POLICY_COMPLIANCE.md). Views are the raw count from the YouTube API.</p>
-{% endif %}<table><tr><th>Video</th><th class="num">Age (d)</th><th class="num">Views</th>{% if derived %}<th class="num">Channel avg†</th><th class="num">Outlier ×†</th><th>Confidence</th><th class="num">Views/24h†</th>{% endif %}<th>Notes</th></tr>
+{% endif %}<table><tr><th>Video</th><th>Published (UTC)</th><th class="num">Views</th>{% if derived %}<th class="num">Channel avg†</th><th class="num">Outlier ×†</th><th>Confidence</th><th class="num">Views/24h†</th>{% endif %}<th>Notes</th></tr>
 {% for p in perf %}<tr>
 <td><a href="https://www.youtube.com/watch?v={{ p.youtube_video_id }}" rel="noopener">{{ p.title }}</a></td>
-<td class="num">{{ p.age_days if p.age_days is not none else "—" }}</td>
+<td>{{ p.published_at.strftime("%Y-%m-%d %H:%M") if p.published_at else "—" }}</td>
 <td class="num">{{ "{:,}".format(p.views) if p.views is not none else "—" }}</td>
 {% if derived %}<td class="num">{{ "{:,.0f}".format(p.channel_average_views) if p.channel_average_views is not none else "—" }}</td>
 <td class="num">{{ p.outlier_ratio if p.outlier_ratio is not none else "—" }}</td><td>{{ p.confidence }}</td>

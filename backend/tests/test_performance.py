@@ -68,3 +68,14 @@ def test_raw_snapshots_are_not_deleted_by_the_switch(session):
     before = session.query(VideoSnapshot).count()
     channel_video_performance(session, ch.id, now=NOW, include_derived=False)
     assert session.query(VideoSnapshot).count() == before == 4
+
+
+def test_age_is_not_calculated_when_derived_metrics_are_off(session):
+    ch = _make(session, [(1000, 30), (2000, 5)])
+    off = channel_video_performance(session, ch.id, now=NOW, include_derived=False)
+    assert all(p.age_days is None and p.baseline_size == 0 for p in off)
+    assert {p.published_at for p in off} == {NOW - timedelta(days=30), NOW - timedelta(days=5)}  # raw, unchanged
+    row = public_dict(off[0], False)
+    assert "age_days" not in row and row["published_at"] is not None
+    on = channel_video_performance(session, ch.id, now=NOW, include_derived=True)
+    assert sorted(p.age_days for p in on) == [5.0, 30.0]

@@ -11,7 +11,7 @@ Compliance (docs/POLICY_COMPLIANCE.md, decision 2026-12-14):
 Developer Policies III.E.4.h forbids creating "new or derived data or metrics";
 the derived-metrics amendment ties acceptable metrics to Google's approval.
 ALL of the above (outlier ratio, views per 24h, channel average, baseline size,
-confidence) are computed only when settings.derived_metrics_approved is True.
+confidence, age in days) are computed only when settings.derived_metrics_approved is True.
 When it is False they are not computed, and public_dict() drops their keys so
 they appear in no API response or page. Raw view counts are unaffected.
 """
@@ -64,7 +64,7 @@ DERIVED_DISABLED_NOTE = ("derived figures (outlier ratio, views/24h, channel ave
                          "need YouTube derived-metrics approval (Developer Policies III.E.4.h, III.L)")
 # Fields holding calculated values. Removed from every response while not approved.
 DERIVED_FIELDS = ("outlier_ratio", "baseline_median_views", "baseline_size", "daily_view_velocity",
-                  "channel_average_views", "confidence")
+                  "channel_average_views", "confidence", "age_days")  # age = now - publishedAt
 
 
 def derived_approved() -> bool:
@@ -97,7 +97,7 @@ def channel_video_performance(session: Session, channel_id: int, now: datetime |
         v for v in videos
         if v.published_at and now - _aware(v.published_at) >= timedelta(days=MATURE_AFTER_DAYS)
         and views_of(v) is not None
-    ]
+    ] if include_derived else []  # the baseline uses ages and a median: derived
 
     channel_avg = None
     if include_derived:
@@ -109,14 +109,14 @@ def channel_video_performance(session: Session, channel_id: int, now: datetime |
         notes: list[str] = []
         views = views_of(v)
         pub = _aware(v.published_at)
-        age = (now - pub).total_seconds() / 86400 if pub else None
+        # Age in days is a calculation (now - publishedAt): only with approval. published_at stays raw.
+        age = (now - pub).total_seconds() / 86400 if pub and include_derived else None
         baseline = [views_of(m) for m in mature if m.id != v.id]
         baseline = [b for b in baseline if b is not None]
         base_med = median(baseline) if baseline else None
 
         ratio = None
         if not include_derived:
-            base_med = None
             notes.append(DERIVED_DISABLED_NOTE)
         elif views is not None and base_med and len(baseline) >= MIN_BASELINE_VIDEOS:
             ratio = round(views / base_med, 2)

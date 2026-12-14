@@ -223,8 +223,20 @@ Full spec: `docs/TOPIC_CARDS.md`.
 
 ## Open compliance to-dos (not yet done)
 
-0. ~~Phase 1 conflict (row 6)~~: fixed 2026-12-14. **Still open in Phase 1:** the channel page shows "Age (d)", which is the current date minus `publishedAt`, a computed difference. Under the strict rule it is derived. The fix would show the raw publish date instead. Not changed, because it was outside the approved scope.
+0. ~~Phase 1 conflict (row 6)~~ and ~~"Age (d)"~~: both fixed 2026-12-14. The channel page shows the raw publish date (UTC). Age in days is computed and returned only when `YTI_DERIVED_METRICS_APPROVED=true`.
 
+   **Leak audit, 2026-12-14, switch off.** What the API and dashboard show:
+   - **Raw API fields:** titles, IDs, `publishedAt`, channel creation date, country, view, subscriber and video counts, and snapshot history with dates.
+   - **The tool's own operational data:** quota units used, job status, and items processed.
+   - **Nothing else.** The performance endpoint returns exactly `youtube_video_id`, `title`, `published_at`, `views` and `notes`. A test enforces this.
+
+   **Stored but never shown (not a display leak, but derived under the strict rule):**
+   - `videos.is_short_guess` is "duration ≤ 60 s", an inferred content type. It sits under R-PROHIBITED ("Infer or estimate the content category/type").
+   - `videos.duration_seconds` is the API's ISO 8601 duration converted to seconds. My reading is that this is a format conversion, not a metric. Unconfirmed.
+
+   Neither is exposed. Stopping `is_short_guess` from being written needs your approval (collection code and the database column).
+
+   **Display order:** with the switch off, the channel page and API still order videos by raw view count (row 8, unresolved).
 1. Privacy policy page in the dashboard (III.A.2). Needed before any audit.
 2. A data-deletion control (III.E.4.g) if the tool ever handles Authorized Data (OAuth). Not needed while it's API-key only.
 3. Phase 7 report archive retention design (item 31).
