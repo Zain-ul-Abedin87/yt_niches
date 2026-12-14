@@ -33,6 +33,7 @@ time. `dry_run=True` does all the work inside a transaction and rolls it back.
 from __future__ import annotations
 
 import json
+import logging
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -45,6 +46,8 @@ from ..models import (
     CLASSIFICATIONS, NOTE_KINDS, REVIEW_STATUSES, Channel, ChannelProfile, ChannelRelationship, DiscoveryQuery,
     Niche, ResearchNote, ResearchTopic, Video, utcnow,
 )
+
+log = logging.getLogger(__name__)
 
 FORMAT = "yti-user-data"
 VERSION = 1
@@ -196,8 +199,11 @@ def write_export(session: Session, out_dir: Path, *, keep: int | None = None,
     if keep is not None:
         files = sorted(out_dir.glob(f"{FILE_PREFIX}*.json"), key=lambda p: p.name, reverse=True)
         for old in files[max(1, keep):]:
-            old.unlink()
-            removed.append(old.name)
+            try:
+                old.unlink()
+                removed.append(old.name)
+            except OSError as exc:  # Windows: file open elsewhere; the new export still stands
+                log.warning("could not delete old export %s: %s", old.name, exc)
     return path, doc, removed
 
 

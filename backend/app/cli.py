@@ -31,7 +31,19 @@ from .migrate import upgrade_to_head
 from .logging_setup import configure_logging
 
 
+def _safe_console() -> None:
+    """Windows writes redirected output (Task Scheduler logs, `| Out-File`) in the ANSI code
+    page, which can't encode emoji or most non-Latin titles. Replace what can't be encoded
+    instead of crashing halfway through a command."""
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(errors="backslashreplace")
+        except (AttributeError, ValueError):  # not a text stream we can reconfigure
+            pass
+
+
 def main(argv: list[str] | None = None) -> int:
+    _safe_console()
     parser = argparse.ArgumentParser(prog="yti")
     sub = parser.add_subparsers(dest="cmd", required=True)
     a = sub.add_parser("add-channel", help="Add a channel you own by URL")

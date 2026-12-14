@@ -9,12 +9,20 @@ if (-not (Test-Path $Python)) { throw "Virtualenv not found at $Python. See READ
 
 # Back up the database first (SQLite online backup, safe while the dashboard is open),
 # keep the 14 newest, and apply the 30-day API-data rule to every backup file.
+# Python runs under "Continue": the app writes its INFO log lines to stderr, and Windows
+# PowerShell 5.1 turns each stderr line into a terminating error under "Stop" whenever
+# output is redirected (for example `run_daily.ps1 *> run.log`). Success is judged by the
+# exit code alone.
+$ErrorActionPreference = "Continue"
 & $Python -m backend.app.cli backup
 $BackupExit = $LASTEXITCODE
+$ErrorActionPreference = "Stop"
 if ($BackupExit -ne 0 -and $BackupExit -ne 2) { throw "Backup failed (exit $BackupExit); daily run not started." }
 if ($BackupExit -eq 2) { Write-Warning "A backup file could not be cleaned; see the output above." }
 
+$ErrorActionPreference = "Continue"
 & $Python -m backend.app.cli daily
 $DailyExit = $LASTEXITCODE
+$ErrorActionPreference = "Stop"
 if ($DailyExit -eq 0 -and $BackupExit -eq 2) { exit 2 }
 exit $DailyExit

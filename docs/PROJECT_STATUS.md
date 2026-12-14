@@ -1,6 +1,6 @@
 # Project status
 
-Updated 2026-12-14. Branch `claude/kind-fermi-mkyyf2`.
+Updated 2026-12-14. Branch `claude/user-data-export` (from `claude/kind-fermi-mkyyf2`).
 
 Each column means exactly this:
 - **Implemented**: the code exists on the branch.
@@ -9,7 +9,7 @@ Each column means exactly this:
 - **Live validated**: run against the real YouTube API with the owner's key. Only the owner's PC has the key, and **nothing below is live validated yet.**
 - **Awaiting approval**: blocked on Google or on the owner.
 
-Test suite: 154 tests passing on Python 3.12.3 and 3.13.18 (at commit time).
+Test suite: 158 tests passing on Python 3.12.3 and 3.13.18 (at commit time).
 
 ## Feature matrix
 
@@ -42,6 +42,18 @@ Test suite: 154 tests passing on Python 3.12.3 and 3.13.18 (at commit time).
 | User-data export/import (`export-user-data`, `import-user-data --dry-run`; `backup` also writes an export) | yes | yes | yes: real CLI subprocesses on file databases (export, dry-run, restore into an empty DB, re-import changes nothing, bad file refused) | **no**: not run on Windows | — |
 | Market research: one typed search stored per English-speaking market (US, GB, CA, AU, NZ, IE; `regionCode`), side-by-side latest results per market (Keyword Research page, `/api/discovery/markets`, `add-query --markets`, `compare-markets`, MCP `compare_search_markets`) | yes | yes | yes (mocked API; real CLI subprocesses) | **no**: never run against the live API | — |
 | Privacy policy page (III.A.2) + accept-before-use gate | yes (`/privacy`, footer link on every page) | yes | yes: gate redirects until accepted; `/api` stays open; no response sets a cookie | no | owner: read and edit the text before any Google audit |
+
+## Windows fixes (2026-12-14), to confirm on your PC
+
+Four faults were reproduced on Linux with a database folder named like `D:\!Zain #1 %x`, and fixed. Each has a test in `backend/tests/test_windows_paths.py` that fails without the fix.
+
+- **`%` in the database path** crashed every command that opens the database (`init-db`, `backup`, `add-query`): Alembic's config reader treats `%` as a variable. Now escaped.
+- **`#` in the database path** made `backup` copy an *empty* stray file instead of your database, and create that stray file next to the folder. The read-only SQLite address is now built with `Path.as_uri()`. `!` alone was never a problem.
+- **An old backup or export that Windows has locked** (open in DB Browser, Explorer preview, antivirus scan) no longer aborts the run. The new backup or export still stands; `backup` lists the file it could not delete, and the next run retries. Old log files are handled the same way.
+- **Console code page**: any non-ASCII text (an emoji in a search, a channel title) crashed the CLI with `UnicodeEncodeError` under cp1252 or when output was redirected. Output now falls back to `\uXXXX` escapes; files and the database keep the real text.
+- `run_daily.ps1`: Windows PowerShell 5.1 turns the app's log lines on stderr into terminating errors under `$ErrorActionPreference = "Stop"` when output is redirected (for example `run_daily.ps1 *> run.log`). The script now runs Python under `Continue` and judges success by the exit code. **Not tested**: no PowerShell here.
+
+What only your PC can confirm: the exact error you saw, that `backup` and `export-user-data` succeed from `D:\!Zain\yt_niches`, and that `run_daily.ps1 *> run.log` finishes with exit code 0 or 2.
 
 ## Validation
 

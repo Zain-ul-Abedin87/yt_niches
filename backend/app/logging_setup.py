@@ -34,7 +34,10 @@ def purge_old_logs(log_dir, retention_days: int = 30) -> int:
         except ValueError:
             continue
         if day.toordinal() < cutoff:
-            f.unlink(missing_ok=True)
+            try:
+                f.unlink(missing_ok=True)
+            except OSError:  # Windows: still open in a long-running dashboard; next run retries
+                continue
             removed += 1
     return removed
 

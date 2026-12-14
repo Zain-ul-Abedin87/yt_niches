@@ -41,8 +41,15 @@ class BackupResult:
     errors: dict[str, str] = field(default_factory=dict)
 
 
+def _ro_uri(path: Path) -> str:
+    """Read-only SQLite URI for a file. Path.as_uri() percent-encodes characters such as
+    '#', '?', '%' and spaces; an unencoded '#' or '?' would make SQLite open (and create)
+    a different, empty file and back that up instead."""
+    return path.resolve().as_uri() + "?mode=ro"
+
+
 def _copy(src: Path, dst: Path) -> None:
-    s = sqlite3.connect(f"file:{src.as_posix()}?mode=ro", uri=True)
+    s = sqlite3.connect(_ro_uri(src), uri=True)
     d = sqlite3.connect(dst)
     try:
         s.backup(d)
@@ -82,8 +89,12 @@ def backup_database(db_url: str, backup_dir: Path, *, keep: int = 14, retention_
         result.created = dst.name
     files = sorted(backup_dir.glob(f"{PREFIX}*.db"), key=lambda p: p.name, reverse=True)
     for old in files[keep:]:
-        old.unlink()
-        result.removed_old.append(old.name)
+        try:
+            old.unlink()
+            result.removed_old.append(old.name)
+        except OSError as exc:  # Windows: open in another program, or held by antivirus/indexer
+            result.errors[old.name] = (f"could not delete this old backup ({type(exc).__name__}: {exc}); "
+                                       "close any program using it and run backup again")
     for f in files[:keep]:
         try:
             result.retention[f.name] = apply_retention_to_file(f, retention_days)

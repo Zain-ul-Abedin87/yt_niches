@@ -29,7 +29,9 @@ from backend.app import models  # noqa: E402,F401  (registers tables)
 from backend.app.config import get_settings  # noqa: E402
 from backend.app.db import Base  # noqa: E402
 
-config.set_main_option("sqlalchemy.url", config.attributes.get("url") or get_settings().resolved_database_url())
+# configparser treats "%" as interpolation, so a path containing "%" must be escaped as "%%".
+config.set_main_option("sqlalchemy.url",
+                       (config.attributes.get("url") or get_settings().resolved_database_url()).replace("%", "%%"))
 target_metadata = Base.metadata
 
 # other values from the config, defined by the needs of env.py,
