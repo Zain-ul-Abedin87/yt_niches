@@ -5,7 +5,7 @@ and prints the pull command for any candidate that is missing.
 
     .\\.venv\\Scripts\\python.exe scripts\\benchmark_llm.py --out llm_benchmark.json
 
-Default candidate: qwen3:4b only (8B is not evaluated unless you pass it).
+Default candidate: qwen3:4b-instruct-2507-q4_K_M only (plain qwen3:4b is the thinking-only build) (8B is not evaluated unless you pass it).
 
 What it measures per model (3 trials by default):
   - VRAM fit: size vs size_vram from /api/ps (100% GPU or spilled to CPU RAM)
@@ -184,7 +184,8 @@ def thinking_leak(body: dict[str, Any]) -> bool:
     return bool((msg.get("thinking") or "").strip()) or "<think>" in (msg.get("content") or "")
 
 
-def benchmark_model(http: httpx.Client, base: str, model: str, trials: int, num_ctx: int) -> dict[str, Any]:
+def benchmark_model(http: httpx.Client, base: str, model: str, trials: int, num_ctx: int,
+                    num_predict: int = 1024) -> dict[str, Any]:
     runs = []
     identity = model_identity(http, base, model)
     vram_before = gpu_memory()
@@ -193,7 +194,7 @@ def benchmark_model(http: httpx.Client, base: str, model: str, trials: int, num_
         t0 = time.perf_counter()
         r = http.post(f"{base}/api/chat", json={
             "model": model, "stream": False, "think": False, "format": SCHEMA, "keep_alive": "2m",
-            "options": {"num_ctx": num_ctx, "temperature": 0.2},
+            "options": {"num_ctx": num_ctx, "temperature": 0.2, "num_predict": num_predict},
             "messages": [{"role": "user", "content": PROMPT}],
         })
         r.raise_for_status()
@@ -210,6 +211,7 @@ def benchmark_model(http: httpx.Client, base: str, model: str, trials: int, num_
             "prompt_tokens_per_s": round(body["prompt_eval_count"] / prompt_s, 1)
             if prompt_s and body.get("prompt_eval_count") else None,
             "output_tokens": body.get("eval_count"),
+            "done_reason": body.get("done_reason"),
             "thinking_leak": thinking_leak(body),
             "score": score_output(body.get("message", {}).get("content", "")),
             "quality": quality_checks(body.get("message", {}).get("content", "")),
@@ -232,7 +234,7 @@ def benchmark_model(http: httpx.Client, base: str, model: str, trials: int, num_
     vram_after = gpu_memory()
     speeds = [r["tokens_per_s"] for r in runs if r["tokens_per_s"]]
     return {
-        "model": model, "identity": identity, "num_ctx": num_ctx, "memory_fit": fit, "runs": runs,
+        "model": model, "identity": identity, "num_ctx": num_ctx, "num_predict": num_predict, "memory_fit": fit, "runs": runs,
         "thinking_leak_runs": sum(r["thinking_leak"] for r in runs),
         "median_tokens_per_s": sorted(speeds)[len(speeds) // 2] if speeds else None,
         "grounded_runs": sum(r["score"]["grounded"] for r in runs),
@@ -264,6 +266,7 @@ def main() -> int:
     ap.add_argument("--models", default=s.llm_candidate_models)
     ap.add_argument("--trials", type=int, default=3)
     ap.add_argument("--num-ctx", type=int, default=s.llm_num_ctx)
+    ap.add_argument("--num-predict", type=int, default=1024)
     ap.add_argument("--min-tps", type=float, default=10.0)
     ap.add_argument("--out", default="llm_benchmark.json")
     args = ap.parse_args()
@@ -282,7 +285,7 @@ def main() -> int:
         if model not in installed and f"{model}:latest" not in installed:
             report["missing"].append({"model": model, "to_install_after_approval": f"ollama pull {model}"})
             continue
-        res = benchmark_model(http, base, model, args.trials, args.num_ctx)
+        res = benchmark_model(http, base, model, args.trials, args.num_ctx, args.num_predict)
         res["verdict"] = verdict(res, args.min_tps)
         report["results"].append(res)
         print(f"{model}: {res['verdict']} | {res['median_tokens_per_s']} tok/s | fit {res['memory_fit']}")

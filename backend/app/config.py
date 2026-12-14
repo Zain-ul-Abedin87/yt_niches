@@ -37,10 +37,10 @@ class Settings(BaseSettings):
     # See docs/LOCAL_AI_SETUP.md. Nothing here downloads models.
     ollama_base_url: str = "http://127.0.0.1:11434"
     # Primary model is provisional until scripts/benchmark_llm.py passes on this laptop.
-    llm_model: str = "qwen3:4b"
+    llm_model: str = "qwen3:4b-instruct-2507-q4_K_M"
     # Only 4B is approved for download/testing. 8B is evaluated only if the 4B
     # benchmark shows a genuine need (user decision 2026-12-14).
-    llm_candidate_models: str = "qwen3:4b"
+    llm_candidate_models: str = "qwen3:4b-instruct-2507-q4_K_M"
     llm_num_ctx: int = Field(default=8192, ge=2048, le=32768)
     llm_max_concurrency: int = Field(default=1, ge=1, le=2)  # one LLM request at a time
     llm_keep_alive: str = "5m"  # unload after idle so VRAM is freed for the desktop

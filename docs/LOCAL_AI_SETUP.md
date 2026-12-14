@@ -36,7 +36,7 @@
 - **Qwen3-4B (April 2025)**: one model with both thinking and non-thinking modes.
 - **Qwen3-4B-Instruct-2507** (non-thinking only) and **Qwen3-4B-Thinking-2507** (thinking only), released 2025-08-06.
 
-Which of these `qwen3:4b` points to today, I can't verify. It matters:
+Which of these `qwen3:4b` pointed to was unknown until your registry check (results below).
 - **A thinking-only build** would reason even when we send `think: false`. That burns tokens and time.
 - **For our job** (structured JSON grounded in evidence), the **non-thinking Instruct-2507** build is the better fit, if Ollama publishes it.
 
@@ -72,21 +72,64 @@ How to read it:
 - **If it errors,** open https://ollama.com/library/qwen3/tags in your browser instead. Send me the rows for the 4b tags: name, size and the short hash.
 - **No hidden download.** The script asks only for manifests and config blobs under 100 KB. It never requests the weights layer.
 
-**Decision after the check:**
-- Use the non-thinking Instruct-2507 Q4_K_M tag if it exists.
-- Otherwise use `qwen3:4b`, provided it's the April 2025 hybrid build.
-- I'll set the exact tag in `YTI_LLM_MODEL` once you paste the output.
-- `qwen3:8b` stays unapproved.
+**Registry results (you ran the check, 2026-12-14):**
+
+| Tag | Weights | Quantization | Weights ID |
+|---|---|---|---|
+| `qwen3:4b` | 2.33 GB | Q4_K_M | **same as thinking-2507** |
+| `qwen3:4b-thinking-2507-q4_K_M` | 2.33 GB | Q4_K_M | (same as above) |
+| `qwen3:4b-instruct-2507-q4_K_M` | 2.33 GB | Q4_K_M | different |
+| `qwen3:4b-q4_K_M` | 2.44 GB | Q4_K_M | different (the original April 2025 hybrid, by elimination) |
+
+**What this means:**
+- **Plain `qwen3:4b` is the thinking-only build.** That matches Qwen's own warning: "Ollama's naming may not be consistent with the Qwen's original naming … `qwen3:30b-a3b` in Ollama points to `qwen3:30b-a3b-thinking-2507-q4_K_M`" (QwenLM/Qwen3 README).
+- **Qwen says the thinking build can't be switched off:** "Qwen3-Thinking-2507 supports only thinking mode … the default chat template automatically includes `<think>`".
+- **So plain `qwen3:4b` is rejected for this project.** It would think on every request.
+
+**Decision: `qwen3:4b-instruct-2507-q4_K_M`.** The evidence:
+
+| Claim | Source | Status |
+|---|---|---|
+| Non-thinking: "Qwen3-Instruct-2507 supports only non-thinking mode and does not generate `<think></think>` blocks in its output" | QwenLM/Qwen3 README (official), Qwen3-Instruct-2507 section | Verified. The note covers the Instruct-2507 line, and the README lists 4B in it. |
+| Qwen3-4B-Instruct-2507 is an official release (2025-08-06) | Same README, news section | Verified |
+| Better at "instruction following … tool usage" than the old non-thinking mode | Same README | Qwen's own claim, not independently tested. The benchmark tests it on our task. |
+| Ollama 0.40.22 accepts `think: false` for a model without thinking; only `think: true` is refused | `server/routes.go` ChatHandler at tag v0.40.22 | Verified |
+| `format` with a JSON schema constrains the output | `server/routes.go` `prepareStructuredOutput` at v0.40.22, plus `docs/api.md` | Verified in source. Real output gets measured by the benchmark. |
+| The Hugging Face model card (sampling defaults, context) | huggingface.co | **Not checked:** blocked here |
+| Ollama's template and default parameters for this tag | registry template and params layers | **Not checked from here.** You run the read-only check below. |
+
+**Template check (read-only, under 100 KB, never the weights):**
+
+```powershell
+$reg = "https://registry.ollama.ai/v2/library/qwen3"
+$hdr = @{ Accept = "application/vnd.docker.distribution.manifest.v2+json" }
+function Get-Text($url, $headers) {
+  $raw = (Invoke-WebRequest -Uri $url -Headers $headers -UseBasicParsing).Content
+  if ($raw -is [byte[]]) { $raw = [Text.Encoding]::UTF8.GetString($raw) }
+  $raw
+}
+$m = Get-Text "$reg/manifests/4b-instruct-2507-q4_K_M" $hdr | ConvertFrom-Json
+$m.layers | Select-Object mediaType, size | Format-Table -AutoSize
+foreach ($l in $m.layers | Where-Object { $_.mediaType -match "template|params|system" }) {
+  if ($l.size -lt 102400) { "==== $($l.mediaType)"; Get-Text "$reg/blobs/$($l.digest)" @{} }
+}
+```
+
+**What to look for:**
+- **Template:** it should contain **no** `<think>` tag and no `IsThinkSet` or `Think` branch.
+- **Params:** the default temperature, top_p, top_k and stop tokens.
+- **No template layer?** Then the template is built into Ollama's Qwen3 renderer. After the download, `ollama show <tag>` and the benchmark's `identity.capabilities` and `identity.template_has_think_tags` show it.
+- **What decides it:** whatever the template says, `thinking_leak_runs` = 0 across all trials.
 
 ## Memory estimate for 4B at 8k context (ESTIMATES; the benchmark replaces them with measurements)
 
 | Part | Estimate | Basis |
 |---|---|---|
-| Weights, Q4_K_M | about 2.5 GB | about 4.0B parameters × about 4.9 bits. The manifest check gives the exact size. |
+| Weights, Q4_K_M | **2.33 GB (measured from the registry manifest)** | Your Step 1 check |
 | KV cache, 8192 tokens, f16 | about 1.2 GB | 2 × layers × KV heads × head size × 2 bytes × 8192. I **assumed** Qwen3-4B has 36 layers, 8 KV heads and a head size of 128. I couldn't fetch its config, and the benchmark now reads the real values from `ollama show`. |
 | KV cache, 8192 tokens, q8_0 | about 0.65 GB | About half of f16 (`docs/faq.mdx`) |
 | Compute buffers and CUDA runtime | about 0.5–0.8 GB | Rough. Varies with batch size and driver. |
-| **Total, default f16 cache** | **about 4.2–4.5 GB** | Fits in the 5 GB you have free, **with little margin** |
+| **Total, default f16 cache** | **about 4.0–4.3 GB** | Fits in the 5 GB you have free, **with little margin** |
 | **Total, q8_0 cache** | about 3.7–4.0 GB | Fallback only, if the benchmark shows a spill |
 | System RAM | about 1–3 GB | Runner process plus the memory-mapped model file. Small next to 32 GB. Any part that doesn't fit on the GPU (`size − size_vram`) moves into RAM, and the benchmark reports it. |
 
@@ -139,16 +182,13 @@ Run the script from "Model: what's verified and what isn't" above and paste the 
 
 ### Step 2: Download one model (needs your approval; about 2.5 GB)
 
-I'll give you the exact tag after Step 1. Most likely one of these:
-
 ```powershell
-ollama pull qwen3:4b-instruct-2507-q4_K_M   # if Step 1 shows it exists
-# or
-ollama pull qwen3:4b
-ollama show <that tag>                      # parameters, quantization, context length
+ollama pull qwen3:4b-instruct-2507-q4_K_M
+ollama list                                   # the ID should start with the weights_id prefix from Step 1
+ollama show qwen3:4b-instruct-2507-q4_K_M     # architecture, parameters, quantization, context length, capabilities
 ```
 
-To remove it later: `ollama rm <that tag>`.
+To remove it later: `ollama rm qwen3:4b-instruct-2507-q4_K_M`. Don't pull plain `qwen3:4b`: it's the thinking build.
 
 ### Step 3: Benchmark (writes only the report file)
 
@@ -157,7 +197,7 @@ Plug in the charger and close games, video and other GPU apps. Then:
 ```powershell
 cd $HOME\yt_niches
 git pull
-.\.venv\Scripts\python.exe scripts\benchmark_llm.py --models <that tag> --num-ctx 8192 --trials 3 --out llm_benchmark_4b.json
+.\.venv\Scripts\python.exe scripts\benchmark_llm.py --models qwen3:4b-instruct-2507-q4_K_M --num-ctx 8192 --num-predict 1024 --trials 3 --out llm_benchmark_4b.json
 ```
 
 In a **second** PowerShell window, while trial 2 or 3 is running:
@@ -188,6 +228,7 @@ What each requirement maps to:
 | Evidence grounding | `score.grounded`: valid JSON, only real evidence IDs, no invented numbers |
 | Right weights | `identity`: digest, quantization, layers, KV heads, context length, thinking tags |
 | Thinking leak | `thinking_leak_runs` must be 0 |
+| Runaway output | `num_predict` 1024 caps it (the Qwen README warns about unlimited generation in Ollama). `done_reason` = `length` means it was cut off. |
 
 The benchmark only calls `/api/tags`, `/api/show`, `/api/chat` and `/api/ps`, all checked by a test. It never pulls or deletes a model, and it unloads the model at the end. Its evidence is synthetic: it tests the model's behaviour, not real YouTube data.
 
@@ -349,7 +390,7 @@ level=INFO msg="inference compute" id=... library=... compute=... name=... descr
 
 **GPU not detected** looks like: `id=cpu library=cpu name=cpu`. Ollama only writes that line when it found no usable GPU.
 
-This check needs **no model**. The real proof of GPU offload (`ollama ps` showing `100% GPU`) comes later, after you approve the `qwen3:4b` download.
+This check needs **no model**. The real proof of GPU offload (`ollama ps` showing `100% GPU`) comes later, after you approve the `qwen3:4b-instruct-2507-q4_K_M` download.
 
 ### A7. Troubleshooting if the GPU isn't detected
 
@@ -382,14 +423,14 @@ Send me:
 
 I'll check the GPU-detection line. Only after that, and with your approval, we move on to:
 1. applying the environment variables (Step 0 onward, below)
-2. downloading `qwen3:4b`, which stays our first proposed model
+2. downloading `qwen3:4b-instruct-2507-q4_K_M` (plain `qwen3:4b` turned out to be the thinking-only build)
 3. running the benchmark
 
 ## App-side settings (already in the code, override in `.env`)
 
 | Setting | Default | Reason |
 |---|---|---|
-| `YTI_LLM_MODEL` | `qwen3:4b` | Provisional. Set to the exact tag after the Step 1 manifest check and the benchmark. |
+| `YTI_LLM_MODEL` | `qwen3:4b-instruct-2507-q4_K_M` | Chosen from the registry check. Provisional until the benchmark passes. |
 | `YTI_LLM_MAX_CONCURRENCY` | `1` | The app never sends parallel LLM requests (validated at most 2) |
 | `YTI_LLM_NUM_CTX` | `8192` | Sent with every request. Drop to 4096 if real prompts fit and the model spills. |
 | `YTI_LLM_KEEP_ALIVE` | `5m` | Releases VRAM between report runs |
@@ -409,6 +450,5 @@ SQLite runs with WAL, `synchronous=NORMAL`, a 5 s busy timeout and in-memory tem
 
 - Actual VRAM use, speed and grounding of either model. That's what the benchmark is for.
 - What uses the missing 1 GB of VRAM at startup (display, driver reservation or another app). nvidia-smi in Step 0 shows it.
-- Which weights `qwen3:4b` points to, its exact size, and its real layer and KV-head counts (Step 1 and `identity` in the report).
-- The manifest PowerShell script itself, which couldn't be run here because the registry is blocked.
+- The Instruct-2507 tag's Ollama template and default parameters (template check above), and its real layer and KV-head counts (`identity` in the report).
 - The Task Scheduler scripts in general. They haven't been run on Windows yet.

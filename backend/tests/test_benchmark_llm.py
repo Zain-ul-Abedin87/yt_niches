@@ -58,6 +58,7 @@ def test_benchmark_flow_never_pulls_and_unloads(monkeypatch):
     req = next(c[2] for c in calls if c[1] == "/api/chat")
     assert all(m in ("GET", "POST") and p in ("/api/tags", "/api/show", "/api/chat", "/api/ps") for m, p, _ in calls)
     assert req["think"] is False and req["options"]["num_ctx"] == 8192
+    assert req["options"]["num_predict"] == 1024  # Qwen README: unlimited generation can run away
 
 
 def test_partial_gpu_is_flagged():
@@ -81,7 +82,7 @@ def test_gpu_memory_absent_is_none(monkeypatch):
 
 def test_default_candidate_is_4b_only():
     from backend.app.config import Settings
-    assert Settings(_env_file=None).llm_candidate_models == "qwen3:4b"
+    assert Settings(_env_file=None).llm_candidate_models == "qwen3:4b-instruct-2507-q4_K_M"
 
 
 def _mock(content: str, thinking: str = ""):

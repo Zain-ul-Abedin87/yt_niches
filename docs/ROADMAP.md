@@ -115,7 +115,7 @@ Acceptance:
 Depends on Phases 2–5 data, and on R3: your approved Ollama config plus benchmark results (`docs/LOCAL_AI_SETUP.md`).
 
 Build:
-- **Ollama client:** concurrency 1, 8k context, the model that passed `benchmark_llm.py` (provisionally `qwen3:4b`).
+- **Ollama client:** concurrency 1, 8k context, the model that passed `benchmark_llm.py` (provisionally `qwen3:4b-instruct-2507-q4_K_M`).
 - **Prompts:** fed only structured evidence JSON.
 - **Output check:** the output must reference evidence IDs. Uncited claims are rejected.
 - **Recommendation outputs:** titles (5–10 per idea, with keywords and angle), next-video recommendations, and new-channel recommendations, each with a confidence level.
