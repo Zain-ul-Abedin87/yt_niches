@@ -55,6 +55,8 @@ copy .env.example .env             # then put your API key in .env
 .venv\Scripts\python -m backend.app.cli mcp                                # MCP server for Claude Code (see docs/MCP_SETUP.md)
 ```
 
+Compare 2 to 5 channels side by side at http://127.0.0.1:8000/compare (also linked from Competitors and every channel page). It uses stored data only.
+
 ### Backup and restore
 
 Two things are saved each time `backup` runs (the daily task runs it first):

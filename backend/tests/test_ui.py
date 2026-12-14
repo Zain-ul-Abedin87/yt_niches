@@ -244,3 +244,41 @@ def test_cli_search_prints_results_in_api_order(monkeypatch, client, fake, capsy
     assert "1,234" in out and "/videos?search=" in out
     call = [p for res, p in fake.calls if res == "search"][-1]
     assert "regionCode" not in call and call["videoDuration"] == "medium"
+
+
+def test_compare_channels_side_by_side(tc, fake, session):
+    from backend.app.models import Channel, ChannelSnapshot, VideoSnapshot
+    B = "UCBBBBBBBBBBBBBBBBBBBBBB"
+    ch = _seed(tc, fake, session)  # OWN (owned) and A (discovered, with one video)
+    own = session.scalar(select(Channel).where(Channel.youtube_channel_id == OWN))
+    fake.add_channel(B, "other", subs="777")
+    fake.add_video(B, "CCCCCCCCCC1", 4242, _iso(2), duration="PT21M")
+    assert tc.post("/ui/competitors", data={"url": "@other", "classification": "direct_competitor"}).status_code in (200, 303)
+    b = session.scalar(select(Channel).where(Channel.youtube_channel_id == B))
+    tc.post(f"/ui/channels/{b.id}/collect")
+    page = tc.get(f"/compare?ids={b.id}&ids={own.id}&ids={ch.id}").text
+    # columns stay in the picked order; raw figures with collection times; uploads side by side
+    table = page[page.index("<table>"):]
+    assert table.index("Channel other") < table.index("Channel mine") < table.index("Channel newgun")
+    assert "777" in page and "4,242 views" in page and "21:00" in page and "Direct competitor" in page
+    assert "your channel" in page
+    # one channel: preselected, no error; six: refused; bad date: refused
+    one = tc.get(f"/compare?ids={ch.id}").text
+    assert "<strong>Pick 2" not in one and f'value="{ch.id}" selected' in one
+    assert "<strong>Pick 2 to 5 channels" in tc.get("/compare?ids=1,2,3,4,5,6").text
+    assert "is not a date" in tc.get(f"/compare?ids={b.id},{ch.id}&as_of=yesterday").text
+    assert "not found" in tc.get(f"/compare?ids={b.id},9999").text
+    # "as of" a date before any collection shows no observation rather than a later value
+    page = tc.get(f"/compare?ids={b.id},{ch.id}&as_of=2000-01-01").text
+    assert "no observation by that date" in page and "4,242 views" not in page
+    # an older stored value is chosen when "as of" falls between two observations
+    snap = session.scalar(select(ChannelSnapshot).where(ChannelSnapshot.channel_id == b.id))
+    session.add(ChannelSnapshot(channel_id=b.id, collected_at=snap.collected_at - timedelta(days=3),
+                                subscriber_count=111, view_count=5, video_count=1))
+    session.commit()
+    day = (snap.collected_at - timedelta(days=2)).date().isoformat()
+    page = tc.get(f"/compare?ids={b.id},{ch.id}&as_of={day}").text
+    assert ">111<" in page.replace(" ", "") and "777" not in page
+    r = tc.get(f"/api/compare?ids={b.id},{ch.id}&uploads=3")
+    assert r.status_code == 200 and [c["channel_id"] for c in r.json()["channels"]] == [b.id, ch.id]
+    assert tc.get("/api/compare?ids=1").status_code == 422

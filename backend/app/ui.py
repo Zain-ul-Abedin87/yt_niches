@@ -15,7 +15,7 @@ from datetime import date
 from pathlib import Path
 from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, Form, Request
+from fastapi import APIRouter, Depends, Form, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from markupsafe import Markup
@@ -42,6 +42,7 @@ from .services.research import (
     get_profile, is_web_url, notes_for, relationships_for, remove_relationship, review_channel, upsert_profile,
 )
 from .services.observations import tracking_quota_estimate, video_observations
+from .services.compare import CompareError, comparable_channels, compare_channels, parse_ids
 from .services.video_search import DURATION_LABELS, ORDER_LABELS, latest_run_results, live_search, recent_searches
 from .services.runtime import build_client, build_quota
 
@@ -222,6 +223,26 @@ def competitors(request: Request, session: Session = Depends(get_session)):
               for g in COMPETITOR_GROUPS}
     return _page(request, "competitors.html", {"groups": groups, "latest": _latest_snapshot,
                                                "niches": niche_names(session)}, session)
+
+
+@router.get("/compare", response_class=HTMLResponse)
+def compare(request: Request, ids: list[str] = Query(default=[]), uploads: int = 10, as_of: str = "",
+            session: Session = Depends(get_session)):
+    """Raw side-by-side comparison of 2-5 channels you pick."""
+    cols, error = [], None
+    try:
+        picked = parse_ids(ids)
+        day = _date(as_of)
+        if as_of and day is None:
+            raise CompareError(f"{as_of!r} is not a date (use YYYY-MM-DD).")
+        if len(picked) >= 2:  # one channel = preselected from its page, waiting for the others
+            cols = compare_channels(session, picked, uploads=uploads, as_of=day)
+    except CompareError as exc:
+        error = str(exc)
+    return _page(request, "compare.html", {
+        "cols": cols, "error": error, "picked": picked, "uploads": uploads, "as_of": as_of,
+        "choices": comparable_channels(session),
+        "n_uploads": max((len(c.uploads) for c in cols), default=0)}, session)
 
 
 @router.get("/emerging", response_class=HTMLResponse)

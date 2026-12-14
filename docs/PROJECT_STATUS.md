@@ -9,7 +9,7 @@ Each column means exactly this:
 - **Live validated**: run against the real YouTube API with the owner's key. Only the owner's PC has the key, and **nothing below is live validated yet.**
 - **Awaiting approval**: blocked on Google or on the owner.
 
-Test suite: 209 tests passing on Python 3.12.3 and 3.13.18 (at commit time).
+Test suite: 210 tests passing on Python 3.12.3 and 3.13.18 (at commit time).
 
 ## Feature matrix
 
@@ -22,6 +22,7 @@ Test suite: 209 tests passing on Python 3.12.3 and 3.13.18 (at commit time).
 | `seed-profiles` re-runs keep your edits (profile text, classification, niche, market only fill empty fields) | yes | yes | mocked | n/a | — |
 | One-command live check (`scripts\live_check.ps1` / `cli live-check`), Day 1 + Day 2 | yes | yes | yes (fake API, real database files) | **no**: needs your key | — |
 | Add competitor / reference channel by URL | yes | yes | yes | no | — |
+| Side-by-side comparison of 2 to 5 channels (`/compare`, `GET /api/compare`): your channels and competitors in the order you pick, raw channel figures and latest uploads with collection times, optional "as of" date; no quota | yes | yes | yes | no | — |
 | Classification, review actions, relationships, notes | yes | yes | yes | n/a (no API) | — |
 | Discovery: user searches → channels, hits, alerts | yes | yes | yes | **no** | — |
 | Daily raw observation of discovered channels | yes | yes | yes | no | — |

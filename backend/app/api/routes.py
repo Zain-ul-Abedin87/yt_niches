@@ -102,6 +102,40 @@ def channel_video_observations(channel_id: int, dates: int = 7, session: Session
             "note": "Raw view counts as YouTube returned them on each date. Nothing is subtracted or compared."}
 
 
+@router.get("/compare")
+def compare_channels_api(ids: str, uploads: int = 10, as_of: str | None = None,
+                         session: Session = Depends(get_session)):
+    """Raw side-by-side figures for 2-5 channels (ids=3,7,9), in the given order. No differences or ratios."""
+    from datetime import date
+    from ..services.compare import CompareError, compare_channels, parse_ids
+    try:
+        day = date.fromisoformat(as_of) if as_of else None
+    except ValueError as exc:
+        raise HTTPException(422, "as_of must be YYYY-MM-DD") from exc
+    try:
+        cols = compare_channels(session, parse_ids(ids), uploads=uploads, as_of=day)
+    except CompareError as exc:
+        raise HTTPException(404 if "not found" in str(exc) else 422, str(exc)) from exc
+
+    def snap(sn):
+        return None if sn is None else {
+            "subscriber_count": None if sn.subscriber_count_hidden else sn.subscriber_count,
+            "subscriber_count_hidden": sn.subscriber_count_hidden, "view_count": sn.view_count,
+            "video_count": sn.video_count, "collected_at": sn.collected_at}
+    return {"as_of": as_of, "channels": [{
+        "channel_id": c.channel.id, "youtube_channel_id": c.channel.youtube_channel_id, "title": c.channel.title,
+        "owned": c.channel.is_owned, "classification": c.channel.classification, "niche": c.channel.niche_label,
+        "country": c.channel.country, "created_at": c.channel.channel_created_at, "observation": snap(c.snapshot),
+        "latest_uploads": [{"youtube_video_id": u.video.youtube_video_id, "title": u.video.title,
+                            "published_at": u.video.published_at, "duration_seconds": u.video.duration_seconds,
+                            "view_count": u.snapshot.view_count if u.snapshot else None,
+                            "like_count": u.snapshot.like_count if u.snapshot else None,
+                            "comment_count": u.snapshot.comment_count if u.snapshot else None,
+                            "collected_at": u.snapshot.collected_at if u.snapshot else None} for u in c.uploads],
+    } for c in cols], "note": "Raw public figures with their collection times, in the order requested. "
+                              "Nothing is subtracted, divided, averaged or ranked."}
+
+
 @router.post("/jobs/collect")
 def run_collection(session: Session = Depends(get_session), client: YouTubeClient = Depends(get_client)):
     s = get_settings()

@@ -1,6 +1,7 @@
 {% extends "base.html" %}{% from "_macros.html" import snap, ytc %}{% block title %}Competitors{% endblock %}{% block body %}
 <h1>Competitors</h1>
 <p class="muted">Channels you classified yourself. Nothing is labelled a competitor automatically. Comparison uses raw public figures only, each with its collection time; there is no ranking or score.</p>
+<p><a href="/compare">Compare 2 to 5 channels side by side</a>, including your own.</p>
 <h2>Add a channel</h2>
 <form method="post" action="/ui/competitors" class="row">
 <input name="url" placeholder="https://www.youtube.com/@handle" size="40" required>
