@@ -300,18 +300,18 @@ class ResourceSampler(threading.Thread):
         super().__init__(daemon=True)
         self.interval, self._gpu, self._ram = interval, gpu, ram
         self.samples: list[dict[str, Any]] = []
-        self._stop = threading.Event()
+        self._stop_event = threading.Event()
 
     def run(self) -> None:
         t0 = time.perf_counter()
-        while not self._stop.is_set():
+        while not self._stop_event.is_set():
             g, r = self._gpu(), self._ram()
             self.samples.append({"t_s": round(time.perf_counter() - t0, 1), "gpu": g,
                                  "ollama_ram_mib": sum(r.values()) if r else None, "ram_by_process": r})
-            self._stop.wait(self.interval)
+            self._stop_event.wait(self.interval)
 
     def stop(self) -> dict[str, Any]:
-        self._stop.set()
+        self._stop_event.set()
         self.join(timeout=15)
         vram = [s["gpu"]["used_mib"] for s in self.samples if s["gpu"]]
         util = [s["gpu"]["util_pct"] for s in self.samples if s["gpu"]]
