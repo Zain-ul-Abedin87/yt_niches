@@ -13,6 +13,7 @@
 <td><a href="https://www.youtube.com/watch?v={{ h.youtube_video_id }}" rel="noopener">{{ h.video_title }}</a></td><td>{{ dt(h.video_published_at) }}</td></tr>
 {% else %}<tr><td colspan="5" class="muted">No search results kept (results older than 30 days are deleted).</td></tr>{% endfor %}</table></div>{% endif %}
 
+{% if ch.is_enabled %}<form class="inline" method="post" action="/ui/channels/{{ ch.id }}/collect"><button>Collect uploads now</button> <span class="muted">refreshes this channel and its latest uploads (about 3 quota units)</span></form>{% endif %}
 {% if not ch.is_owned %}<h2>Review</h2>
 <div class="row">
 {{ review_buttons(ch) }}
@@ -47,6 +48,13 @@
 <td class="num">{{ "{:,.0f}".format(p.daily_view_velocity) if p.daily_view_velocity is not none else "—" }}</td>{% endif %}
 <td class="muted">{{ p.notes|join("; ") }}</td></tr>
 {% else %}<tr><td colspan="8" class="muted">No videos collected yet.{% if not ch.is_enabled %} Uploads are collected only for tracked channels.{% else %} Run a collection.{% endif %}</td></tr>{% endfor %}</table></div>
+
+{% if obs.rows %}<h2>Raw view counts by collection date</h2>
+<p class="muted">Each column is one day the tool collected this channel; each cell is the view count YouTube returned that day (the later record if collected twice). Nothing is subtracted or compared. A blank cell means the video wasn't collected that day. Kept for 30 days at most.</p>
+<div class="tbl"><table><tr><th>Video</th><th>Published (UTC)</th>{% for d in obs.dates %}<th class="num">{{ d.isoformat() }}</th>{% endfor %}</tr>
+{% for r in obs.rows %}<tr><td><a href="https://www.youtube.com/watch?v={{ r.video.youtube_video_id }}" rel="noopener">{{ r.video.title }}</a></td>
+<td>{{ r.video.published_at.strftime("%Y-%m-%d") if r.video.published_at else "—" }}</td>
+{% for v in r.views %}<td class="num">{{ "{:,}".format(v) if v is not none else "" }}</td>{% endfor %}</tr>{% endfor %}</table></div>{% endif %}
 
 <h2>Dated public observations (last 30 days max, per API policy)</h2>
 <p class="muted">Raw values as YouTube returned them, each with its collection time. No differences or rates are calculated.</p>

@@ -89,6 +89,19 @@ def channel_performance(channel_id: int, session: Session = Depends(get_session)
     return [public_dict(p, approved) for p in channel_video_performance(session, channel_id, include_derived=approved)]
 
 
+@router.get("/channels/{channel_id}/video-observations")
+def channel_video_observations(channel_id: int, dates: int = 7, session: Session = Depends(get_session)):
+    """Raw view counts of the channel's latest uploads, one column per UTC collection date. No differences."""
+    from ..services.observations import video_observations
+    if session.get(Channel, channel_id) is None:
+        raise HTTPException(404, "channel not found")
+    obs = video_observations(session, channel_id, max_dates=max(1, min(30, dates)))
+    return {"dates": [d.isoformat() for d in obs.dates],
+            "videos": [{"youtube_video_id": r.video.youtube_video_id, "title": r.video.title,
+                        "published_at": r.video.published_at, "views_by_date": r.views} for r in obs.rows],
+            "note": "Raw view counts as YouTube returned them on each date. Nothing is subtracted or compared."}
+
+
 @router.post("/jobs/collect")
 def run_collection(session: Session = Depends(get_session), client: YouTubeClient = Depends(get_client)):
     s = get_settings()

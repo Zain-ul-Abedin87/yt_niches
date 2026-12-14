@@ -41,6 +41,7 @@ from .services.research import (
     PROFILE_FIELDS, RELATIONSHIP_TYPES, add_note, add_relationship, classify_channel, create_topic,
     get_profile, is_web_url, notes_for, relationships_for, remove_relationship, review_channel, upsert_profile,
 )
+from .services.observations import tracking_quota_estimate, video_observations
 from .services.runtime import build_client, build_quota
 
 templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
@@ -210,6 +211,7 @@ def channel_page(request: Request, channel_id: int, session: Session = Depends(g
         "rel_types": RELATIONSHIP_TYPES, "notes": notes_for(session, "channel", channel_id),
         "note_kinds": NOTE_KINDS, "hits": hits, "classifications": [c for c in CLASSIFICATIONS if c != "owned"],
         "evidence": evidence_statement(ch, list(ch.snapshots)) if ch.discovered_at else None,
+        "obs": video_observations(session, channel_id),
     }, session)
 
 
@@ -226,7 +228,13 @@ def emerging(request: Request, niche: str = "", status: str = "", created_after:
              uploaded_after: str = "", session: Session = Depends(get_session)):
     views = list_emerging(session, niche=niche or None, status=status or None,
                           created_on_or_after=_date(created_after), uploaded_on_or_after=_date(uploaded_after))
+    n_tracked = len(session.scalars(select(Channel.id).where(
+        Channel.discovered_at.is_not(None), Channel.is_owned.is_(False), Channel.tracking_status == "tracked")).all())
+    s = get_settings()
     return _page(request, "emerging.html", {
+        "n_tracked": n_tracked, "uploads_per_channel": s.recent_uploads_per_channel,
+        "tracking_units": tracking_quota_estimate(n_tracked, s.recent_uploads_per_channel),
+        "quota_budget": s.daily_quota_budget,
         "views": views, "niches": niche_names(session), "f": {"niche": niche, "status": status,
         "created_after": created_after, "uploaded_after": uploaded_after},
         "classifications": [c for c in CLASSIFICATIONS if c != "owned"],
@@ -426,10 +434,42 @@ def ui_review(channel_id: int, action: str = Form(...), back: str = Form(""), se
     try:
         ch = review_channel(session, channel_id, action)
         msg = f"{ch.title}: {ch.tracking_status}"
+        if action == "track":
+            msg += (". Its recent uploads are collected in the next daily run, or press "
+                    "\"Collect uploads now\" on its page.")
     except Exception as exc:
         session.rollback()
         msg = str(exc)
     return _back(back or f"/channels/{channel_id}", msg)
+
+
+@router.post("/ui/channels/{channel_id}/collect")
+def ui_collect_one(channel_id: int, back: str = Form(""), session: Session = Depends(get_session)):
+    """Collect one tracked (or owned) channel now: its statistics, recent uploads and their raw view counts."""
+    from .services.collection import JobAlreadyRunning, collect_tracked_channels
+    target = back or f"/channels/{channel_id}"
+    ch = session.get(Channel, channel_id)
+    if ch is None:
+        return _back("/", "Channel not found")
+    if not ch.is_enabled:
+        return _back(target, f"{ch.title} isn't tracked. Press Track first; only tracked channels have their uploads collected.")
+    s = get_settings()
+    quota = build_quota(s)  # reads the same quota records the client writes
+    try:
+        before = quota.used_today()
+        r = collect_tracked_channels(session, build_client(),
+                                     recent_uploads=s.recent_uploads_per_channel,
+                                     retention_days=s.snapshot_retention_days, channel_ids=[channel_id])
+        spent = quota.used_today() - before
+    except JobAlreadyRunning as exc:
+        return _back(target, str(exc))
+    except Exception as exc:
+        session.rollback()
+        return _back(target, f"Collection failed: {exc}")
+    if r.status == "succeeded":
+        return _back(target, f"Collected {r.videos_seen} recent uploads ({r.new_videos} new), "
+                             f"{r.video_snapshots_added} raw view counts recorded. {spent} quota units used.")
+    return _back(target, f"Collection {r.status}: " + "; ".join(r.errors[:3]))
 
 
 @router.post("/ui/channels/{channel_id}/profile")

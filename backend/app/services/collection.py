@@ -170,12 +170,17 @@ def collect_tracked_channels(
     *,
     recent_uploads: int = 50,
     retention_days: int = 30,
+    channel_ids: list[int] | None = None,
 ) -> CollectionResult:
+    """channel_ids: collect only these (they must be enabled: owned or tracked). Default: all enabled."""
     job = _start_job(session, "collect_tracked_channels")
     result = CollectionResult(job_id=job.id, status="running")
     now = utcnow()
     try:
-        channels = session.scalars(select(Channel).where(Channel.is_enabled.is_(True))).all()
+        stmt = select(Channel).where(Channel.is_enabled.is_(True))
+        if channel_ids is not None:
+            stmt = stmt.where(Channel.id.in_(channel_ids))
+        channels = session.scalars(stmt).all()
         by_yt_id = {c.youtube_channel_id: c for c in channels}
 
         # 1) Refresh channel metadata + statistics in one batched call per 50.

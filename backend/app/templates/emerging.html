@@ -7,6 +7,7 @@
 <label>Channel created on/after <input type="date" name="created_after" value="{{ f.created_after }}"></label>
 <label>Has a video published on/after <input type="date" name="uploaded_after" value="{{ f.uploaded_after }}"></label>
 <button>Filter</button></form>
+<p class="muted">Tracked discovered channels: <strong>{{ n_tracked }}</strong>. Tracking collects each one's statistics and latest {{ uploads_per_channel }} uploads every day, about {{ tracking_units }} of your {{ quota_budget }} daily quota units. <a href="/emerging?status=tracked">Show only tracked</a></p>
 <p class="muted">The date filters compare YouTube's own dates with the date you pick. The tool applies no "new" or "active" thresholds of its own.</p>
 {% for v in views %}{% set c = v.channel %}<div class="card">
 <h3 style="margin:0"><a href="/channels/{{ c.id }}">{{ c.title }}</a> <span class="muted">{{ ytc(c) }}</span></h3>
@@ -15,6 +16,10 @@
 Latest: {{ snap(v.latest) }}<br>
 <span class="muted">Source: {{ c.discovery_source }}</span></p>
 <p class="msg">{{ v.evidence_statement }}</p>
+{% if c.tracking_status == "tracked" %}{% set uploads = v.videos[:5] %}
+<p><strong>Latest collected uploads</strong>{% if not uploads %} <span class="muted">none yet: collected in the next daily run</span>{% endif %}
+<form class="inline" method="post" action="/ui/channels/{{ c.id }}/collect"><input type="hidden" name="back" value="/emerging"><button>Collect uploads now</button></form></p>
+{% if uploads %}<ul>{% for u in uploads %}<li><a href="https://www.youtube.com/watch?v={{ u.youtube_video_id }}" rel="noopener">{{ u.title }}</a> <span class="muted">published {{ dt(u.published_at) }}{% if u.snapshots %} · {{ "{:,}".format(u.snapshots[-1].view_count) if u.snapshots[-1].view_count is not none else "views hidden" }} views on {{ dt(u.snapshots[-1].collected_at) }}{% endif %}</span></li>{% endfor %}</ul>{% endif %}{% endif %}
 <details><summary>Relevant videos and dated observations</summary>
 <ul>{% for h in v.hits[:10] %}<li><a href="https://www.youtube.com/watch?v={{ h.youtube_video_id }}" rel="noopener">{{ h.video_title }}</a> <span class="muted">published {{ dt(h.video_published_at) }} · found by "{{ h.query.query_text }}" at position {{ h.result_position }} on {{ dt(h.observed_at) }}</span></li>{% endfor %}</ul>
 <table><tr><th>Collected (UTC)</th><th class="num">Subscribers</th><th class="num">Views</th><th class="num">Videos</th></tr>

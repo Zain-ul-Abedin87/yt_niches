@@ -138,3 +138,42 @@ def test_missing_api_key_shows_banner_not_crash(monkeypatch):
         assert "failed" in r.headers["location"].lower() or "YTI_YOUTUBE_API_KEY" in r.headers["location"]
     finally:
         get_settings.cache_clear()
+
+
+def test_tracking_a_discovered_channel_collects_its_uploads(tc, fake, session):
+    from backend.app.models import Video, VideoSnapshot
+    from backend.app.services.observations import tracking_quota_estimate, video_observations
+    ch = _seed(tc, fake, session)
+    for i in range(4):
+        fake.add_video(A, f"BBBBBBBBBB{i}", 10 + i, _iso(i + 5))
+    # not tracked yet: Collect now refuses and spends nothing
+    r = tc.post(f"/ui/channels/{ch.id}/collect", follow_redirects=True)
+    assert "Press Track first" in r.text
+    r = tc.post(f"/ui/channels/{ch.id}/review", data={"action": "track", "back": "/emerging"}, follow_redirects=True)
+    assert "collected in the next daily run" in r.text
+    page = tc.get("/emerging").text
+    assert "Tracked discovered channels: <strong>1</strong>" in page and "Collect uploads now" in page
+    r = tc.post(f"/ui/channels/{ch.id}/collect", data={"back": "/emerging"}, follow_redirects=True)
+    assert "Collected 5 recent uploads" in r.text and "quota units used" in r.text
+    session.expire_all()
+    assert session.query(Video).filter(Video.channel_id == ch.id).count() == 5
+    # a second day's raw value appears in its own column, nothing computed between them
+    snap = session.query(VideoSnapshot).first()
+    session.add(VideoSnapshot(video_id=snap.video_id, collected_at=snap.collected_at + timedelta(days=1),
+                              view_count=999_999))
+    session.commit()
+    obs = video_observations(session, ch.id)
+    assert len(obs.dates) == 2 and any(r.views == [snap.view_count, 999_999] for r in obs.rows)
+    page = tc.get(f"/channels/{ch.id}").text
+    assert "Raw view counts by collection date" in page and "999,999" in page
+    assert tracking_quota_estimate(0, 50) == 0 and tracking_quota_estimate(1, 50) == 3
+    assert tracking_quota_estimate(51, 60) == 2 + 51 * 4
+
+
+def test_video_observations_api(tc, fake, session):
+    ch = _seed(tc, fake, session)
+    tc.post(f"/ui/channels/{ch.id}/review", data={"action": "track"})
+    tc.post(f"/ui/channels/{ch.id}/collect")
+    body = tc.get(f"/api/channels/{ch.id}/video-observations").json()
+    assert len(body["dates"]) == 1 and body["videos"][0]["views_by_date"] == [120]
+    assert tc.get("/api/channels/9999/video-observations").status_code == 404

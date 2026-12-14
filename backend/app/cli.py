@@ -66,7 +66,9 @@ def _main(argv: list[str] | None) -> int:
     a.add_argument("--niche")
     a.add_argument("--category")
     a.add_argument("--markets", help="comma list, e.g. US,UK")
-    sub.add_parser("collect", help="Refresh tracked channels and their recent uploads")
+    co = sub.add_parser("collect", help="Refresh tracked channels and their recent uploads")
+    co.add_argument("--channel", type=int, action="append",
+                    help="only this channel (database id, repeatable); it must be owned or tracked")
     sp = sub.add_parser("seed-profiles", help="Add/refresh channels from config/channel_profiles.json (API-verified)")
     sp.add_argument("--file")
     aq = sub.add_parser("add-query", help="Store a discovery search you typed (never generated)")
@@ -253,7 +255,8 @@ def _main(argv: list[str] | None) -> int:
         from .services.collection import collect_tracked_channels
         with session_scope() as s:
             r = collect_tracked_channels(s, client, recent_uploads=settings.recent_uploads_per_channel,
-                                         retention_days=settings.snapshot_retention_days)
+                                         retention_days=settings.snapshot_retention_days,
+                                         channel_ids=args.channel)
         print(json.dumps(asdict(r), indent=2, default=str))
         return 0 if r.status == "succeeded" else 2
     return 1
