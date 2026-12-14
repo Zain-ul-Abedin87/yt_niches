@@ -1,0 +1,19 @@
+{% extends "base.html" %}{% from "_macros.html" import dt %}{% block title %}Automation{% endblock %}{% block body %}
+<h1>Automation</h1>
+<p class="msg">Automation runs only when Windows Task Scheduler starts it and the PC is on. Nothing runs in the background otherwise. Alerts are shown in this dashboard only; no e-mail or push integration is connected.</p>
+<h2>Daily run</h2>
+<p>Steps: collect tracked channels and their uploads → record today's observation for discovered channels → run due scheduled searches (max {{ s.discovery_max_queries_per_run }}) → apply 30-day retention → build the daily research report (+ discovery report when new channels appear, + weekly competitor and quota reports on weekday {{ s.weekly_report_weekday }}, 0 = Monday). A failed step is recorded and the rest still run.</p>
+<form method="post" action="/ui/daily"><button>Run the daily job now</button></form>
+<h3>Set up the Windows task (once)</h3>
+<pre>powershell -ExecutionPolicy Bypass -File scripts\register_task.ps1 -Time "09:15"</pre>
+<p class="muted">The task runs scripts\run_daily.ps1, which backs up data\yti.db first (14 copies kept) and then runs <code>python -m backend.app.cli daily</code>. If the PC was off at the set time, Windows runs it when the PC is next on.</p>
+<h2>Scheduled searches</h2>
+<div class="tbl"><table><tr><th>Search</th><th>Schedule</th><th>Enabled</th><th>Last run (UTC)</th></tr>
+{% for q in scheduled %}<tr><td><a href="/keywords/{{ q.id }}">{{ q.query_text }}</a></td><td>{{ q.schedule }}</td><td>{{ "yes" if q.enabled else "no" }}</td><td>{{ dt(q.last_run_at) if q.last_run_at else "never" }}</td></tr>
+{% else %}<tr><td colspan="4" class="muted">No scheduled searches. Set a schedule on Keyword Research.</td></tr>{% endfor %}</table></div>
+<h2>Job history</h2>
+<div class="tbl"><table><tr><th>#</th><th>Type</th><th>Status</th><th>Started (UTC)</th><th>Finished (UTC)</th><th class="num">Items</th><th>Errors</th></tr>
+{% for j in jobs %}<tr><td>{{ j.id }}</td><td>{{ j.job_type }}</td><td>{{ j.status }}</td><td>{{ dt(j.started_at) }}</td><td>{{ dt(j.finished_at) }}</td><td class="num">{{ j.items_processed }}</td><td class="muted">{{ j.error_summary or "" }}</td></tr>
+{% else %}<tr><td colspan="7" class="muted">No jobs yet.</td></tr>{% endfor %}</table></div>
+<p class="muted">Recovery: a job left "running" for 6 hours is marked failed on the next run; transient API errors are retried up to 3 times; a quota stop ends the job as "partial" and the next run continues.</p>
+{% endblock %}

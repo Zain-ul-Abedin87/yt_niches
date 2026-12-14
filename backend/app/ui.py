@@ -1,0 +1,504 @@
+"""Server-rendered dashboard pages and form handlers (everything under /ui posts back here).
+
+Rules carried into every page:
+- Raw API values only, each with the time it was collected. No derived figures
+  (see analyzers/performance.py for the one gated exception).
+- Lists are ordered by our own record dates or by title, never by a YouTube figure,
+  except the Phase 1 channel table (POLICY_COMPLIANCE.md row 8, unresolved).
+- Alerts are in-app only. Nothing claims an alert was "sent".
+"""
+from __future__ import annotations
+
+import html
+import re
+from datetime import date
+from pathlib import Path
+from urllib.parse import quote
+
+from fastapi import APIRouter, Depends, Form, Request
+from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.templating import Jinja2Templates
+from markupsafe import Markup
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from .analyzers.performance import channel_video_performance, derived_approved, public_dict
+from .api.routes import get_session
+from .config import get_settings
+from .models import (
+    CLASSIFICATIONS, NOTE_KINDS, Alert, Channel, DiscoveryHit, DiscoveryQuery, Niche,
+    QuotaUsage, Report, ResearchJob, ResearchNote, ResearchTopic, Video, VideoSnapshot, utcnow,
+)
+from .services.discovery import (
+    SCHEDULES, add_query, evidence_statement, hits_for_query, list_emerging, niche_names, run_discovery,
+    search_stored_videos,
+)
+from .services.reports import REPORT_TYPES, build_report
+from .services.research import (
+    PROFILE_FIELDS, RELATIONSHIP_TYPES, add_note, add_relationship, classify_channel, create_topic,
+    get_profile, notes_for, relationships_for, remove_relationship, review_channel, upsert_profile,
+)
+from .services.runtime import build_client, build_quota
+
+templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
+
+NAV = [
+    ("/", "Overview"), ("/my-channels", "My Channels"), ("/competitors", "Competitors"),
+    ("/emerging", "Emerging Channels"), ("/videos", "Video Research"), ("/topics", "Topic Research"),
+    ("/keywords", "Keyword Research"), ("/trends", "Trends"), ("/saved", "Saved Research"),
+    ("/creative", "Creative References"), ("/reports", "Reports"), ("/automation", "Automation"),
+    ("/quota", "API Quota"), ("/settings", "Settings"),
+]
+LABELS = {c: c.replace("_", " ").capitalize() for c in CLASSIFICATIONS}
+COMPETITOR_GROUPS = ("direct_competitor", "niche_competitor", "emerging_competitor")
+REFERENCE_GROUPS = ("creative_reference", "thumbnail_reference", "inspiration")
+
+
+# ---- helpers -----------------------------------------------------------------
+_LINK = re.compile(r"\[([^\]]+)\]\((https?://[^)\s]+)\)")
+
+
+def render_markdown(md: str) -> Markup:
+    """Tiny, safe renderer for our own report bodies: escape first, then headings, lists, links, bold, tables."""
+    out, in_list, in_table = [], False, False
+    for raw in md.splitlines():
+        line = html.escape(raw, quote=False)
+        line = _LINK.sub(lambda m: f'<a href="{html.escape(m.group(2))}" rel="noopener">{m.group(1)}</a>', line)
+        line = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", line)
+        if line.startswith("|"):
+            cells = [c.strip() for c in line.strip("|").split("|")]
+            if all(set(c) <= {"-"} for c in cells):
+                continue
+            if not in_table:
+                out.append("<table>")
+                in_table = True
+            out.append("<tr>" + "".join(f"<td>{c}</td>" for c in cells) + "</tr>")
+            continue
+        if in_table:
+            out.append("</table>")
+            in_table = False
+        stripped = line.lstrip()
+        if stripped.startswith("- "):
+            if not in_list:
+                out.append("<ul>")
+                in_list = True
+            out.append(f"<li>{stripped[2:]}</li>")
+            continue
+        if in_list:
+            out.append("</ul>")
+            in_list = False
+        m = re.match(r"^(#{1,3}) (.*)", line)
+        if m:
+            lvl = len(m.group(1)) + 1
+            out.append(f"<h{lvl}>{m.group(2)}</h{lvl}>")
+        elif line.strip():
+            out.append(f"<p>{line}</p>")
+    if in_list:
+        out.append("</ul>")
+    if in_table:
+        out.append("</table>")
+    return Markup("\n".join(out))
+
+
+def _back(path: str, msg: str | None = None) -> RedirectResponse:
+    sep = "&" if "?" in path else "?"
+    return RedirectResponse(f"{path}{sep}msg={quote(msg[:300])}" if msg else path, status_code=303)
+
+
+def _page(request: Request, template: str, ctx: dict, session: Session) -> HTMLResponse:
+    unread = session.scalars(select(Alert).where(Alert.read_at.is_(None)).order_by(Alert.created_at.desc())).first()
+    base = {"nav": NAV, "path": request.url.path, "msg": request.query_params.get("msg"),
+            "labels": LABELS, "has_key": bool(get_settings().youtube_api_key), "has_unread": unread is not None}
+    return templates.TemplateResponse(request, template, base | ctx)
+
+
+def _latest_snapshot(ch: Channel):
+    return ch.snapshots[-1] if ch.snapshots else None
+
+
+def _date(value: str) -> date | None:
+    try:
+        return date.fromisoformat(value) if value else None
+    except ValueError:
+        return None
+
+
+def _opt(v: str) -> str | None:
+    v = (v or "").strip()
+    return v or None
+
+
+router = APIRouter()
+
+
+# ---- pages ---------------------------------------------------------------------
+@router.get("/", response_class=HTMLResponse)
+def overview(request: Request, session: Session = Depends(get_session)):
+    q = build_quota()
+    return _page(request, "overview.html", {
+        "alerts": session.scalars(select(Alert).order_by(Alert.created_at.desc()).limit(20)).all(),
+        "owned": session.scalars(select(Channel).where(Channel.is_owned.is_(True)).order_by(Channel.title)).all(),
+        "discovered": session.scalars(select(Channel).where(Channel.tracking_status == "discovered")
+                                      .order_by(Channel.discovered_at.desc()).limit(10)).all(),
+        "jobs": session.scalars(select(ResearchJob).order_by(ResearchJob.id.desc()).limit(10)).all(),
+        "reports": session.scalars(select(Report).order_by(Report.created_at.desc()).limit(5)).all(),
+        "quota": {b: {"used": q.used_today(b), "budget": q.budgets[b]} for b in q.budgets},
+    }, session)
+
+
+@router.get("/my-channels", response_class=HTMLResponse)
+def my_channels(request: Request, session: Session = Depends(get_session)):
+    chans = session.scalars(select(Channel).where(Channel.is_owned.is_(True)).order_by(Channel.added_at)).all()
+    return _page(request, "my_channels.html", {
+        "channels": chans, "profiles": {c.id: get_profile(session, c.id) for c in chans},
+        "jobs": session.scalars(select(ResearchJob).order_by(ResearchJob.id.desc()).limit(10)).all(),
+    }, session)
+
+
+@router.get("/channels/{channel_id}", response_class=HTMLResponse)
+def channel_page(request: Request, channel_id: int, session: Session = Depends(get_session)):
+    ch = session.get(Channel, channel_id)
+    if ch is None:
+        return _back("/", "Channel not found")
+    approved = derived_approved()
+    perf = [public_dict(p, approved) for p in channel_video_performance(session, channel_id, include_derived=approved)]
+    rels = relationships_for(session, channel_id)
+    hits = session.scalars(select(DiscoveryHit).where(DiscoveryHit.youtube_channel_id == ch.youtube_channel_id)
+                           .order_by(DiscoveryHit.observed_at.desc()).limit(50)).all()
+    return _page(request, "channel.html", {
+        "ch": ch, "perf": perf, "derived": approved, "profile": get_profile(session, channel_id),
+        "profile_fields": PROFILE_FIELDS, "rels": rels,
+        "rel_channels": {c.id: c for c in session.scalars(select(Channel)).all()},
+        "owned": session.scalars(select(Channel).where(Channel.is_owned.is_(True))).all(),
+        "rel_types": RELATIONSHIP_TYPES, "notes": notes_for(session, "channel", channel_id),
+        "note_kinds": NOTE_KINDS, "hits": hits, "classifications": [c for c in CLASSIFICATIONS if c != "owned"],
+        "evidence": evidence_statement(ch, list(ch.snapshots)) if ch.discovered_at else None,
+    }, session)
+
+
+@router.get("/competitors", response_class=HTMLResponse)
+def competitors(request: Request, session: Session = Depends(get_session)):
+    groups = {g: session.scalars(select(Channel).where(Channel.classification == g).order_by(Channel.title)).all()
+              for g in COMPETITOR_GROUPS}
+    return _page(request, "competitors.html", {"groups": groups, "latest": _latest_snapshot,
+                                               "niches": niche_names(session)}, session)
+
+
+@router.get("/emerging", response_class=HTMLResponse)
+def emerging(request: Request, niche: str = "", status: str = "", created_after: str = "",
+             uploaded_after: str = "", session: Session = Depends(get_session)):
+    views = list_emerging(session, niche=niche or None, status=status or None,
+                          created_on_or_after=_date(created_after), uploaded_on_or_after=_date(uploaded_after))
+    return _page(request, "emerging.html", {
+        "views": views, "niches": niche_names(session), "f": {"niche": niche, "status": status,
+        "created_after": created_after, "uploaded_after": uploaded_after},
+        "classifications": [c for c in CLASSIFICATIONS if c != "owned"],
+    }, session)
+
+
+@router.get("/videos", response_class=HTMLResponse)
+def videos(request: Request, q: str = "", session: Session = Depends(get_session)):
+    rows = []
+    if q.strip():
+        for v in search_stored_videos(session, q):
+            snap = session.scalar(select(VideoSnapshot).where(VideoSnapshot.video_id == v.id)
+                                  .order_by(VideoSnapshot.collected_at.desc()).limit(1))
+            rows.append((v, snap))
+    return _page(request, "videos.html", {"q": q, "rows": rows, "niches": niche_names(session)}, session)
+
+
+@router.get("/topics", response_class=HTMLResponse)
+def topics(request: Request, session: Session = Depends(get_session)):
+    return _page(request, "topics.html", {
+        "topics": session.scalars(select(ResearchTopic).order_by(ResearchTopic.created_at.desc())).all(),
+        "niches": niche_names(session)}, session)
+
+
+@router.get("/topics/{topic_id}", response_class=HTMLResponse)
+def topic_page(request: Request, topic_id: int, session: Session = Depends(get_session)):
+    t = session.get(ResearchTopic, topic_id)
+    if t is None:
+        return _back("/topics", "Topic not found")
+    hits = hits_for_query(session, t.query_id) if t.query_id else []
+    chans = {c.youtube_channel_id: c for c in session.scalars(select(Channel).where(
+        Channel.youtube_channel_id.in_({h.youtube_channel_id for h in hits})))}
+    briefs = [r for r in session.scalars(select(Report).where(Report.report_type == "topic")
+                                         .order_by(Report.created_at.desc())) if f'"topic:{topic_id}"' in (r.params_json or "")]
+    return _page(request, "topic.html", {"t": t, "hits": hits, "chans": chans, "briefs": briefs,
+                                         "notes": notes_for(session, "topic", topic_id), "note_kinds": NOTE_KINDS},
+                 session)
+
+
+@router.get("/keywords", response_class=HTMLResponse)
+def keywords(request: Request, session: Session = Depends(get_session)):
+    return _page(request, "keywords.html", {
+        "queries": session.scalars(select(DiscoveryQuery).order_by(DiscoveryQuery.created_at.desc())).all(),
+        "niches": niche_names(session), "schedules": SCHEDULES}, session)
+
+
+@router.get("/keywords/{query_id}", response_class=HTMLResponse)
+def keyword_page(request: Request, query_id: int, session: Session = Depends(get_session)):
+    q = session.get(DiscoveryQuery, query_id)
+    if q is None:
+        return _back("/keywords", "Query not found")
+    hits = hits_for_query(session, query_id)
+    chans = {c.youtube_channel_id: c for c in session.scalars(select(Channel).where(
+        Channel.youtube_channel_id.in_({h.youtube_channel_id for h in hits})))}
+    return _page(request, "keyword.html", {"qr": q, "hits": hits, "chans": chans}, session)
+
+
+@router.get("/trends", response_class=HTMLResponse)
+def trends(request: Request, niche: str = "", session: Session = Depends(get_session)):
+    stmt = select(DiscoveryHit).join(DiscoveryQuery)
+    if niche:
+        stmt = stmt.join(Niche, DiscoveryQuery.niche_id == Niche.id).where(Niche.name == niche)
+    hits = session.scalars(stmt.order_by(DiscoveryHit.video_published_at.desc()).limit(200)).all()
+    seen, rows = set(), []
+    for h in hits:
+        if h.youtube_video_id not in seen:
+            seen.add(h.youtube_video_id)
+            rows.append(h)
+    return _page(request, "trends.html", {"rows": rows, "niche": niche, "niches": niche_names(session)}, session)
+
+
+@router.get("/saved", response_class=HTMLResponse)
+def saved(request: Request, kind: str = "", session: Session = Depends(get_session)):
+    stmt = select(ResearchNote).order_by(ResearchNote.created_at.desc())
+    if kind:
+        stmt = stmt.where(ResearchNote.kind == kind)
+    return _page(request, "saved.html", {"notes": session.scalars(stmt.limit(500)).all(), "kind": kind,
+                                         "note_kinds": NOTE_KINDS}, session)
+
+
+@router.get("/creative", response_class=HTMLResponse)
+def creative(request: Request, session: Session = Depends(get_session)):
+    chans = session.scalars(select(Channel).where(Channel.classification.in_(REFERENCE_GROUPS))
+                            .order_by(Channel.classification, Channel.title)).all()
+    vids = {c.id: session.scalars(select(Video).where(Video.channel_id == c.id)
+                                  .order_by(Video.published_at.desc()).limit(24)).all() for c in chans}
+    return _page(request, "creative.html", {"chans": chans, "vids": vids,
+                                            "profiles": {c.id: get_profile(session, c.id) for c in chans}}, session)
+
+
+@router.get("/reports", response_class=HTMLResponse)
+def reports(request: Request, session: Session = Depends(get_session)):
+    return _page(request, "reports.html", {
+        "reports": session.scalars(select(Report).order_by(Report.created_at.desc()).limit(100)).all(),
+        "types": {k: v for k, v in REPORT_TYPES.items() if k != "topic"}}, session)
+
+
+@router.get("/reports/{report_id}", response_class=HTMLResponse)
+def report_page(request: Request, report_id: int, session: Session = Depends(get_session)):
+    r = session.get(Report, report_id)
+    if r is None:
+        return _back("/reports", "Report not found (reports older than 30 days are deleted)")
+    return _page(request, "report.html", {"r": r, "body": render_markdown(r.body_markdown)}, session)
+
+
+@router.get("/automation", response_class=HTMLResponse)
+def automation(request: Request, session: Session = Depends(get_session)):
+    s = get_settings()
+    return _page(request, "automation.html", {
+        "scheduled": session.scalars(select(DiscoveryQuery).where(DiscoveryQuery.schedule != "manual")
+                                     .order_by(DiscoveryQuery.schedule, DiscoveryQuery.query_text)).all(),
+        "jobs": session.scalars(select(ResearchJob).order_by(ResearchJob.id.desc()).limit(50)).all(), "s": s,
+    }, session)
+
+
+@router.get("/quota", response_class=HTMLResponse)
+def quota_page(request: Request, session: Session = Depends(get_session)):
+    q = build_quota()
+    return _page(request, "quota.html", {
+        "today": {b: {"used": q.used_today(b), "budget": q.budgets[b]} for b in q.budgets},
+        "rows": session.scalars(select(QuotaUsage).order_by(QuotaUsage.quota_day.desc(), QuotaUsage.endpoint)
+                                .limit(300)).all(), "costs": q.costs}, session)
+
+
+@router.get("/settings", response_class=HTMLResponse)
+def settings_page(request: Request, session: Session = Depends(get_session)):
+    return _page(request, "settings.html", {"s": get_settings()}, session)
+
+
+# ---- form handlers ---------------------------------------------------------------
+@router.post("/ui/competitors")
+def ui_add_competitor(url: str = Form(...), classification: str = Form("niche_competitor"),
+                      niche_label: str = Form(""), session: Session = Depends(get_session)):
+    from .services.channels import add_external_channel
+    target = "/creative" if classification in REFERENCE_GROUPS else "/competitors"
+    try:
+        ch, created = add_external_channel(session, build_client(), url, classification=classification,
+                                           niche_label=_opt(niche_label), track=True)
+        return _back(target, f"{'Added' if created else 'Updated'}: {ch.title} ({ch.youtube_channel_id})")
+    except Exception as exc:
+        session.rollback()
+        return _back(target, f"Could not add channel: {exc}")
+
+
+@router.post("/ui/channels/{channel_id}/classify")
+def ui_classify(channel_id: int, classification: str = Form(...), back: str = Form(""),
+                session: Session = Depends(get_session)):
+    try:
+        ch = classify_channel(session, channel_id, classification)
+        msg = f"{ch.title}: marked as {LABELS[classification].lower()}"
+    except Exception as exc:
+        session.rollback()
+        msg = str(exc)
+    return _back(back or f"/channels/{channel_id}", msg)
+
+
+@router.post("/ui/channels/{channel_id}/review")
+def ui_review(channel_id: int, action: str = Form(...), back: str = Form(""), session: Session = Depends(get_session)):
+    try:
+        ch = review_channel(session, channel_id, action)
+        msg = f"{ch.title}: {ch.tracking_status}"
+    except Exception as exc:
+        session.rollback()
+        msg = str(exc)
+    return _back(back or f"/channels/{channel_id}", msg)
+
+
+@router.post("/ui/channels/{channel_id}/profile")
+async def ui_profile(channel_id: int, request: Request, session: Session = Depends(get_session)):
+    form = await request.form()
+    try:
+        upsert_profile(session, channel_id, **{k: str(form.get(k, "")) for k in PROFILE_FIELDS})
+        msg = "Profile saved"
+    except Exception as exc:
+        session.rollback()
+        msg = str(exc)
+    return _back(f"/channels/{channel_id}", msg)
+
+
+@router.post("/ui/relationships")
+def ui_add_relationship(owned_channel_id: int = Form(...), other_channel_id: int = Form(...),
+                        relationship_type: str = Form(...), note: str = Form(""),
+                        session: Session = Depends(get_session)):
+    try:
+        add_relationship(session, owned_channel_id, other_channel_id, relationship_type, _opt(note))
+        msg = "Relationship saved"
+    except Exception as exc:
+        session.rollback()
+        msg = str(exc)
+    return _back(f"/channels/{other_channel_id}", msg)
+
+
+@router.post("/ui/relationships/{rel_id}/delete")
+def ui_delete_relationship(rel_id: int, back: str = Form("/competitors"), session: Session = Depends(get_session)):
+    remove_relationship(session, rel_id)
+    return _back(back, "Relationship removed")
+
+
+@router.post("/ui/notes")
+def ui_add_note(body: str = Form(...), subject_type: str = Form("general"), subject_id: str = Form(""),
+                kind: str = Form("note"), source_url: str = Form(""), back: str = Form("/saved"),
+                session: Session = Depends(get_session)):
+    try:
+        add_note(session, body, subject_type=subject_type, subject_id=int(subject_id) if subject_id else None,
+                 kind=kind, source_url=_opt(source_url))
+        msg = "Note saved"
+    except Exception as exc:
+        session.rollback()
+        msg = str(exc)
+    return _back(back, msg)
+
+
+@router.post("/ui/queries")
+def ui_add_query(query_text: str = Form(...), niche: str = Form(""), region_code: str = Form("US"),
+                 relevance_language: str = Form("en"), published_within_days: str = Form("30"),
+                 max_results: int = Form(25), order: str = Form("relevance"), schedule: str = Form("manual"),
+                 run_now: str = Form(""), session: Session = Depends(get_session)):
+    try:
+        q, created = add_query(session, query_text, niche=_opt(niche), region_code=_opt(region_code),
+                               relevance_language=_opt(relevance_language),
+                               published_within_days=int(published_within_days) if published_within_days.strip() else None,
+                               max_results=max_results, order=order, schedule=schedule)
+        session.commit()
+    except Exception as exc:
+        session.rollback()
+        return _back("/keywords", f"Could not save query: {exc}")
+    if run_now:
+        return _run_queries(session, [q.id], f"/keywords/{q.id}")
+    return _back("/keywords", f"{'Saved' if created else 'Already stored'}: \"{q.query_text}\"")
+
+
+def _run_queries(session: Session, ids: list[int], back: str, force: bool = False) -> RedirectResponse:
+    try:
+        r = run_discovery(session, build_client(), query_ids=ids, force=force)
+        msg = (f"Search {r.status}: {r.hits_recorded} results recorded, "
+               f"{len(r.new_channel_ids)} channels seen for the first time")
+        if r.queries_skipped:
+            msg += f"; skipped (already ran in the last 20 h): {', '.join(r.queries_skipped)}"
+        if r.errors:
+            msg += f"; errors: {r.errors[0]}"
+    except Exception as exc:
+        session.rollback()
+        msg = f"Search failed: {exc}"
+    return _back(back, msg)
+
+
+@router.post("/ui/queries/{query_id}/run")
+def ui_run_query(query_id: int, force: str = Form(""), back: str = Form(""), session: Session = Depends(get_session)):
+    return _run_queries(session, [query_id], back or f"/keywords/{query_id}", force=bool(force))
+
+
+@router.post("/ui/queries/{query_id}/update")
+def ui_update_query(query_id: int, schedule: str = Form(...), enabled: str = Form(""),
+                    session: Session = Depends(get_session)):
+    q = session.get(DiscoveryQuery, query_id)
+    if q is None or schedule not in SCHEDULES:
+        return _back("/keywords", "Query not found or bad schedule")
+    q.schedule, q.enabled = schedule, bool(enabled)
+    return _back("/keywords", f"Updated \"{q.query_text}\": {schedule}, {'enabled' if q.enabled else 'disabled'}")
+
+
+@router.post("/ui/topics")
+def ui_add_topic(title: str = Form(...), query_text: str = Form(""), niche: str = Form(""),
+                 description: str = Form(""), session: Session = Depends(get_session)):
+    try:
+        t = create_topic(session, title, niche=_opt(niche), query_text=_opt(query_text), description=_opt(description))
+        session.commit()
+        return _back(f"/topics/{t.id}", "Topic saved. Run its search to collect evidence (1 search unit).")
+    except Exception as exc:
+        session.rollback()
+        return _back("/topics", f"Could not save topic: {exc}")
+
+
+@router.post("/ui/topics/{topic_id}/brief")
+def ui_topic_brief(topic_id: int, session: Session = Depends(get_session)):
+    try:
+        r = build_report(session, "topic", topic_id)
+        session.commit()
+        return _back(f"/reports/{r.id}", "Research brief built from stored evidence")
+    except Exception as exc:
+        session.rollback()
+        return _back(f"/topics/{topic_id}", str(exc))
+
+
+@router.post("/ui/reports")
+def ui_build_report(report_type: str = Form(...), session: Session = Depends(get_session)):
+    try:
+        r = build_report(session, report_type)
+        session.commit()
+        return _back(f"/reports/{r.id}", "Report built")
+    except Exception as exc:
+        session.rollback()
+        return _back("/reports", str(exc))
+
+
+@router.post("/ui/alerts/read")
+def ui_alerts_read(session: Session = Depends(get_session)):
+    for a in session.scalars(select(Alert).where(Alert.read_at.is_(None))):
+        a.read_at = utcnow()
+    return _back("/", "Alerts marked as read")
+
+
+@router.post("/ui/daily")
+def ui_daily(session: Session = Depends(get_session)):
+    from .services.automation import run_daily
+    try:
+        out = run_daily(session, build_client(), get_settings())
+        msg = f"Daily run {out['status']}; reports: {', '.join(r['type'] for r in out['reports']) or 'none'}"
+    except Exception as exc:
+        session.rollback()
+        msg = f"Daily run failed: {exc}"
+    return _back("/automation", msg)

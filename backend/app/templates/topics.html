@@ -1,0 +1,13 @@
+{% extends "base.html" %}{% from "_macros.html" import dt %}{% block title %}Topic Research{% endblock %}{% block body %}
+<h1>Topic Research</h1>
+<form method="post" action="/ui/topics" class="card">
+<div class="row"><input name="title" placeholder="topic, e.g. 72-hour kit" size="30" required>
+<input name="query_text" placeholder="search words (default: the title)" size="30">
+<input name="niche" placeholder="niche" list="niches"><datalist id="niches">{% for n in niches %}<option value="{{ n }}">{% endfor %}</datalist></div>
+<textarea name="description" placeholder="what you want to find out (optional)"></textarea>
+<button>Save topic</button></form>
+<p class="muted">A topic stores your search, the results it returns, your notes, and research briefs built from them. The tool does not invent topics, demand or opportunity scores.</p>
+<div class="tbl"><table><tr><th>Topic</th><th>Search</th><th>Niche</th><th>Last search</th><th>Created</th></tr>
+{% for t in topics %}<tr><td><a href="/topics/{{ t.id }}">{{ t.title }}</a></td><td>{{ t.query.query_text if t.query else "—" }}</td><td>{{ t.niche.name if t.niche else "—" }}</td><td>{{ dt(t.query.last_run_at) if t.query else "—" }}</td><td>{{ dt(t.created_at) }}</td></tr>
+{% else %}<tr><td colspan="5" class="muted">No topics yet.</td></tr>{% endfor %}</table></div>
+{% endblock %}

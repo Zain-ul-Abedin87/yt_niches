@@ -1,0 +1,21 @@
+{% extends "base.html" %}{% from "_macros.html" import dt %}{% block title %}Video Research{% endblock %}{% block body %}
+<h1>Video Research</h1>
+<h2>Search videos already collected</h2>
+<form method="get" class="row"><input name="q" value="{{ q }}" placeholder="words in title or description" size="40"><button>Search stored videos</button></form>
+<p class="muted">Searches the local database only. Costs no quota.</p>
+{% if q %}<div class="tbl"><table><tr><th>Video</th><th>Channel</th><th>Published (UTC)</th><th class="num">Views</th><th>Collected (UTC)</th></tr>
+{% for v, s in rows %}<tr><td>{% if v.thumbnail_url %}<img src="{{ v.thumbnail_url }}" alt="" width="120" loading="lazy"><br>{% endif %}<a href="https://www.youtube.com/watch?v={{ v.youtube_video_id }}" rel="noopener">{{ v.title }}</a></td>
+<td><a href="/channels/{{ v.channel_id }}">{{ v.channel.title }}</a></td><td>{{ dt(v.published_at) }}</td>
+<td class="num">{{ "{:,}".format(s.view_count) if s and s.view_count is not none else "—" }}</td><td>{{ dt(s.collected_at) if s else "—" }}</td></tr>
+{% else %}<tr><td colspan="5" class="muted">No stored video matches "{{ q }}". Search YouTube below to collect some.</td></tr>{% endfor %}</table></div>{% endif %}
+<h2>Search YouTube (1 search unit)</h2>
+<form method="post" action="/ui/queries" class="row card">
+<input name="query_text" placeholder="your search words" size="40" required>
+<input name="niche" placeholder="niche" list="niches"><datalist id="niches">{% for n in niches %}<option value="{{ n }}">{% endfor %}</datalist>
+<label>Region <input name="region_code" value="US" size="3"></label><label>Language <input name="relevance_language" value="en" size="3"></label>
+<label>Published within days <input name="published_within_days" value="30" size="4"></label>
+<select name="order"><option value="relevance">relevance</option><option value="date">newest</option></select>
+<input type="hidden" name="max_results" value="25"><input type="hidden" name="schedule" value="manual"><input type="hidden" name="run_now" value="1">
+<button>Search and save results</button></form>
+<p class="muted">Uses the official search.list endpoint. The search is saved on Keyword Research so you can repeat or schedule it.</p>
+{% endblock %}

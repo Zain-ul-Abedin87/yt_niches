@@ -1,0 +1,17 @@
+{% extends "base.html" %}{% block title %}Settings{% endblock %}{% block body %}
+<h1>Settings</h1>
+<p class="muted">Read-only. Change values in the .env file and restart. The API key itself is never shown.</p>
+<div class="tbl"><table>
+<tr><td>YouTube API key</td><td>{{ "configured" if has_key else "not set" }}</td></tr>
+<tr><td>Derived metrics (averages, rates, ratios, scores)</td><td><strong>{{ "ON" if s.derived_metrics_approved else "off" }}</strong> — stays off until Google approves derived metrics in writing</td></tr>
+<tr><td>Local LLM</td><td><strong>{{ "ON" if s.llm_enabled else "off" }}</strong> — installed but unused after 4 failed benchmarks</td></tr>
+<tr><td>MCP write tools</td><td>{{ "enabled" if s.mcp_allow_writes else "off (read-only)" }}</td></tr>
+<tr><td>Retention of YouTube data</td><td>{{ s.snapshot_retention_days }} days</td></tr>
+<tr><td>Daily quota budget</td><td>{{ s.daily_quota_budget }} units · search {{ s.search_daily_budget }} calls</td></tr>
+<tr><td>Uploads refreshed per tracked channel</td><td>{{ s.recent_uploads_per_channel }}</td></tr>
+<tr><td>Scheduled discovery</td><td>{{ "on" if s.automation_discovery_enabled else "off" }}, max {{ s.discovery_max_queries_per_run }} searches per run</td></tr>
+<tr><td>Weekly reports on weekday</td><td>{{ s.weekly_report_weekday }} (0 = Monday)</td></tr>
+</table></div>
+<h2>Backup and recovery</h2>
+<p>The daily task copies data\yti.db to database\backups before each run (14 kept). To restore: stop the dashboard, copy a backup over data\yti.db, start again. Your notes, profiles, queries and classifications are only in this file, so keep a copy of the backups folder elsewhere too.</p>
+{% endblock %}

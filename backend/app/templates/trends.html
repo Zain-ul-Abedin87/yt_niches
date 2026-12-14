@@ -1,0 +1,8 @@
+{% extends "base.html" %}{% from "_macros.html" import dt %}{% block title %}Trends{% endblock %}{% block body %}
+<h1>Trends</h1>
+<p class="msg">No trend data source is connected. The YouTube Data API has no search-trend endpoint, and this tool does not compute trend lines, growth rates or rankings (derived metrics need Google's approval). Below is a plain, dated list of what your own searches returned, newest publish date first.</p>
+<form method="get" class="row"><select name="niche"><option value="">all niches</option>{% for n in niches %}<option {{ 'selected' if n == niche else '' }}>{{ n }}</option>{% endfor %}</select><button>Show</button></form>
+<div class="tbl"><table><tr><th>Published (UTC)</th><th>Video</th><th>Found by</th><th>Observed (UTC)</th></tr>
+{% for h in rows %}<tr><td>{{ dt(h.video_published_at) }}</td><td><a href="https://www.youtube.com/watch?v={{ h.youtube_video_id }}" rel="noopener">{{ h.video_title }}</a></td><td><a href="/keywords/{{ h.query_id }}">{{ h.query.query_text }}</a></td><td>{{ dt(h.observed_at) }}</td></tr>
+{% else %}<tr><td colspan="4" class="muted">Nothing recorded yet.</td></tr>{% endfor %}</table></div>
+{% endblock %}

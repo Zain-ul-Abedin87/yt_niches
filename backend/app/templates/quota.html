@@ -1,0 +1,8 @@
+{% extends "base.html" %}{% block title %}API Quota{% endblock %}{% block body %}
+<h1>API Quota</h1>
+<p>Today (Pacific day, resets at midnight PT): {% for b, q in today.items() %}<strong>{{ b }}</strong> {{ q.used }} of {{ q.budget }} units{% if not loop.last %} · {% endif %}{% endfor %}</p>
+<p class="muted">These are this tool's own self-imposed budgets (.env). search.list has its own bucket. Unit costs used: {% for e, c in costs.items() %}{{ e }} {{ c }}{% if not loop.last %}, {% endif %}{% endfor %} (per Google's Quota Calculator, checked 2026-12-14).</p>
+<div class="tbl"><table><tr><th>Quota day (PT)</th><th>Endpoint</th><th class="num">Calls</th><th class="num">Units</th></tr>
+{% for r in rows %}<tr><td>{{ r.quota_day }}</td><td>{{ r.endpoint }}</td><td class="num">{{ r.calls }}</td><td class="num">{{ r.units }}</td></tr>
+{% else %}<tr><td colspan="4" class="muted">No API calls recorded yet.</td></tr>{% endfor %}</table></div>
+{% endblock %}

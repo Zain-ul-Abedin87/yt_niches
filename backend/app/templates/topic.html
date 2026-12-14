@@ -1,0 +1,19 @@
+{% extends "base.html" %}{% from "_macros.html" import dt, note_form, notes_list %}{% block title %}{{ t.title }}{% endblock %}{% block body %}
+<p><a href="/topics">← Topics</a></p>
+<h1>{{ t.title }}</h1>
+{% if t.description %}<p>{{ t.description }}</p>{% endif %}
+<p class="muted">Search: "{{ t.query.query_text if t.query else '—' }}" · {{ t.query.region_code if t.query else "" }} {{ t.query.relevance_language if t.query else "" }} · last run {{ dt(t.query.last_run_at) if t.query else "never" }}</p>
+<div class="row">
+{% if t.query %}<form method="post" action="/ui/queries/{{ t.query_id }}/run"><input type="hidden" name="back" value="/topics/{{ t.id }}"><input type="hidden" name="force" value="1"><button>Run search (1 search unit)</button></form>{% endif %}
+<form method="post" action="/ui/topics/{{ t.id }}/brief"><button>Build research brief</button></form></div>
+<h2>Briefs</h2><ul>{% for r in briefs %}<li><a href="/reports/{{ r.id }}">{{ r.title }}</a> <span class="muted">{{ dt(r.created_at) }}</span></li>{% else %}<li class="muted">None yet.</li>{% endfor %}</ul>
+<h2>Search results (evidence)</h2>
+<div class="tbl"><table><tr><th>Observed (UTC)</th><th class="num">Pos.</th><th>Video</th><th>Channel</th><th>Published (UTC)</th></tr>
+{% for h in hits %}{% set c = chans.get(h.youtube_channel_id) %}<tr><td>{{ dt(h.observed_at) }}</td><td class="num">{{ h.result_position }}</td>
+<td><a href="https://www.youtube.com/watch?v={{ h.youtube_video_id }}" rel="noopener">{{ h.video_title }}</a></td>
+<td>{% if c %}<a href="/channels/{{ c.id }}">{{ c.title }}</a>{% else %}{{ h.youtube_channel_id }}{% endif %}</td><td>{{ dt(h.video_published_at) }}</td></tr>
+{% else %}<tr><td colspan="5" class="muted">No results yet. Run the search.</td></tr>{% endfor %}</table></div>
+<h2>Notes</h2>
+{{ note_form("topic", t.id, "/topics/" ~ t.id, note_kinds) }}
+{{ notes_list(notes) }}
+{% endblock %}

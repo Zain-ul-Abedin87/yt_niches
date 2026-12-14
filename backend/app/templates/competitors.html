@@ -1,0 +1,14 @@
+{% extends "base.html" %}{% from "_macros.html" import snap, ytc %}{% block title %}Competitors{% endblock %}{% block body %}
+<h1>Competitors</h1>
+<p class="muted">Channels you classified yourself. Nothing is labelled a competitor automatically. Comparison uses raw public figures only, each with its collection time; there is no ranking or score.</p>
+<h2>Add a channel</h2>
+<form method="post" action="/ui/competitors" class="row">
+<input name="url" placeholder="https://www.youtube.com/@handle" size="40" required>
+<select name="classification">{% for c in ["direct_competitor","niche_competitor","emerging_competitor"] %}<option value="{{ c }}">{{ labels[c] }}</option>{% endfor %}</select>
+<input name="niche_label" placeholder="niche" list="niches"><datalist id="niches">{% for n in niches %}<option value="{{ n }}">{% endfor %}</datalist>
+<button>Add (tracks uploads daily)</button></form>
+{% for g, chans in groups.items() %}<h2>{{ labels[g] }}s</h2>
+<div class="tbl"><table><tr><th>Channel</th><th>Niche</th><th>Latest raw observation</th><th>Created</th></tr>
+{% for c in chans %}<tr><td><a href="/channels/{{ c.id }}">{{ c.title }}</a><br><span class="muted">{{ ytc(c) }}</span></td><td>{{ c.niche_label or "—" }}</td><td>{{ snap(latest(c)) }}</td><td>{{ c.channel_created_at.date() if c.channel_created_at else "—" }}</td></tr>
+{% else %}<tr><td colspan="4" class="muted">None. Classify channels from Emerging Channels or add one above.</td></tr>{% endfor %}</table></div>{% endfor %}
+{% endblock %}

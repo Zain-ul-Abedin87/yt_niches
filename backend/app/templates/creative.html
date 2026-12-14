@@ -1,0 +1,13 @@
+{% extends "base.html" %}{% from "_macros.html" import dt, ytc %}{% block title %}Creative References{% endblock %}{% block body %}
+<h1>Creative References</h1>
+<p class="muted">Channels you study for craft (editing, storytelling, thumbnails), not as competitors. Study the techniques; never copy scripts, thumbnails, branding or footage. Written analysis lives in docs/REFERENCE_CHANNEL_FUTURESTECH.md.</p>
+<form method="post" action="/ui/competitors" class="row"><input name="url" placeholder="https://www.youtube.com/@handle" size="40" required>
+<select name="classification">{% for c in ["creative_reference","thumbnail_reference","inspiration"] %}<option value="{{ c }}">{{ labels[c] }}</option>{% endfor %}</select><button>Add reference</button></form>
+{% for c in chans %}<h2><a href="/channels/{{ c.id }}">{{ c.title }}</a> <span class="tag">{{ labels[c.classification] }}</span></h2>
+<p class="muted">{{ ytc(c) }} · {{ c.youtube_channel_id }}</p>
+{% if profiles[c.id] and profiles[c.id].purpose %}<p>{{ profiles[c.id].purpose }}</p>{% endif %}
+<div class="grid">{% for v in vids[c.id] %}<div>{% if v.thumbnail_url %}<a href="https://www.youtube.com/watch?v={{ v.youtube_video_id }}" rel="noopener"><img src="{{ v.thumbnail_url }}" alt="Thumbnail: {{ v.title }}" loading="lazy"></a>{% endif %}
+<div><a href="https://www.youtube.com/watch?v={{ v.youtube_video_id }}" rel="noopener">{{ v.title }}</a></div><div class="muted">published {{ dt(v.published_at) }}</div></div>
+{% else %}<p class="muted">No uploads collected yet. Run a collection (references are tracked).</p>{% endfor %}</div>
+{% else %}<p class="muted">No reference channels yet. Run <code>python -m backend.app.cli seed-profiles</code> to add FuturesTech, or add one above.</p>{% endfor %}
+{% endblock %}

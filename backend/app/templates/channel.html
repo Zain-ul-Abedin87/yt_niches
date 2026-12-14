@@ -1,12 +1,44 @@
-{% extends "base.html" %}{% block title %}{{ ch.title }}{% endblock %}{% block body %}
-<p><a href="/">← Dashboard</a></p>
+{% extends "base.html" %}{% from "_macros.html" import snap, dt, ytc, note_form, notes_list %}{% block title %}{{ ch.title }}{% endblock %}{% block body %}
+<p><a href="{{ '/my-channels' if ch.is_owned else '/emerging' if ch.discovered_at else '/competitors' }}">← Back</a></p>
 <h1>{{ ch.title }}</h1>
-<p class="muted">{{ ch.youtube_channel_id }} · created {{ ch.channel_created_at.date() if ch.channel_created_at else "unknown" }} · country {{ ch.country or "not declared" }}</p>
+<p class="muted">{{ ytc(ch) }} · {{ ch.youtube_channel_id }} · created {{ ch.channel_created_at.date() if ch.channel_created_at else "unknown" }} · country {{ ch.country or "not declared" }}</p>
+<p><span class="tag">{{ labels[ch.classification] }}</span> <span class="tag">review: {{ ch.tracking_status }}</span>{% if ch.niche_label %} <span class="tag">niche: {{ ch.niche_label }}</span>{% endif %}{% if ch.target_markets %} <span class="tag">market: {{ ch.target_markets }}</span>{% endif %}</p>
+{% if ch.description %}<details><summary>Channel description (from YouTube)</summary><p style="white-space:pre-wrap">{{ ch.description }}</p></details>{% endif %}
+
+{% if ch.discovered_at %}<h2>Discovery evidence</h2>
+<p>Discovered {{ dt(ch.discovered_at) }} UTC via {{ ch.discovery_source or "unknown" }}.</p>
+<p class="msg">{{ evidence }}</p>
+<div class="tbl"><table><tr><th>Observed (UTC)</th><th>Query</th><th class="num">Position</th><th>Video</th><th>Published (UTC)</th></tr>
+{% for h in hits %}<tr><td>{{ dt(h.observed_at) }}</td><td><a href="/keywords/{{ h.query_id }}">{{ h.query.query_text }}</a></td><td class="num">{{ h.result_position }}</td>
+<td><a href="https://www.youtube.com/watch?v={{ h.youtube_video_id }}" rel="noopener">{{ h.video_title }}</a></td><td>{{ dt(h.video_published_at) }}</td></tr>
+{% else %}<tr><td colspan="5" class="muted">No search results kept (results older than 30 days are deleted).</td></tr>{% endfor %}</table></div>{% endif %}
+
+{% if not ch.is_owned %}<h2>Review</h2>
+<div class="row">
+{% for action, label in [("track","Track (collect uploads daily)"),("reviewed","Mark reviewed"),("ignore","Ignore")] %}
+<form class="inline" method="post" action="/ui/channels/{{ ch.id }}/review"><input type="hidden" name="action" value="{{ action }}"><button>{{ label }}</button></form>{% endfor %}
+<form class="inline" method="post" action="/ui/channels/{{ ch.id }}/classify"><select name="classification">{% for c in classifications %}<option value="{{ c }}" {{ 'selected' if c == ch.classification else '' }}>{{ labels[c] }}</option>{% endfor %}</select><button>Set classification</button></form>
+</div>
+<h3>Relationship to your channels</h3>
+<form method="post" action="/ui/relationships" class="row"><input type="hidden" name="other_channel_id" value="{{ ch.id }}">
+<select name="owned_channel_id">{% for o in owned %}<option value="{{ o.id }}">{{ o.title }}</option>{% else %}<option disabled>no owned channels yet</option>{% endfor %}</select>
+<select name="relationship_type">{% for t in rel_types %}<option value="{{ t }}">{{ labels[t] }}</option>{% endfor %}</select>
+<input name="note" placeholder="why (optional)"><button>Save relationship</button></form>
+{% endif %}
+{% if rels %}<ul>{% for r in rels %}{% set o = rel_channels.get(r.owned_channel_id) %}{% set x = rel_channels.get(r.other_channel_id) %}
+<li>{{ x.title if x else "?" }} is a <strong>{{ labels[r.relationship_type]|lower }}</strong> of {{ o.title if o else "?" }}{% if r.note %} — {{ r.note }}{% endif %}
+<form class="inline" method="post" action="/ui/relationships/{{ r.id }}/delete"><input type="hidden" name="back" value="/channels/{{ ch.id }}"><button>remove</button></form></li>{% endfor %}</ul>{% endif %}
+
+<h2>Profile</h2>
+<p class="muted">Your own strategy notes for this channel. Never filled from YouTube data.</p>
+<form method="post" action="/ui/channels/{{ ch.id }}/profile">
+{% for f in profile_fields %}<label>{{ f.replace("_", " ").capitalize() }}<textarea name="{{ f }}">{{ profile[f] if profile and profile[f] else "" }}</textarea></label>{% endfor %}
+<button>Save profile</button></form>
 
 <h2>Video performance</h2>
 {% if derived %}<p class="muted">Views/24h† = views gained between our last two snapshots, scaled to 24 hours. Channel average† = mean views of this channel's collected videos. Outlier ×† = this video's views ÷ median views of the channel's videos older than 14 days (excluding itself).</p>
 {% else %}<p class="muted">Derived figures (outlier ratio, views/24h, channel average) are switched off until YouTube approves derived metrics for this tool (see docs/POLICY_COMPLIANCE.md). Views are the raw count from the YouTube API.</p>
-{% endif %}<table><tr><th>Video</th><th>Published (UTC)</th><th class="num">Views</th>{% if derived %}<th class="num">Channel avg†</th><th class="num">Outlier ×†</th><th>Confidence</th><th class="num">Views/24h†</th>{% endif %}<th>Notes</th></tr>
+{% endif %}<div class="tbl"><table><tr><th>Video</th><th>Published (UTC)</th><th class="num">Views</th>{% if derived %}<th class="num">Channel avg†</th><th class="num">Outlier ×†</th><th>Confidence</th><th class="num">Views/24h†</th>{% endif %}<th>Notes</th></tr>
 {% for p in perf %}<tr>
 <td><a href="https://www.youtube.com/watch?v={{ p.youtube_video_id }}" rel="noopener">{{ p.title }}</a></td>
 <td>{{ p.published_at.strftime("%Y-%m-%d %H:%M") if p.published_at else "—" }}</td>
@@ -15,12 +47,17 @@
 <td class="num">{{ p.outlier_ratio if p.outlier_ratio is not none else "—" }}</td><td>{{ p.confidence }}</td>
 <td class="num">{{ "{:,.0f}".format(p.daily_view_velocity) if p.daily_view_velocity is not none else "—" }}</td>{% endif %}
 <td class="muted">{{ p.notes|join("; ") }}</td></tr>
-{% else %}<tr><td colspan="8" class="muted">No videos collected yet. Run a collection.</td></tr>{% endfor %}</table>
+{% else %}<tr><td colspan="8" class="muted">No videos collected yet.{% if not ch.is_enabled %} Uploads are collected only for tracked channels.{% else %} Run a collection.{% endif %}</td></tr>{% endfor %}</table></div>
 
-<h2>Channel snapshots (last 30 days max, per API policy)</h2>
-<table><tr><th>Collected (UTC)</th><th class="num">Subscribers</th><th class="num">Views</th><th class="num">Videos</th></tr>
+<h2>Dated public observations (last 30 days max, per API policy)</h2>
+<p class="muted">Raw values as YouTube returned them, each with its collection time. No differences or rates are calculated.</p>
+<div class="tbl"><table><tr><th>Collected (UTC)</th><th class="num">Subscribers</th><th class="num">Views</th><th class="num">Videos</th></tr>
 {% for s in ch.snapshots|reverse %}<tr><td>{{ s.collected_at.strftime("%Y-%m-%d %H:%M") }}</td>
 <td class="num">{% if s.subscriber_count_hidden %}hidden{% else %}{{ "{:,}".format(s.subscriber_count) if s.subscriber_count is not none else "—" }}{% endif %}</td>
 <td class="num">{{ "{:,}".format(s.view_count) if s.view_count is not none else "—" }}</td>
-<td class="num">{{ s.video_count if s.video_count is not none else "—" }}</td></tr>{% endfor %}</table>
+<td class="num">{{ s.video_count if s.video_count is not none else "—" }}</td></tr>{% else %}<tr><td colspan="4" class="muted">No observations.</td></tr>{% endfor %}</table></div>
+
+<h2>Research notes</h2>
+{{ note_form("channel", ch.id, "/channels/" ~ ch.id, note_kinds) }}
+{{ notes_list(notes) }}
 {% endblock %}

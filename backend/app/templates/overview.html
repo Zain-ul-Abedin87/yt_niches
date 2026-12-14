@@ -1,0 +1,20 @@
+{% extends "base.html" %}{% from "_macros.html" import dt %}{% block title %}Overview{% endblock %}{% block body %}
+<h1>Overview</h1>
+<p class="muted">API quota today (Pacific day): {% for b, q in quota.items() %}{{ b }} {{ q.used }}/{{ q.budget }} units{% if not loop.last %} · {% endif %}{% endfor %}</p>
+<h2>Alerts <span class="muted">(shown here only; no e-mail or push notifications are connected)</span></h2>
+{% if alerts %}<form method="post" action="/ui/alerts/read"><button>Mark all read</button></form>{% endif %}
+<div class="tbl"><table><tr><th>When (UTC)</th><th>Alert</th><th></th></tr>
+{% for a in alerts %}<tr><td>{{ dt(a.created_at) }}</td><td>{% if not a.read_at %}<strong>{{ a.message }}</strong>{% else %}{{ a.message }}{% endif %}</td>
+<td>{% if a.channel_id %}<a href="/channels/{{ a.channel_id }}">open</a>{% endif %}</td></tr>
+{% else %}<tr><td colspan="3" class="muted">No alerts. Alerts appear when a discovery search finds a channel for the first time.</td></tr>{% endfor %}</table></div>
+<h2>My channels</h2>
+<ul>{% for c in owned %}<li><a href="/channels/{{ c.id }}">{{ c.title }}</a> <span class="muted">{{ c.niche_label or "" }}</span></li>{% else %}<li class="muted">None yet. <a href="/my-channels">Add your channels</a> or run <code>python -m backend.app.cli seed-profiles</code>.</li>{% endfor %}</ul>
+<h2>Channels waiting for review</h2>
+<ul>{% for c in discovered %}<li><a href="/channels/{{ c.id }}">{{ c.title }}</a> <span class="muted">{{ c.niche_label or "no niche" }} · discovered {{ dt(c.discovered_at) }}</span></li>{% else %}<li class="muted">None. Add searches on <a href="/keywords">Keyword Research</a> to start discovering channels.</li>{% endfor %}</ul>
+<h2>Latest reports</h2>
+<ul>{% for r in reports %}<li><a href="/reports/{{ r.id }}">{{ r.title }}</a> <span class="muted">{{ dt(r.created_at) }}</span></li>{% else %}<li class="muted">No reports yet.</li>{% endfor %}</ul>
+<h2>Recent jobs</h2>
+<div class="tbl"><table><tr><th>#</th><th>Type</th><th>Status</th><th>Started (UTC)</th><th>Errors</th></tr>
+{% for j in jobs %}<tr><td>{{ j.id }}</td><td>{{ j.job_type }}</td><td>{{ j.status }}</td><td>{{ dt(j.started_at) }}</td><td class="muted">{{ j.error_summary or "" }}</td></tr>
+{% else %}<tr><td colspan="5" class="muted">No jobs yet.</td></tr>{% endfor %}</table></div>
+{% endblock %}
