@@ -237,7 +237,7 @@ The benchmark only calls `/api/tags`, `/api/show`, `/api/chat` and `/api/ps`, al
 - **USABLE WITH CAUTION** if part of the model sits off the GPU.
 - **PASS** only when it's grounded, clean, fast enough and 100% on the GPU.
 
-### Step 4 (optional, after the benchmark): pin the two variables
+### Step 4 (optional; any time, before or after the benchmark): pin the two variables
 
 Back up, then apply. User scope only; no admin needed.
 
@@ -253,6 +253,15 @@ foreach ($n in $names) { "{0} = {1}" -f $n, [Environment]::GetEnvironmentVariabl
 ```
 
 Start Ollama again from the Start menu, then open a new PowerShell window.
+
+**Check that Ollama actually uses them.** At startup it logs its effective settings as `msg="server config" env="map[...]"` (`server/routes.go`, v0.40.22):
+
+```powershell
+Select-String -Path "$env:LOCALAPPDATA\Ollama\server.log" -Pattern '"server config"' | Select-Object -Last 1 |
+  ForEach-Object { [regex]::Matches($_.Line, 'OLLAMA_(MAX_LOADED_MODELS|NUM_PARALLEL):\S*') | ForEach-Object Value }
+```
+
+Expected output: `OLLAMA_MAX_LOADED_MODELS:1` and `OLLAMA_NUM_PARALLEL:1`. A `0` means Ollama started before the change or from an old window. Quit it from the tray and start it again.
 
 **Rollback** (quit Ollama first):
 
