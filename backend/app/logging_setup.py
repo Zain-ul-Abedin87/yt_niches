@@ -61,6 +61,8 @@ def configure_logging(level: str = "INFO", retention_days: int = 30) -> None:
     file_handler.setFormatter(fmt)
     root.addHandler(file_handler)
     # httpx logs full request URLs at INFO, which include ?key=<API key>.
-    for noisy in ("httpx", "httpcore", "httpx2"):
+    # Alembic logs two INFO lines on every command even when there is nothing to migrate,
+    # which buries the output people paste back. Warnings and errors still show.
+    for noisy in ("httpx", "httpcore", "httpx2", "alembic"):
         logging.getLogger(noisy).setLevel(logging.WARNING)
     root._yti_configured = True  # type: ignore[attr-defined]

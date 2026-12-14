@@ -15,6 +15,7 @@
     python -m backend.app.cli mcp                    # local MCP server for Claude Code (stdio)
     python -m backend.app.cli export-user-data       # your profiles, notes, queries -> database/exports/*.json
     python -m backend.app.cli import-user-data FILE --dry-run   # show what a restore would add, change nothing
+    python -m backend.app.cli db-info                # which database file is in use, and what it holds
 """
 from __future__ import annotations
 
@@ -108,6 +109,9 @@ def _main(argv: list[str] | None) -> int:
                         help="Add the records from an export that this database is missing. Never deletes or overwrites.")
     im.add_argument("file")
     im.add_argument("--dry-run", action="store_true", help="show what would change, write nothing")
+    di = sub.add_parser("db-info", help="Show which database file is in use, where that path comes from, "
+                                        "and how many rows each table holds. Safe to paste: no key, no API content.")
+    di.add_argument("--json", action="store_true")
     sub.add_parser("init-db", help="Apply database migrations (alembic upgrade head)")
     srv = sub.add_parser("serve", help="Run the dashboard")
     srv.add_argument("--host", default="127.0.0.1")
@@ -127,7 +131,12 @@ def _main(argv: list[str] | None) -> int:
         uvicorn.run("backend.app.main:create_app", factory=True, host=args.host, port=args.port)
         return 0
 
+    from .services.dbinfo import database_path
+    db_path = database_path(settings.resolved_database_url())
+    db_existed = db_path.exists() if db_path is not None else None
     upgrade_to_head()
+    if args.cmd == "db-info":
+        return _db_info(settings, db_existed, as_json=args.json)
     if args.cmd == "init-db":
         print("Database is at the latest migration.")
         return 0
@@ -136,6 +145,7 @@ def _main(argv: list[str] | None) -> int:
         from pathlib import Path
 
         from .services.backup import backup_database
+        print(f"database: {db_path or settings.database_url}")
         r = backup_database(settings.resolved_database_url(), Path(args.dir), keep=max(1, args.keep),
                             retention_days=settings.snapshot_retention_days, create=not args.no_create)
         print(f"created: {r.created or 'none'}")
@@ -153,6 +163,9 @@ def _main(argv: list[str] | None) -> int:
                 with session_scope() as s:
                     path, doc, removed = write_export(s, Path(args.export_dir), keep=max(1, args.keep_exports))
                 print(f"user-data export: {path.name} (" + ", ".join(f"{k}={v}" for k, v in doc["counts"].items()) + ")")
+                if not any(doc["counts"].values()):
+                    print("warning: the user-data export is empty: this database holds none of your own data. "
+                          "Run `python -m backend.app.cli db-info` to check which database this is.", file=sys.stderr)
                 for name in removed:
                     print(f"removed export (older than the newest {args.keep_exports}): {name}")
             except Exception as exc:  # the database backup above still stands
@@ -161,7 +174,7 @@ def _main(argv: list[str] | None) -> int:
         return 2 if (r.errors or export_failed) else 0
 
     if args.cmd in ("export-user-data", "import-user-data"):
-        return _user_data(args)
+        return _user_data(args, settings, db_existed)
 
     from .services.runtime import build_client, build_quota
 
@@ -182,6 +195,7 @@ def _main(argv: list[str] | None) -> int:
         except MissingApiKey as exc:  # retention, reports and compaction still run
             client = None
             print(f"warning: {exc} Only the steps that need no API will run.", file=sys.stderr)
+        print(f"database: {db_path or settings.database_url}", file=sys.stderr)
         with session_scope() as s:
             r = run_daily(s, client, settings, weekly_report=args.weekly_report)
         print(json.dumps(r, indent=2, default=str))
@@ -228,15 +242,57 @@ def _main(argv: list[str] | None) -> int:
     return 1
 
 
-def _user_data(args) -> int:
+def _db_info(settings, db_existed: bool | None, *, as_json: bool) -> int:
+    from .services.dbinfo import collect_info, format_info
+    with session_scope() as s:
+        info = collect_info(s, settings, existed_before=db_existed)
+    if as_json:
+        d = asdict(info)
+        d["has_user_data"], d["has_api_data"] = info.has_user_data, info.has_api_data
+        print(json.dumps(d, indent=2, default=str))
+    else:
+        print("\n".join(format_info(info)))
+    return 0
+
+
+def _user_data(args, settings, db_existed: bool | None) -> int:
     from pathlib import Path
 
+    from .services.dbinfo import database_path
     from .services.user_data import UserDataError, import_user_data, load_export, write_export
+    db_path = database_path(settings.resolved_database_url())
+    print(f"Database: {db_path or settings.database_url}")
+    if db_existed is False and args.cmd == "export-user-data":
+        print("NOTE: this database file did not exist before this command, so it was just created, empty. "
+              "Check YTI_DATABASE_URL in .env, or run `db-info` to list the other database files in the repo.")
+    elif db_existed is False:
+        print("This is a new, empty database.")
     if args.cmd == "export-user-data":
         with session_scope() as s:
             path, doc, removed = write_export(s, Path(args.dir), keep=args.keep)
-        print(f"Wrote {path}")
-        print("Contains: " + ", ".join(f"{k}={v}" for k, v in doc["counts"].items()))
+            from .services.dbinfo import collect_info
+            info = collect_info(s, settings, existed_before=db_existed)
+        print(f"Wrote {path.resolve()}")
+        print("Contains (your own data only):")
+        for k, v in doc["counts"].items():
+            print(f"  {k:<24}{v}")
+        if not any(doc["counts"].values()):
+            print("", file=sys.stderr)
+            print("WARNING: every count is 0, so this export file holds nothing.", file=sys.stderr)
+            print("  The export only holds what you typed in: niches, searches, channel labels, profiles, topics and "
+                  "notes. It never holds YouTube data (titles, statistics, videos).", file=sys.stderr)
+            if info.has_api_data:
+                print(f"  This database does hold YouTube data ({info.api_counts['channels']} channels, "
+                      f"{info.api_counts['videos']} videos), but none of it is yours to export.", file=sys.stderr)
+            else:
+                print("  This database is completely empty. Either nothing has been set up yet (seed-profiles and "
+                      "add-query come first), or this is not the database you meant.", file=sys.stderr)
+            if info.other_databases:
+                print("  Other database files in this repo:", file=sys.stderr)
+                for o in info.other_databases[:5]:
+                    print(f"    {o.path} ({o.size_bytes} bytes, modified {o.modified:%Y-%m-%d %H:%M} UTC)",
+                          file=sys.stderr)
+            print("  Run `python -m backend.app.cli db-info` for the full picture.", file=sys.stderr)
         if doc["notes_without_subject"]:
             print(f"{doc['notes_without_subject']} note(s) point to a video or channel that is no longer stored; "
                   f"they are exported without it.")

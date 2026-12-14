@@ -132,8 +132,21 @@ def _back(path: str, msg: str | None = None) -> RedirectResponse:
 def _page(request: Request, template: str, ctx: dict, session: Session) -> HTMLResponse:
     unread = session.scalars(select(Alert).where(Alert.read_at.is_(None)).order_by(Alert.created_at.desc())).first()
     base = {"nav": NAV, "path": request.url.path, "msg": request.query_params.get("msg"),
-            "labels": LABELS, "has_key": bool(get_settings().youtube_api_key), "has_unread": unread is not None}
+            "labels": LABELS, "has_key": bool(get_settings().youtube_api_key), "has_unread": unread is not None,
+            "db_path": _db_path(session)}
     return templates.TemplateResponse(request, template, base | ctx)
+
+
+def _db_path(session: Session) -> str:
+    """The database file this page reads, so a wrong .env path shows on every page."""
+    try:
+        name = session.get_bind().url.database
+    except Exception:
+        return "?"
+    if not name or name == ":memory:":
+        return "in-memory database"
+    from pathlib import Path
+    return str(Path(name).resolve())
 
 
 def _latest_snapshot(ch: Channel):
