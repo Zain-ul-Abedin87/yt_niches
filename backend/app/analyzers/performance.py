@@ -7,16 +7,17 @@ Definitions (shown in the dashboard so nobody mistakes them for YouTube data):
   scaled to 24h. Needs at least two snapshots, i.e. two collection days.
 - channel_average_views = mean latest views of the channel's videos.
 
-Compliance (docs/POLICY_COMPLIANCE.md):
-- velocity and channel average are "Acceptable metrics" in YouTube's Developer
-  Policies Guide (simple subtraction/division/averages of API data).
-- outlier_ratio is a custom ratio score: Developer Policies III.E.4.h forbids it
-  unless the client is approved under III.L. It is only computed when
-  settings.derived_metrics_approved is True.
+Compliance (docs/POLICY_COMPLIANCE.md, decision 2026-12-14):
+Developer Policies III.E.4.h forbids creating "new or derived data or metrics";
+the derived-metrics amendment ties acceptable metrics to Google's approval.
+ALL of the above (outlier ratio, views per 24h, channel average, baseline size,
+confidence) are computed only when settings.derived_metrics_approved is True.
+When it is False they are not computed, and public_dict() drops their keys so
+they appear in no API response or page. Raw view counts are unaffected.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta, timezone
 from statistics import median
 
@@ -59,15 +60,31 @@ def _last_two(session: Session, video_id: int) -> list[VideoSnapshot]:
     ))
 
 
-DERIVED_DISABLED_NOTE = ("outlier ratio disabled: needs YouTube derived-metrics approval "
-                         "(Developer Policies III.E.4.h, III.L)")
+DERIVED_DISABLED_NOTE = ("derived figures (outlier ratio, views/24h, channel average) disabled: "
+                         "need YouTube derived-metrics approval (Developer Policies III.E.4.h, III.L)")
+# Fields holding calculated values. Removed from every response while not approved.
+DERIVED_FIELDS = ("outlier_ratio", "baseline_median_views", "baseline_size", "daily_view_velocity",
+                  "channel_average_views", "confidence")
+
+
+def derived_approved() -> bool:
+    from ..config import get_settings
+    return get_settings().derived_metrics_approved
+
+
+def public_dict(p: VideoPerformance, include_derived: bool) -> dict:
+    """What the API and dashboard may show: raw fields always, derived fields only when approved."""
+    d = asdict(p)
+    if not include_derived:
+        for k in DERIVED_FIELDS:
+            d.pop(k, None)
+    return d
 
 
 def channel_video_performance(session: Session, channel_id: int, now: datetime | None = None,
                               include_derived: bool | None = None) -> list[VideoPerformance]:
     if include_derived is None:
-        from ..config import get_settings
-        include_derived = get_settings().derived_metrics_approved
+        include_derived = derived_approved()
     now = now or datetime.now(timezone.utc)
     videos = session.scalars(select(Video).where(Video.channel_id == channel_id)).all()
     latest: dict[int, list[VideoSnapshot]] = {v.id: _last_two(session, v.id) for v in videos}
@@ -82,8 +99,10 @@ def channel_video_performance(session: Session, channel_id: int, now: datetime |
         and views_of(v) is not None
     ]
 
-    all_views = [views_of(v) for v in videos if views_of(v) is not None]
-    channel_avg = round(sum(all_views) / len(all_views), 1) if all_views else None
+    channel_avg = None
+    if include_derived:
+        all_views = [views_of(v) for v in videos if views_of(v) is not None]
+        channel_avg = round(sum(all_views) / len(all_views), 1) if all_views else None
 
     out: list[VideoPerformance] = []
     for v in videos:
@@ -108,7 +127,9 @@ def channel_video_performance(session: Session, channel_id: int, now: datetime |
 
         snaps = latest[v.id]
         velocity = None
-        if len(snaps) == 2 and snaps[0].view_count is not None and snaps[1].view_count is not None:
+        if not include_derived:
+            pass  # views per 24h is a derived calculation: not computed without approval
+        elif len(snaps) == 2 and snaps[0].view_count is not None and snaps[1].view_count is not None:
             hours = (_aware(snaps[0].collected_at) - _aware(snaps[1].collected_at)).total_seconds() / 3600
             if hours >= 1:
                 velocity = round((snaps[0].view_count - snaps[1].view_count) / hours * 24, 1)
@@ -131,6 +152,6 @@ def channel_video_performance(session: Session, channel_id: int, now: datetime |
         ))
     if include_derived:
         out.sort(key=lambda p: (p.outlier_ratio is None, -(p.outlier_ratio or 0)))
-    else:  # "sorted by views" is an acceptable metric
+    else:  # display order only; listed as an open question in POLICY_COMPLIANCE.md row 8
         out.sort(key=lambda p: -(p.views or 0))
     return out

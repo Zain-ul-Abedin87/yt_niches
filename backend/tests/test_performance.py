@@ -1,6 +1,6 @@
 from datetime import datetime, timedelta, timezone
 
-from backend.app.analyzers.performance import channel_video_performance
+from backend.app.analyzers.performance import DERIVED_FIELDS, channel_video_performance, public_dict
 from backend.app.models import Channel, Video, VideoSnapshot
 
 NOW = datetime(2026, 12, 1, tzinfo=timezone.utc)
@@ -39,12 +39,32 @@ def test_thin_baseline_gives_no_ratio(session):
     assert any("younger" in n for n in young.notes)
 
 
-def test_derived_metrics_off_by_default_keeps_acceptable_metrics(session):
+def test_derived_metrics_off_by_default_computes_nothing_derived(session):
+    # Decision 2026-12-14: averages and views per 24h are derived too; off until Google approves.
     data = [(1000, 30 + i) for i in range(10)] + [(10000, 20)]
     ch = _make(session, data)
     perf = channel_video_performance(session, ch.id, now=NOW)  # settings default: not approved
-    assert all(p.outlier_ratio is None and p.baseline_median_views is None for p in perf)
-    assert perf[0].views == 10000  # sorted by views
-    assert perf[0].daily_view_velocity == 1000.0  # subtraction/division: acceptable metric
-    assert perf[0].channel_average_views == round((10 * 1000 + 10000) / 11, 1)
+    for p in perf:
+        assert p.outlier_ratio is None and p.baseline_median_views is None
+        assert p.daily_view_velocity is None and p.channel_average_views is None
+        assert not any("velocity" in n for n in p.notes)
+    assert perf[0].views == 10000  # raw view count still there
     assert any("III.E.4.h" in n for n in perf[0].notes)
+
+
+def test_public_dict_drops_every_derived_field_when_not_approved(session):
+    ch = _make(session, [(1000, 30 + i) for i in range(10)] + [(10000, 20)])
+    off = public_dict(channel_video_performance(session, ch.id, now=NOW, include_derived=False)[0], False)
+    assert not set(DERIVED_FIELDS) & set(off)
+    assert off["views"] == 10000 and off["youtube_video_id"] and off["title"]
+    on = public_dict(channel_video_performance(session, ch.id, now=NOW, include_derived=True)[0], True)
+    assert set(DERIVED_FIELDS) <= set(on)
+    assert on["daily_view_velocity"] == 1000.0
+    assert on["channel_average_views"] == round((10 * 1000 + 10000) / 11, 1)
+
+
+def test_raw_snapshots_are_not_deleted_by_the_switch(session):
+    ch = _make(session, [(1000, 30), (2000, 40)])
+    before = session.query(VideoSnapshot).count()
+    channel_video_performance(session, ch.id, now=NOW, include_derived=False)
+    assert session.query(VideoSnapshot).count() == before == 4

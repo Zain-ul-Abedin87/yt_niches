@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..analyzers.performance import channel_video_performance
+from ..analyzers.performance import channel_video_performance, derived_approved, public_dict
 from ..collectors.quota import QuotaBudgetExceeded, QuotaExhaustedByGoogle
 from ..collectors.youtube_client import MissingApiKey, YouTubeApiError, YouTubeClient
 from ..collectors.youtube_url import UnsupportedUrlError
@@ -85,7 +85,8 @@ def delete_channel(channel_id: int, session: Session = Depends(get_session)):
 def channel_performance(channel_id: int, session: Session = Depends(get_session)):
     if session.get(Channel, channel_id) is None:
         raise HTTPException(404, "channel not found")
-    return [asdict(p) for p in channel_video_performance(session, channel_id)]
+    approved = derived_approved()
+    return [public_dict(p, approved) for p in channel_video_performance(session, channel_id, include_derived=approved)]
 
 
 @router.post("/jobs/collect")

@@ -33,3 +33,63 @@ def test_dashboard_has_required_disclosures_and_hides_outlier(client, fake):
     assert "https://www.youtube.com/t/terms" in page  # Developer Policies III.A.1
     assert "not provided by YouTube" in page  # III.E.4.h disclosure
     assert "Outlier ×" not in page and "switched off" in page
+
+
+def _seed(session):
+    from datetime import datetime, timedelta, timezone
+
+    from backend.app.models import Channel, Video, VideoSnapshot
+    now = datetime.now(timezone.utc)
+    ch = Channel(youtube_channel_id="UC" + "e" * 22, title="Seeded")
+    session.add(ch)
+    session.flush()
+    for i, views in enumerate([1000, 3000]):
+        v = Video(youtube_video_id=f"S{i:010d}", channel_id=ch.id, title=f"seed{i}",
+                  published_at=now - timedelta(days=30))
+        session.add(v)
+        session.flush()
+        session.add(VideoSnapshot(video_id=v.id, collected_at=now - timedelta(days=1), view_count=views - 240))
+        session.add(VideoSnapshot(video_id=v.id, collected_at=now, view_count=views))
+    session.commit()
+    return ch.id
+
+
+def _with_switch(monkeypatch, approved: bool):
+    from backend.app.config import get_settings
+    monkeypatch.setenv("YTI_DERIVED_METRICS_APPROVED", "true" if approved else "false")
+    get_settings.cache_clear()
+    return TestClient(create_app(run_migrations=False))
+
+
+def test_switch_off_hides_derived_figures_from_api_and_page(monkeypatch, session):
+    from backend.app.analyzers.performance import DERIVED_FIELDS
+    from backend.app.config import get_settings
+    cid = _seed(session)
+    try:
+        tc = _with_switch(monkeypatch, False)
+        rows = tc.get(f"/api/channels/{cid}/performance").json()
+        assert len(rows) == 2 and rows[0]["views"] == 3000  # raw views stay
+        assert all(not set(DERIVED_FIELDS) & set(r) for r in rows)
+        page = tc.get(f"/channels/{cid}").text
+        for hidden in ("Views/24h†", "Channel avg†", "Outlier ×", "Confidence"):
+            assert hidden not in page
+        assert "3,000" in page and "switched off" in page
+        assert "1,000" in page  # raw views of the second video
+        assert "2,000" not in page  # the channel average (1,000 + 3,000) / 2 is not shown
+    finally:
+        get_settings.cache_clear()
+
+
+def test_switch_on_shows_derived_figures_only_when_approved(monkeypatch, session):
+    from backend.app.config import get_settings
+    cid = _seed(session)
+    try:
+        tc = _with_switch(monkeypatch, True)
+        rows = tc.get(f"/api/channels/{cid}/performance").json()
+        top = rows[0]
+        assert top["channel_average_views"] == 2000.0
+        assert top["daily_view_velocity"] == 240.0
+        page = tc.get(f"/channels/{cid}").text
+        assert "Views/24h†" in page and "Channel avg†" in page and "2,000" in page
+    finally:
+        get_settings.cache_clear()

@@ -65,7 +65,8 @@ def _main() -> int:
     from fastapi.testclient import TestClient
     from sqlalchemy import func, select
 
-    from backend.app.analyzers.performance import channel_video_performance
+    from backend.app.analyzers.performance import (DERIVED_FIELDS, channel_video_performance,
+                                                   derived_approved, public_dict)
     from backend.app.collectors.quota import QuotaTracker
     from backend.app.collectors.youtube_client import YouTubeApiError, YouTubeClient
     from backend.app.config import get_settings
@@ -197,14 +198,23 @@ def _main() -> int:
             nsnap = len(ch.snapshots)
             # velocity depends on video snapshots, so judge day 1 vs day 2 by those
             vsnap_max = max((len(v.snapshots) for v in s.scalars(select(Video).where(Video.channel_id == cid))), default=0)
-            perf = channel_video_performance(s, cid)
-            with_vel = [p for p in perf if p.daily_view_velocity is not None]
-            top = [{"id": p.youtube_video_id, "views": p.views, "outlier_x": p.outlier_ratio,
-                    "views_per_24h": p.daily_view_velocity, "confidence": p.confidence} for p in perf[:5]]
-            record(f"snapshots/velocity {ch.title}", True if vsnap_max < 2 else len(with_vel) > 0,
-                   channel_snapshots=nsnap, max_snapshots_per_video=vsnap_max,
-                   videos_with_velocity=len(with_vel), top5=top,
-                   note="day 1: velocity is expected to be empty" if vsnap_max < 2 else "day 2+")
+            approved = derived_approved()
+            perf = channel_video_performance(s, cid, include_derived=approved)
+            top = [public_dict(p, approved) for p in perf[:5]]
+            if approved:
+                with_vel = [p for p in perf if p.daily_view_velocity is not None]
+                ok = True if vsnap_max < 2 else len(with_vel) > 0
+                extra = {"videos_with_velocity": len(with_vel),
+                         "note": "day 1: velocity is expected to be empty" if vsnap_max < 2 else "day 2+"}
+            else:
+                # Derived figures are off (decision 2026-12-14): day 2 proves two raw snapshots per video
+                # exist, and that no derived figure leaks into the output.
+                leaked = [k for row in top for k in DERIVED_FIELDS if k in row]
+                ok = (vsnap_max >= 2 or nsnap < 2) and not leaked
+                extra = {"derived_fields_leaked": leaked,
+                         "note": "derived off: day 1 needs 1 snapshot, day 2+ needs 2 per video"}
+            record(f"snapshots {ch.title}", ok, channel_snapshots=nsnap, max_snapshots_per_video=vsnap_max,
+                   derived_metrics_approved=approved, top5=top, **extra)
         report["db_totals"] = {
             "channel_snapshots": s.scalar(select(func.count()).select_from(ChannelSnapshot)),
             "video_snapshots": s.scalar(select(func.count()).select_from(VideoSnapshot)),

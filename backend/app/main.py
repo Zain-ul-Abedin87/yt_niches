@@ -1,7 +1,6 @@
 """FastAPI app: JSON API under /api, a minimal server-rendered dashboard at /."""
 from __future__ import annotations
 
-from dataclasses import asdict
 from pathlib import Path
 from urllib.parse import quote
 
@@ -11,7 +10,7 @@ from fastapi.templating import Jinja2Templates
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .analyzers.performance import channel_video_performance
+from .analyzers.performance import channel_video_performance, derived_approved, public_dict
 from .api.routes import get_session, router
 from .collectors.youtube_client import MissingApiKey
 from .config import get_settings
@@ -47,9 +46,9 @@ def create_app(run_migrations: bool = True) -> FastAPI:
         ch = session.get(Channel, channel_id)
         if ch is None:
             return RedirectResponse("/?msg=Channel+not+found", status_code=303)
-        perf = [asdict(p) for p in channel_video_performance(session, channel_id)]
-        return templates.TemplateResponse(request, "channel.html", {
-            "ch": ch, "perf": perf, "derived": get_settings().derived_metrics_approved})
+        approved = derived_approved()
+        perf = [public_dict(p, approved) for p in channel_video_performance(session, channel_id, include_derived=approved)]
+        return templates.TemplateResponse(request, "channel.html", {"ch": ch, "perf": perf, "derived": approved})
 
     @app.post("/ui/channels")
     def ui_add_channel(url: str = Form(...), niche_label: str = Form(""), target_markets: str = Form(""),

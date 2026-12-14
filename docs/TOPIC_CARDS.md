@@ -49,14 +49,14 @@ Raw values are printed exactly as the API returned them; they are not re-scaled 
    |---|---|
    | always | "Search results are a sample of what YouTube returned for this query, not a measure of all videos on the topic." |
    | derived figures off | "Derived figures (averages, views per day, ratios) are off pending YouTube approval." |
-   | every returned video is from one channel | "All evidence comes from one channel." |
-   | fewer than 3 videos returned | "Very little evidence: fewer than three videos were returned." |
+   | every returned video is from one channel | **UNRESOLVED; do not implement.** "All evidence comes from one channel." |
+   | fewer than 3 videos returned | **UNRESOLVED; do not implement.** "Very little evidence: fewer than three videos were returned." |
    | no comments containing "?" | "No audience questions found in the fetched comments." |
    | comments disabled on a video | "Comments are disabled on <video>." |
    | newest fetch older than 7 days | "This data is more than 7 days old." |
    | channel subscriber count hidden | "Subscriber count is hidden by the channel." |
 
-   The "fewer than 3" and "one channel" rules use thresholds internally to choose a sentence. No count is displayed. This is my reading of a filter, not a metric, and it is listed as Google question 6/7 in the policy doc.
+   **Unresolved policy question (decision 2026-12-14):** the "one channel" and "fewer than 3" rules count results internally to choose a sentence. No count is displayed, but counting is still a calculation on API Data. **They stay out of Stage B until Google confirms they are compliant** (`docs/POLICY_COMPLIANCE.md`, Google question 8). Until then, the card shows the evidence list itself and the "always" sentence.
 
 ## Storage (R-STORE)
 
@@ -81,7 +81,7 @@ Listed so the scope is fixed in advance. Each item needs your approval after the
 1. Every figure on a card equals a stored raw API value, with matching evidence ID and fetch time.
 2. With `YTI_DERIVED_METRICS_APPROVED=false`, no average, sum, count, difference, rate or ratio appears anywhere on the card or in the API response.
 3. Card text consists only of the fixed sentence templates and verbatim API strings.
-4. Each limitation rule fires on matching test data and not otherwise.
+4. Each limitation rule fires on matching test data and not otherwise. The two unresolved rules are absent.
 5. Audience questions contain only comments with a literal "?", verbatim.
 6. Comments and search results older than 30 days are deleted.
 7. No Ollama call is possible: `YTI_LLM_ENABLED=false`, and the card code imports no LLM client.

@@ -142,7 +142,7 @@ Legend:
 | 3 | Store statistics for more than 30 days | **Requires approval** (up to 36 months) | R-STORE, R-AMEND storage | Not implemented. **Alternative:** add OAuth for your own channels. Their statistics then become Authorized Data, which III.E.4.b.3 allows "for as long as is necessary", with a re-check every 30 days. |
 | 4 | Titles and descriptions kept for more than 30 days without refresh | **Not allowed** (even approved: "must still follow the 30-day refresh") | III.E.4.d; Amendment storage | **Fixed today:** videos not refreshed in 30 days are deleted. Stale channels have their API fields removed. Old job records and daily log files are deleted after 30 days. |
 | 5 | Show raw counts, and history "in context of time" | **Allowed** | R-DISPLAY | Dashboard dates every snapshot |
-| 6 | Views per 24 hours, channel average views | **Off until approval** (decision 2026-12-14). Derived: difference, division, average. | R-METRICS, R-AMEND-ACCEPTABLE | **⚠ Conflict, not yet fixed:** the Phase 1 channel page still computes and shows both (labelled †) with no gate (`backend/app/analyzers/performance.py`, `templates/channel.html`). Putting them behind `YTI_DERIVED_METRICS_APPROVED` is a code change outside Stage A and needs your approval. |
+| 6 | Views per 24 hours, channel average views | **Off until approval** (decision 2026-12-14). Derived: difference, division, average. | R-METRICS, R-AMEND-ACCEPTABLE | **Fixed 2026-12-14:** both now sit behind `YTI_DERIVED_METRICS_APPROVED` (default false). When false they are not computed, and their fields (with outlier ratio, baseline size and confidence) are removed from `/api/channels/{id}/performance` and from the channel page. Raw view counts and stored snapshots are unchanged. Set true only after Google's approval is confirmed. |
 | 7 | Outlier ratio (video views ÷ channel median) | **Requires approval** (Amendment §1 "Custom Channel Scores and Ratios") | R-METRICS; R-PROHIBITED ("custom scores … ratios") | **Switched off by default today** (`YTI_DERIVED_METRICS_APPROVED=false`). **Alternative:** show raw view counts and publish dates only. (The earlier alternative, views next to the channel average, uses an average and is withdrawn.) |
 | 8 | Sort a channel's videos by views | **Unclear.** Not a calculation, but the Guide lists sorting under "metrics". | R-ACCEPTABLE (not relied on) | Current default sort when derived metrics are off. Ask Google. New features use the API's own order. |
 
@@ -189,7 +189,7 @@ Full spec: `docs/TOPIC_CARDS.md`.
 | 37 | Averages, counts, views per day, ratios, cross-channel figures | **Off until approval** | R-METRICS, R-AMEND-ACCEPTABLE | Not computed. The card says "derived figures off pending YouTube approval". |
 | 38 | Audience questions: comments whose text contains "?" | **Unclear but low risk** (a filter, not a metric; Google question 6) | R-STORE (30-day text) | Literal filter only. No NLP, sentiment or AI. Comment text deleted after 30 days. |
 | 39 | Evidence IDs and source links (youtube.com URL, endpoint, fetch time) | **Allowed** | III.E.4.h disclosure | Shown on every card |
-| 40 | Limitations ("evidence is from one channel", "comments disabled", "data older than 7 days") | **Allowed** (my reading: statements about our own collection, not YouTube metrics) | — | Fixed sentences chosen by rules. No conclusions about YouTube. |
+| 40 | Limitations ("comments disabled", "data older than 7 days", "search results are a sample") | **Allowed** (my reading: statements about our own collection, not YouTube metrics). The count-based rules ("one channel", "fewer than three videos") are **unresolved** (Google question 8) and excluded. | — | Fixed sentences chosen by rules. No conclusions about YouTube. |
 
 ### Phases 6–7
 
@@ -219,10 +219,11 @@ Full spec: `docs/TOPIC_CARDS.md`.
 5. Do simple averages, differences and views per day of **Non-Authorized** data need the amendment, as the Amendment page implies, or are they allowed without it, as the Guide says?
 6. Is filtering raw comments by the literal character "?" a derived metric?
 7. Is displaying search results in the API's returned order, with raw figures for each video and channel, a form of aggregation under III.E.2.a?
+8. Is counting results internally to choose a limitation sentence (for example "fewer than three videos were returned"), with no number displayed, a derived metric?
 
 ## Open compliance to-dos (not yet done)
 
-0. **Phase 1 conflict (row 6):** Views/24h† and Channel avg† are still shown without a gate. Fixing it needs your approval.
+0. ~~Phase 1 conflict (row 6)~~: fixed 2026-12-14. **Still open in Phase 1:** the channel page shows "Age (d)", which is the current date minus `publishedAt`, a computed difference. Under the strict rule it is derived. The fix would show the raw publish date instead. Not changed, because it was outside the approved scope.
 
 1. Privacy policy page in the dashboard (III.A.2). Needed before any audit.
 2. A data-deletion control (III.E.4.g) if the tool ever handles Authorized Data (OAuth). Not needed while it's API-key only.
