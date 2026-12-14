@@ -37,6 +37,9 @@ how to clear them, are in section 2.
    - **Option B, needs your approval:** the vidIQ and NexLev connectors in this Claude account
      include video-watching tools. They are third-party services that spend credits, and
      their output isn't official YouTube data. Not used without your explicit go-ahead.
+     Price as listed by vidIQ's own tools on 2026-12-14: 5 credits to list a channel's recent
+     uploads, 25 credits per long video watched, so 5 videos come to about 130 credits.
+     NexLev's watch tool lists no price, so it isn't proposed until its cost is known.
 
 ## 3. Worksheet (one per video)
 
