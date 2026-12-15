@@ -34,7 +34,11 @@ INSTRUCTIONS = (
     "Research database of a local YouTube research tool. Figures are raw YouTube Data API values "
     "with their collection time; the tool calculates no growth, averages, ratios or rankings and you "
     "must not present any as if they came from it. History covers at most 30 days. Notes of kind "
-    "'hypothesis' are unproven. Write tools only work when the owner enabled them."
+    "'hypothesis' are unproven. Write tools only work when the owner enabled them. "
+    "Research is split into research groups (e.g. firearms-survival, technology). Pass group=<slug> to stay "
+    "inside one group; group='all' (the default) keeps every group labelled and never adds them together. "
+    "Never compare one group's channels or topics with another group's. List tools return "
+    "{context, items, paging, sources, limitations}; quote the context and limitations with any answer."
 )
 
 server = MCPServer(name="yt-intelligence", instructions=INSTRUCTIONS, version="0.2.0")
@@ -103,17 +107,91 @@ def _video_dict(session, v: Video) -> dict:
             "views_collected_at": _iso(s.collected_at) if s else None}
 
 
+MAX_PAGE = 200
+BASE_LIMITATIONS = (
+    "Raw YouTube Data API values with their collection time; no growth, RPM, engagement or ranking is calculated.",
+    "Stored YouTube data is kept for at most 30 days.",
+)
+
+
+def _scope(session, group: str | None):
+    """None means all research (every group kept apart). Unknown slugs raise a readable error."""
+    from .services import groups as G
+    G.ensure_default_groups(session)
+    return G.resolve_scope(session, group)
+
+
+def _context(grp) -> dict:
+    if grp is None:
+        return {"group": "all", "group_name": "All research",
+                "note": "Every item carries its own group labels; groups are never added together."}
+    return {"group": grp.slug, "group_name": grp.name,
+            "note": f"Only {grp.name} research. Other groups are left out."}
+
+
+def _envelope(grp, items: list, total: int, limit: int, offset: int, sources: list[str],
+              limitations=()) -> dict:
+    return {"context": _context(grp), "items": items,
+            "paging": {"limit": limit, "offset": offset, "returned": len(items), "total": total,
+                       "next_offset": offset + len(items) if offset + len(items) < total else None},
+            "sources": sources, "limitations": list(BASE_LIMITATIONS) + list(limitations)}
+
+
+def _page(limit: int, offset: int) -> tuple[int, int]:
+    return max(1, min(int(limit or 50), MAX_PAGE)), max(0, int(offset or 0))
+
+
+def _groups_of(links) -> list[dict]:
+    return [{"group": l.group.slug, "role": l.role, "reason": l.reason, "linked_by": l.approved_by,
+             "linked_at": _iso(l.created_at)} for l in links]
+
+
 # ---- read tools ---------------------------------------------------------------
 @tool
-def list_tracked_channels(classification: str | None = None) -> list[dict]:
-    """List stored channels (owned, competitors, references, discovered) with their latest raw observation.
-    classification: optional filter, e.g. owned, direct_competitor, niche_competitor, emerging_competitor,
-    creative_reference, thumbnail_reference, inspiration, unclassified."""
+def list_research_groups() -> dict:
+    """The research groups and the channels the owner linked to each (role and the stored reason).
+    Groups are the owner's: a channel is in a group only through an explicit link."""
+    from .services import groups as G
     with session_scope() as s:
-        stmt = select(Channel).where(Channel.tracking_status != "ignored").order_by(Channel.classification, Channel.title)
+        G.ensure_default_groups(s)
+        items = []
+        for g in G.list_groups(s):
+            chans = list(s.scalars(select(Channel).where(G.in_group(g)).order_by(Channel.title)))
+            links = G.links_of(s, [c.id for c in chans])
+            items.append({"slug": g.slug, "name": g.name, "description": g.description,
+                          "channels": [{"youtube_channel_id": c.youtube_channel_id, "title": c.title,
+                                        "owned": c.is_owned,
+                                        "links": _groups_of([l for l in links[c.id] if l.group_id == g.id])}
+                                       for c in chans]})
+        return _envelope(None, items, len(items), len(items), 0, ["research_groups and channel_group_links tables"],
+                         ["A channel with no link is in no group; nothing is inferred from niche words or language."])
+
+@tool
+def list_tracked_channels(classification: str | None = None, group: str | None = "all",
+                          limit: int = 50, offset: int = 0) -> dict:
+    """List stored channels (owned, competitors, references, discovered) with their latest raw observation
+    and their research groups. group: a research group slug (see list_research_groups) to list only channels
+    the owner linked to it, or 'all'. classification: optional filter, e.g. owned, direct_competitor,
+    niche_competitor, emerging_competitor, creative_reference, thumbnail_reference, inspiration, unclassified."""
+    from .services import groups as G
+    lim, off = _page(limit, offset)
+    with session_scope() as s:
+        grp = _scope(s, group)
+        stmt = select(Channel).where(Channel.tracking_status != "ignored")
         if classification:
             stmt = stmt.where(Channel.classification == classification)
-        return [_channel_brief(c) for c in s.scalars(stmt.limit(MAX_CHANNELS))]
+        if grp is not None:
+            stmt = stmt.where(G.in_group(grp))
+        total = s.scalar(select(func.count()).select_from(stmt.subquery()))
+        chans = list(s.scalars(stmt.order_by(Channel.classification, Channel.title).limit(lim).offset(off)))
+        links = G.links_of(s, [c.id for c in chans])
+        items = []
+        for c in chans:
+            d = _channel_brief(c)
+            d["groups"] = _groups_of(links[c.id]) or None
+            items.append(d)
+        return _envelope(grp, items, total, lim, off, ["channels.list (stored snapshots)", "channel_group_links"],
+                         ["groups=null means the owner has not linked the channel to any group."])
 
 
 @tool
@@ -187,21 +265,94 @@ def get_channel_observations(channel: str) -> list[dict]:
 
 
 @tool
-def list_emerging_channels(niche: str | None = None, status: str | None = None) -> list[dict]:
-    """Channels found by the owner's discovery searches, with evidence (query, position, date) and the
-    fixed evidence statement. status: discovered | reviewed | tracked | ignored."""
+def list_emerging_channels(niche: str | None = None, status: str | None = None, group: str | None = "all",
+                           label: str | None = None, method: str | None = None, region: str | None = None,
+                           limit: int = 50, offset: int = 0) -> dict:
+    """Channels found by discovery, with evidence (query, position, date), the first and latest discovery
+    date, review stage, labels, research groups, market context and the fixed evidence statement.
+    group: a research group slug or 'all'. A group shows channels linked to it plus channels its own
+    searches found that the owner hasn't put in any group. status: discovered | reviewed | tracked | ignored.
+    method: search | featured | suggestion | manual | legacy. region: a search regionCode such as US or GB.
+    Growth is never known from this data: 'Growth Status Unknown' applies to every row."""
     from .services.discovery import list_emerging
+    lim, off = _page(limit, offset)
     with session_scope() as s:
+        grp = _scope(s, group)
+        kw = dict(niche=niche, status=status, group=grp, label=label, method=method, region=region)
+        total = len(list_emerging(s, **kw))
         out = []
-        for v in list_emerging(s, niche=niche, status=status)[:MAX_CHANNELS]:
+        for v in list_emerging(s, **kw, limit=lim, offset=off):
             d = _channel_brief(v.channel)
             d["evidence_statement"] = v.evidence_statement
+            d["first_discovered"] = _iso(v.first_discovered)
+            d["latest_discovered"] = _iso(v.latest_discovered)
+            d["review_stage"] = v.stage
+            d["labels"] = v.labels
+            d["why_listed"] = v.reason
+            d["candidate_niche"] = v.channel.candidate_niche
+            d["candidate_subniche"] = v.channel.candidate_subniche
+            d["groups"] = _groups_of(v.links) or None
+            d["market"] = v.market
             d["search_hits"] = [{"query": h.query.query_text, "position": h.result_position,
                                  "observed_at": _iso(h.observed_at), "video_id": h.youtube_video_id,
                                  "video_title": h.video_title, "video_published_at": _iso(h.video_published_at)}
                                 for h in v.hits[:20]]
             out.append(d)
-        return out
+        return _envelope(grp, out, total, lim, off,
+                         ["search.list and channelSections.list results stored as discovery events",
+                          "channels.list snapshots"],
+                         ["A discovered channel is never made a competitor or owned automatically.",
+                          "Search position is YouTube's order for one run, not a ranking or demand signal.",
+                          "Channel country is what the channel set itself; it is never guessed from language."])
+
+
+@tool
+def get_channel_discovery_history(channel: str, limit: int = 100) -> dict:
+    """Every time discovery met this channel (method, the owner's search words, region, group, date) and
+    every review/classification change (old -> new, reason, who, when). Earlier evidence is never overwritten."""
+    from .services import groups as G
+    with session_scope() as s:
+        ch = _find_channel(s, channel)
+        lim = max(1, min(int(limit or 100), 500))
+        events = G.discovery_history(s, ch.id, lim)
+        changes = G.history(s, ch.id, lim)
+        return {"channel": _channel_brief(ch), "groups": _groups_of(G.links_of(s, [ch.id])[ch.id]) or None,
+                "discoveries": [{"observed_at": _iso(e.observed_at), "method": e.method, "query": e.query_text,
+                                 "region": e.region_code, "language": e.relevance_language,
+                                 "group": e.group.slug if e.group else None, "video_id": e.youtube_video_id,
+                                 "candidate_niche": e.candidate_niche, "first_time": e.was_new,
+                                 "source": e.source_detail} for e in events],
+                "review_history": [{"changed_at": _iso(c.changed_at), "field": c.field, "old": c.old_value,
+                                    "new": c.new_value, "reason": c.reason, "by": c.changed_by} for c in changes],
+                "sources": ["discovery_events", "channel_review_events"],
+                "limitations": list(BASE_LIMITATIONS)}
+
+
+@tool
+def get_content_gaps(group: str) -> dict:
+    """Open research topics of ONE research group, and for each stored search whether any of the owner's
+    uploads in that same group contain its words. A gap is only 'no matching upload found', never a demand
+    figure. group is required: a slug from list_research_groups (gaps are never pooled across groups)."""
+    from .services.topics import gaps_overview
+    with session_scope() as s:
+        grp = _scope(s, group)
+        if grp is None:
+            raise ValueError("get_content_gaps needs one research group (e.g. firearms-survival or technology); "
+                             "gaps are never compared across groups.")
+        items = []
+        for t, rows in gaps_overview(s, grp):
+            items.append({"topic_id": t.id, "topic": t.title, "group": grp.slug, "searches": [
+                {"query": r.query.query_text, "region": r.query.region_code, "searched_at": _iso(r.run_at),
+                 "search_url": r.search_url, "checked": r.checked, "gap": r.checked and not r.your_uploads,
+                 "reason": r.reason,
+                 "your_matching_uploads": [{"video_id": v.youtube_video_id, "title": v.title,
+                                            "url": f"https://www.youtube.com/watch?v={v.youtube_video_id}",
+                                            "published_at": _iso(v.published_at)} for v in r.your_uploads]}
+                for r in rows]})
+        from .services.topics import GAP_LIMITATIONS
+        return _envelope(grp, items, len(items), len(items), 0,
+                         ["research_topics", "discovery_queries", "stored uploads of your channels in this group"],
+                         list(GAP_LIMITATIONS))
 
 
 @tool
@@ -214,30 +365,51 @@ def search_public_videos(text: str, limit: int = 50) -> list[dict]:
 
 
 @tool
-def get_saved_research_topics() -> list[dict]:
-    """Saved topics with their search, and the notes on each (kind: fact, observation, hypothesis, ...)."""
+def get_saved_research_topics(group: str | None = "all", limit: int = 50, offset: int = 0) -> dict:
+    """Saved topics with their search, research group, and the notes on each (kind: fact, observation,
+    hypothesis, ...). group: a research group slug or 'all'."""
     from .services.research import notes_for
+    from .services.topics import topic_group
+    lim, off = _page(limit, offset)
     with session_scope() as s:
+        grp = _scope(s, group)
+        topics = [t for t in s.scalars(select(ResearchTopic).order_by(ResearchTopic.created_at.desc()))
+                  if grp is None or (topic_group(s, t) is not None and topic_group(s, t).id == grp.id)]
         out = []
-        for t in s.scalars(select(ResearchTopic).order_by(ResearchTopic.created_at.desc())):
+        for t in topics[off:off + lim]:
+            tg = topic_group(s, t)
             out.append({"id": t.id, "title": t.title, "status": t.status, "description": t.description,
+                        "group": tg.slug if tg else None,
                         "niche": t.niche.name if t.niche else None,
                         "query": t.query.query_text if t.query else None,
                         "last_search": _iso(t.query.last_run_at) if t.query else None,
                         "notes": [{"kind": n.kind, "body": n.body, "source_url": n.source_url,
                                    "created_at": _iso(n.created_at), "created_by": n.created_by}
                                   for n in notes_for(s, "topic", t.id)]})
-        return out
+        return _envelope(grp, out, len(topics), lim, off, ["research_topics", "research_notes"],
+                         ["Notes of kind 'hypothesis' are unproven."])
 
 
 @tool
-def list_discovery_queries() -> list[dict]:
-    """The owner's stored discovery searches (ids are needed for discover_emerging_channels)."""
+def list_discovery_queries(group: str | None = "all", limit: int = 100, offset: int = 0) -> dict:
+    """The owner's stored discovery searches (ids are needed for discover_emerging_channels), with the research
+    group each belongs to (null = global research, not tied to any group). group: a slug or 'all'."""
+    lim, off = _page(limit, offset)
     with session_scope() as s:
-        return [{"id": q.id, "query": q.query_text, "niche": q.niche.name if q.niche else None,
-                 "region": q.region_code, "language": q.relevance_language, "schedule": q.schedule,
-                 "enabled": q.enabled, "last_run_at": _iso(q.last_run_at)}
-                for q in s.scalars(select(DiscoveryQuery).order_by(DiscoveryQuery.id))]
+        grp = _scope(s, group)
+        stmt = select(DiscoveryQuery)
+        if grp is not None:
+            stmt = stmt.where(DiscoveryQuery.group_id == grp.id)
+        total = s.scalar(select(func.count()).select_from(stmt.subquery()))
+        from .models import ResearchGroup
+        slugs = {g.id: g.slug for g in s.scalars(select(ResearchGroup))}
+        items = [{"id": q.id, "query": q.query_text, "niche": q.niche.name if q.niche else None,
+                  "group": slugs.get(q.group_id),
+                  "region": q.region_code, "language": q.relevance_language, "schedule": q.schedule,
+                  "enabled": q.enabled, "last_run_at": _iso(q.last_run_at)}
+                 for q in s.scalars(stmt.order_by(DiscoveryQuery.id).limit(lim).offset(off))]
+        return _envelope(grp, items, total, lim, off, ["discovery_queries (typed by the owner)"],
+                         ["Only searches the owner stored are run; the tool never invents queries."])
 
 
 @tool
@@ -295,13 +467,14 @@ def discover_emerging_channels(query_ids: list[int] | None = None, force: bool =
 
 
 @tool
-def generate_research_report(report_type: str, topic_id: int | None = None) -> dict:
+def generate_research_report(report_type: str, topic_id: int | None = None, group: str | None = "all") -> dict:
     """WRITE. Build and store a report from stored evidence and return its Markdown. report_type:
-    daily_research | weekly_competitor | emerging_discovery | quota | topic (needs topic_id)."""
+    daily_research | weekly_competitor | emerging_discovery | quota | topic (needs topic_id).
+    group: a research group slug, or 'all' (each group in its own section, never added together)."""
     _writes_allowed()
     from .services.reports import build_report
     with session_scope() as s:
-        r = build_report(s, report_type, topic_id)
+        r = build_report(s, report_type, topic_id, group=_scope(s, group))
         return {"id": r.id, "title": r.title, "markdown": r.body_markdown}
 
 
@@ -309,7 +482,7 @@ TOOL_NAMES = (
     "list_tracked_channels", "get_channel_profile", "get_reference_channel_profile", "get_recent_channel_uploads",
     "get_video_metadata", "get_video_snapshots", "get_channel_observations", "list_emerging_channels",
     "search_public_videos", "get_saved_research_topics", "list_discovery_queries", "compare_search_markets",
-    "get_quota_status",
+    "get_quota_status", "list_research_groups", "get_channel_discovery_history", "get_content_gaps",
     "create_research_note", "discover_emerging_channels", "generate_research_report",
 )
 WRITE_TOOLS = ("create_research_note", "discover_emerging_channels", "generate_research_report")

@@ -45,7 +45,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..models import (
-    CLASSIFICATIONS, NOTE_KINDS, REVIEW_STATUSES, Channel, ChannelProfile, ChannelRelationship, DiscoveryQuery,
+    AUTO_LABELS, CLASSIFICATIONS, NOTE_KINDS, REVIEW_LABELS, REVIEW_STATUSES, Channel, ChannelGroupLink, ChannelLabel,
+    ChannelProfile, ChannelRelationship, DiscoveryQuery, ResearchGroup,
     TOPIC_EVIDENCE_KINDS, Niche, ResearchNote, ResearchTopic, TopicEvidence, TopicQuery, Video, utcnow,
 )
 from .research import is_web_url
@@ -132,6 +133,12 @@ def export_user_data(session: Session, *, now: datetime | None = None) -> dict:
     referenced = {p.channel_id for p in profiles}
     referenced |= {r.owned_channel_id for r in rels} | {r.other_channel_id for r in rels}
     referenced |= {n.subject_id for n in notes if n.subject_type == "channel" and n.subject_id is not None}
+    links = list(session.scalars(select(ChannelGroupLink).order_by(ChannelGroupLink.id)))
+    user_labels = [lab for lab in session.scalars(select(ChannelLabel).order_by(ChannelLabel.id))
+                   if lab.label not in AUTO_LABELS]
+    referenced |= {l.channel_id for l in links} | {lab.channel_id for lab in user_labels}
+    groups = list(session.scalars(select(ResearchGroup).order_by(ResearchGroup.id)))
+    group_slug = {g.id: g.slug for g in groups}
     channels = [c for c in session.scalars(select(Channel).order_by(Channel.id)) if _has_user_data(c, referenced)]
     yt_id = {c.id: c.youtube_channel_id for c in channels}
 
@@ -155,13 +162,14 @@ def export_user_data(session: Session, *, now: datetime | None = None) -> dict:
         "niches": [{"name": n.name, "description": n.description, "created_at": _ts(n.created_at)} for n in niches],
         "discovery_queries": [{
             **_query_key(q), **{f: getattr(q, f) for f in QUERY_FIELDS},
-            "niche": niche_name.get(q.niche_id), "created_at": _ts(q.created_at),
+            "niche": niche_name.get(q.niche_id), "group": group_slug.get(q.group_id), "created_at": _ts(q.created_at),
         } for q in queries],
         "channels": [{
             "youtube_channel_id": c.youtube_channel_id, "is_owned": bool(c.is_owned), "is_enabled": bool(c.is_enabled),
             "tracking_status": c.tracking_status, "classification": c.classification,
             **{f: getattr(c, f) for f in CHANNEL_LABEL_FIELDS},
             "discovered_at": _ts(c.discovered_at), "added_at": _ts(c.added_at),
+            "candidate_niche": c.candidate_niche, "candidate_subniche": c.candidate_subniche,
         } for c in channels],
         "channel_profiles": [{
             "youtube_channel_id": yt_id[p.channel_id], **{f: getattr(p, f) for f in PROFILE_FIELDS},
@@ -173,6 +181,7 @@ def export_user_data(session: Session, *, now: datetime | None = None) -> dict:
         } for r in rels if r.owned_channel_id in yt_id and r.other_channel_id in yt_id],
         "research_topics": [{
             "title": t.title, "description": t.description, "status": t.status, "niche": niche_name.get(t.niche_id),
+            "group": group_slug.get(t.group_id),
             "query": _query_key(query_by_id[t.query_id]) if t.query_id in query_by_id else None,
             "extra_queries": [_query_key(tq.query) for tq in session.scalars(
                 select(TopicQuery).where(TopicQuery.topic_id == t.id).order_by(TopicQuery.id))],
@@ -182,6 +191,16 @@ def export_user_data(session: Session, *, now: datetime | None = None) -> dict:
             "created_at": _ts(t.created_at),
         } for t in topics],
         "research_notes": out_notes,
+        # Phase 2 (optional keys; older files simply don't have them)
+        "research_groups": [{"slug": g.slug, "name": g.name, "description": g.description,
+                             "created_at": _ts(g.created_at)} for g in groups],
+        "channel_group_links": [{
+            "youtube_channel_id": yt_id[l.channel_id], "group": group_slug[l.group_id], "role": l.role,
+            "reason": l.reason, "approved_by": l.approved_by, "created_at": _ts(l.created_at),
+        } for l in links if l.channel_id in yt_id],
+        "channel_labels": [{"youtube_channel_id": yt_id[lab.channel_id], "label": lab.label, "reason": lab.reason,
+                            "set_by": lab.set_by, "set_at": _ts(lab.set_at)}
+                           for lab in user_labels if lab.channel_id in yt_id],
     }
     return {
         "format": FORMAT,
@@ -253,7 +272,7 @@ def _check(doc: Any) -> dict:
     if not isinstance(data, dict):
         raise UserDataError("missing data section")
     for key in ("niches", "discovery_queries", "channels", "channel_profiles", "channel_relationships",
-                "research_topics", "research_notes"):
+                "research_topics", "research_notes", "research_groups", "channel_group_links", "channel_labels"):
         if not isinstance(data.get(key, []), list):
             raise UserDataError(f"data.{key} must be a list")
     for i, c in enumerate(data.get("channels", [])):
@@ -541,3 +560,72 @@ def _import(session: Session, data: dict, r: ImportResult) -> None:
                                  body=item["body"], source_url=src,
                                  created_by=item.get("created_by") or "user", created_at=created or utcnow()))
         r._bump("added", "research_notes")
+
+    # ---- Phase 2: research groups, links, labels (optional keys) ----
+    from .groups import GroupError, create_group, ensure_default_groups, get_group, link_channel
+    ensure_default_groups(session)
+    known = {g.slug: g for g in session.scalars(select(ResearchGroup))}
+    for item in data.get("research_groups", []):
+        slug = str(item.get("slug") or "").strip().lower()
+        if not slug:
+            continue
+        if slug in known:
+            r._bump("unchanged", "research_groups")
+            continue
+        try:
+            known[slug] = create_group(session, slug, item.get("name") or slug, item.get("description"),
+                                       created_by="import")
+            r._bump("added", "research_groups")
+        except GroupError as exc:
+            r.warnings.append(f"research group {slug!r} skipped: {exc}")
+
+    def grp(slug: Any):
+        return known.get(str(slug).strip().lower()) if slug else None
+
+    for item in data.get("discovery_queries", []):
+        g = grp(item.get("group"))
+        q = find_query(item) if g is not None else None
+        if q is not None and q.group_id is None:
+            q.group_id = g.id
+            r._bump("filled", "query_groups")
+    for item in data.get("research_topics", []):
+        g = grp(item.get("group"))
+        t = find_topic({"title": item.get("title"), "created_at": item.get("created_at")}) if g is not None else None
+        if t is not None and t.group_id is None:
+            t.group_id = g.id
+            r._bump("filled", "topic_groups")
+    for item in data.get("channels", []):
+        ch = get_channel(str(item.get("youtube_channel_id") or ""))
+        if ch is not None:
+            for f in ("candidate_niche", "candidate_subniche"):
+                if _fill(ch, f, item.get(f)):
+                    r._bump("filled", "channels")
+    for item in data.get("channel_group_links", []):
+        ch, g = get_channel(str(item.get("youtube_channel_id") or "")), grp(item.get("group"))
+        if ch is None or g is None:
+            r.warnings.append(f"group link {item.get('youtube_channel_id')} -> {item.get('group')} skipped: "
+                              "channel or group not found")
+            continue
+        existing = session.scalar(select(ChannelGroupLink).where(ChannelGroupLink.channel_id == ch.id,
+                                                                 ChannelGroupLink.group_id == g.id))
+        if existing is not None:
+            r._bump("unchanged", "channel_group_links")
+            continue
+        try:
+            link_channel(session, ch, g, str(item.get("role") or "research"), reason=item.get("reason"),
+                         by=item.get("approved_by") or "import")
+            r._bump("added", "channel_group_links")
+        except GroupError as exc:
+            r.warnings.append(f"group link for {ch.youtube_channel_id} skipped: {exc}")
+    for item in data.get("channel_labels", []):
+        ch = get_channel(str(item.get("youtube_channel_id") or ""))
+        label = str(item.get("label") or "")
+        if ch is None or label not in REVIEW_LABELS or label in AUTO_LABELS:
+            continue
+        if session.scalar(select(ChannelLabel).where(ChannelLabel.channel_id == ch.id, ChannelLabel.label == label)):
+            r._bump("unchanged", "channel_labels")
+            continue
+        session.add(ChannelLabel(channel_id=ch.id, label=label, reason=item.get("reason"),
+                                 set_by=item.get("set_by") or "import"))
+        session.flush()
+        r._bump("added", "channel_labels")

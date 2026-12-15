@@ -1,7 +1,7 @@
 {% extends "base.html" %}{% from "_macros.html" import dt %}{% block title %}Reports{% endblock %}{% block body %}
 <h1>Reports</h1>
 {% if help %}<p class="help">{{ help }}</p>{% endif %}
-<div class="row">{% for k, label in types.items() %}<form method="post" action="/ui/reports"><input type="hidden" name="report_type" value="{{ k }}"><button>Build {{ label|lower }}</button></form>{% endfor %}</div>
+<div class="row">{% for k, label in types.items() %}<form method="post" action="/ui/reports"><input type="hidden" name="report_type" value="{{ k }}"><input type="hidden" name="group" value="{{ current_group.slug if current_group else 'all' }}"><button>Build {{ label|lower }}{% if current_group and k != "quota" %} ({{ current_group.name }}){% endif %}</button></form>{% endfor %}</div>
 <p class="muted">Reports are built by code from stored records: raw figures with collection times, what changed since the previous report of the same type, and what evidence is missing. Research briefs are built from a topic page. Reports quoting YouTube data are deleted after 30 days.</p>
 <div class="tbl"><table><tr><th>Report</th><th>Type</th><th>Built (UTC)</th></tr>
 {% for r in reports %}<tr><td><a href="/reports/{{ r.id }}">{{ r.title }}</a></td><td>{{ r.report_type }}</td><td>{{ dt(r.created_at) }}</td></tr>

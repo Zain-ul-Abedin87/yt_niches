@@ -51,6 +51,11 @@ copy .env.example .env             # then put your API key in .env
 .venv\Scripts\python -m backend.app.cli compare-queries 3 7 9                             # 2 to 5 saved searches side by side, no quota
 .venv\Scripts\python -m backend.app.cli discover --query 1                 # run a stored search now (1 search unit)
 .venv\Scripts\python -m backend.app.cli report emerging_discovery          # or daily_research, weekly_competitor, quota
+.venv\Scripts\python -m backend.app.cli report weekly_competitor --group technology   # one research group only (default: all, each group apart)
+.venv\Scripts\python -m backend.app.cli add-query "budget drone" --group technology   # tie a search to a research group; leave --group out for global research
+.venv\Scripts\python -m backend.app.cli groups list                       # research groups and the channels linked to each
+.venv\Scripts\python -m backend.app.cli groups link UC... technology --role competitor --reason "same gadget reviews"
+.venv\Scripts\python -m backend.app.cli groups repair                     # preview: puts your own channels in their groups; --apply makes a backup, then writes
 .venv\Scripts\python -m backend.app.cli backup                             # back up + apply the 30-day rule to all backups, + user-data export
 .venv\Scripts\python -m backend.app.cli export-user-data                   # your own data only -> database\exports\*.json
 .venv\Scripts\python -m backend.app.cli db-info                            # which database file is in use, and what it holds
@@ -60,6 +65,8 @@ copy .env.example .env             # then put your API key in .env
 .venv\Scripts\python -m backend.app.cli daily                              # what the scheduled task runs (after backup)
 .venv\Scripts\python -m backend.app.cli mcp                                # MCP server for Claude Code (see docs/MCP_SETUP.md)
 ```
+
+**Research groups** (2026-12-15). Your research is split into groups: `firearms-survival` (Survival Pulse Zone, The Survival Legacy) and `technology` (FuturesTech). The selector at the top of every page shows All research or one group; All keeps each group in its own section and never adds them together. A channel joins a group only when you link it (Research groups page, the Emerging review form, or `groups link`), and your own channels can never be competitors. Searches without a group are global research in any niche. See docs/DISCOVERY_METHODS.md.
 
 Compare 2 to 5 channels side by side at http://127.0.0.1:8000/compare (also linked from Competitors and every channel page). It uses stored data only.
 

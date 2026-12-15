@@ -1,0 +1,16 @@
+{% extends "base.html" %}{% from "_macros.html" import dt, n %}{% block title %}Audience questions{% endblock %}{% block body %}
+<h1>Audience questions</h1>
+{% if help %}<p class="help">{{ help }}</p>{% endif %}
+<p class="muted">Comments containing a question mark, word for word, from videos you fetched comments for on a topic or channel page. Grouped by research group, then channel, then video. Identical text on the same video is shown once. Commenter names are never stored; nothing is counted, scored or summarised. Kept 30 days.</p>
+{% if not questions_on %}<p class="muted">Switched off (YTI_AUDIENCE_QUESTIONS_ENABLED=false).</p>{% endif %}
+{% for sec in sections %}<h2>{{ sec.heading }}</h2>
+{% for ch, vqs in sec.channels %}<div class="card"><h3><a href="/channels/{{ ch.id }}">{{ ch.title }}</a></h3>
+{% for vq in vqs %}{% set f = vq.fetch %}<h4><a href="https://www.youtube.com/watch?v={{ vq.youtube_video_id }}" rel="noopener">{{ vq.video.title }}</a> <span class="muted">comments fetched {{ dt(f.fetched_at) }}</span></h4>
+{% if f.outcome == "disabled" %}<p class="muted">Comments are disabled on this video.</p>
+{% elif f.outcome != "ok" %}<p class="muted">Couldn't fetch comments: {{ f.error or f.outcome }}</p>
+{% elif vq.questions %}<ul class="questions">{% for c in vq.questions %}<li><div class="qtext">{{ c.text }}</div>
+<span class="muted">posted {{ dt(c.published_at) }} · <a href="{{ comment_link(c.youtube_video_id, c.youtube_comment_id) }}" rel="noopener">source on YouTube</a></span></li>{% endfor %}</ul>
+{% else %}<p class="muted">No questions in the fetched comments.</p>{% endif %}{% endfor %}</div>
+{% else %}<p class="muted">Nothing fetched for {{ sec.heading }} yet.</p>{% endfor %}
+{% endfor %}
+{% endblock %}

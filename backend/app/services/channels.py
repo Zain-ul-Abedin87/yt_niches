@@ -89,8 +89,13 @@ def add_owned_channel(
     target_markets: str | None = None,
     expected_channel_id: str | None = None,
     keep_existing_labels: bool = False,
+    group=None,
 ) -> tuple[Channel, bool]:
     """Returns (channel, created). Re-adding an existing channel updates it.
+
+    group: the research group this owned channel belongs to. Without it, the channel's own niche
+    label is used when it names a known group (firearms/survival -> firearms-survival,
+    technology -> technology); otherwise it stays in no group until you link it.
 
     expected_channel_id: if given, the API's answer must match it or nothing is stored.
     keep_existing_labels: only fill category, niche and market where they are empty.
@@ -125,6 +130,16 @@ def add_owned_channel(
         channel.snapshots.append(snapshot_from_resource(item))
     channel.last_scanned_at = now
     session.flush()
+    from . import groups as G
+    grp = G.get_group(session, group) if group else None
+    cfg_slug = G.configured_owned_ids().get(yt_id)
+    if grp is None and cfg_slug:  # your config file wins over an old niche label
+        grp = G.get_group(session, cfg_slug)
+    if grp is None and channel.niche_label and yt_id not in G.configured_owned_ids():
+        slug = G.LEGACY_NICHE_TO_GROUP.get(channel.niche_label.strip().lower())
+        grp = G.get_group(session, slug) if slug else None
+    if grp is not None:
+        G.link_channel(session, channel, grp, "owned", reason="Your own channel", by="user")
     log.info("channel added" if created else "channel refreshed",
              extra={"data": {"channel_id": yt_id, "title": channel.title}})
     return channel, created

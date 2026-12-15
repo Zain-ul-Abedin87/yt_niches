@@ -1,0 +1,20 @@
+{% extends "base.html" %}{% from "_macros.html" import dt %}{% block title %}History: {{ ch.title }}{% endblock %}{% block body %}
+<p><a href="/channels/{{ ch.id }}">← {{ ch.title }}</a></p>
+<h1>Discovery and review history</h1>
+<p class="muted">Every time a method found this channel, and every change you (or the tool) made to its review. Earlier records are never overwritten.</p>
+<h2>Now</h2>
+<p>{% for l in links %}<span class="tag">{{ group_names[l.group_id] }}: {{ l.role }}</span> {% else %}<span class="tag">in no research group</span>{% endfor %}
+{% for l in labels %}<span class="tag">{{ label_text.get(l, l) }}</span> {% endfor %}<span class="tag">{{ label_text.growth_status_unknown }}</span></p>
+<p>Candidate niche: {{ ch.candidate_niche or "not set" }}{% if ch.candidate_subniche %} / {{ ch.candidate_subniche }}{% endif %}</p>
+<h2>Market</h2><ul>
+{% for k, v in market.items() %}<li><strong>{{ k|replace("_", " ") }}</strong>: {{ (v.value|join(", ") if v.value is iterable and v.value is not string else v.value) or "unknown" }} <span class="muted">({{ v.source }})</span></li>{% endfor %}</ul>
+<h2>Found by</h2>
+<div class="tbl"><table><tr><th>When (UTC)</th><th>Method</th><th>Search / source</th><th>Region</th><th>Video</th><th>Group</th><th>New then?</th></tr>
+{% for e in events %}<tr><td>{{ dt(e.observed_at) }}</td><td>{{ e.method }}</td><td>{{ e.query_text or e.source_detail or "—" }}</td><td>{{ e.region_code or "—" }}</td>
+<td>{% if e.youtube_video_id %}<a href="https://www.youtube.com/watch?v={{ e.youtube_video_id }}" rel="noopener">{{ e.youtube_video_id }}</a>{% else %}—{% endif %}</td><td>{{ group_names.get(e.group_id, "none") }}</td><td>{{ "yes" if e.was_new else "no" }}</td></tr>
+{% else %}<tr><td colspan="7" class="muted">No discovery records.</td></tr>{% endfor %}</table></div>
+<h2>Review changes</h2>
+<div class="tbl"><table><tr><th>When (UTC)</th><th>What</th><th>From</th><th>To</th><th>By</th><th>Reason</th></tr>
+{% for r in reviews %}<tr><td>{{ dt(r.changed_at) }}</td><td>{{ r.field }}</td><td>{{ r.old_value or "—" }}</td><td>{{ r.new_value or "—" }}</td><td>{{ r.changed_by }}</td><td>{{ r.reason or "—" }}</td></tr>
+{% else %}<tr><td colspan="6" class="muted">No changes recorded.</td></tr>{% endfor %}</table></div>
+{% endblock %}

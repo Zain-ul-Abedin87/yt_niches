@@ -28,6 +28,23 @@ If the topic fits both survival channels (e.g. a survival rifle), say which chan
 writing for and why in one line, or ask if it truly could go either way. Don't ask about
 anything you can decide yourself.
 
+### Research groups (Phase 2)
+The database keeps research in **research groups**: `firearms-survival` (SurvivalPulseZone and
+TheSurvivalLegacy) and `technology` (FuturesTech). More groups can exist; call
+`list_research_groups` to see them and which channels the owner linked to each.
+- Pass `group=<slug>` to every list tool when the work is about one channel or niche. Use
+  `group="all"` only for a cross-group overview, and then keep each group in its own section:
+  never add groups together, compare one group's channels with another's, or rank across them.
+- A channel is in a group only through the owner's explicit link (with a stored reason). Never
+  infer a group from a channel's name, niche words or language. A discovered channel stays out of
+  every group until the owner reviews it.
+- Global research (searches with no group) is allowed and may cover niches the owner doesn't run.
+  Say so when you use it ("not tied to any of your channels").
+- List tools return `{context, items, paging, sources, limitations}`. Quote the context (which
+  group) and any limitation that bears on your answer. If `paging.next_offset` is set, there is more.
+- `get_content_gaps(group)` needs one group. A gap means only "no matching stored upload of yours
+  in that group", never demand.
+
 Then load the profile:
 1. If the MCP server `yt-intelligence` is connected: call `get_channel_profile` with the
    channel ID. For creative work, also call `get_reference_channel_profile`.
@@ -68,7 +85,9 @@ owner supplies them.
 ## 3. Workflows
 
 ### Competitor and emerging-channel research
-1. `list_tracked_channels` (competitors) or `list_emerging_channels` (discovery).
+1. `list_tracked_channels(group=...)` (competitors) or `list_emerging_channels(group=...)`
+   (discovery). `get_channel_discovery_history` shows how and when a channel was found and every
+   review change; use it before suggesting a classification.
 2. For each channel of interest: `get_recent_channel_uploads`, `get_channel_observations`.
 3. Report what they publish (titles, dates, formats you can see), with sources and collection
    times. Patterns you notice are *observations*; why they work is a *hypothesis*.

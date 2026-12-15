@@ -7,6 +7,7 @@
 <input name="query_text" placeholder="search words (default: the title)" size="30">
 <input name="niche" placeholder="niche" list="niches"><datalist id="niches">{% for n in niches %}<option value="{{ n }}">{% endfor %}</datalist></div>
 <textarea name="description" placeholder="what you want to find out (optional)"></textarea>
+<label>Research group <select name="group"><option value="">none (no coverage check)</option>{% for g in groups %}<option value="{{ g.slug }}" {{ 'selected' if current_group and current_group.id == g.id else '' }}>{{ g.name }}</option>{% endfor %}</select></label>
 <button>Save topic</button></form>
 <p class="muted">A topic stores your search, the results it returns, your notes, and research briefs built from them. The tool does not invent topics, demand or opportunity scores.</p>
 <div class="tbl"><table><tr><th>Topic</th><th>Search</th><th>Niche</th><th>Last search</th><th>Created</th></tr>

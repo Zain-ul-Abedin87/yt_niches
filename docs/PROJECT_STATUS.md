@@ -1,6 +1,6 @@
 # Project status
 
-Updated 2026-12-14. Branch `claude/user-data-export` (from `claude/kind-fermi-mkyyf2`).
+Updated 2026-12-15. Branch `claude/user-data-export` (from `claude/kind-fermi-mkyyf2`).
 
 Each column means exactly this:
 - **Implemented**: the code exists on the branch.
@@ -9,7 +9,21 @@ Each column means exactly this:
 - **Live validated**: run against the real YouTube API with the owner's key. Only the owner's PC has the key, and **nothing below is live validated yet.**
 - **Awaiting approval**: blocked on Google or on the owner.
 
-Test suite: 215 tests passing on Python 3.12.3 and 3.13.18 (at commit time).
+Test suite: 266 tests passing (2026-12-15; earlier rows below give older counts) on Python 3.12.3 and 3.13.18 (at commit time).
+
+## Phase 2: research groups and global discovery (2026-12-15)
+
+Implemented and unit/integration tested against the mocked API (266 tests). Not live validated.
+- Research groups `firearms-survival` and `technology`; channels join a group only by an explicit link
+  with a reason. Owned channels can never be competitors or references.
+- Global selector (All / one group) on the dashboard, owned channels, competitors, emerging, topics,
+  gaps, keywords, creative, reports and audience; `?group=` or the `yti_group` cookie.
+- Discovery history (`discovery_events`), review history (`channel_review_events`), review labels,
+  candidate niche/sub-niche, review workflow on the Emerging page, `/channels/{id}/history`.
+- Global discovery with no group and no owned channels; new niches are never put in a group automatically.
+- Per-group reports, topic gaps and audience questions; MCP group filters, paging and 3 new tools.
+- CLI: `groups list|create|link|unlink|repair` (repair previews unless `--apply`), `--group` on `add-query` and `report`.
+- Migration `f7b9c1d3e5a7`: runs by itself on the next CLI command or `cli serve` on your PC (not `doctor`). Copy `data\yti.db` first. Tested up/down/up on a temp file only; not run on your database.
 
 ## Feature matrix
 

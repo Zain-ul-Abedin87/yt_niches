@@ -1,4 +1,5 @@
-{% extends "base.html" %}{% from "_macros.html" import snap, dt, ytc, review_buttons %}{% block title %}Emerging Channels{% endblock %}{% block body %}
+{% extends "base.html" %}{% from "_macros.html" import snap, dt, ytc, review_buttons %}{% block title %}Emerging Channels{% if page > 1 or has_more %}<p class="row">{% if page > 1 %}<a href="{{ page_url(page - 1) }}">← Previous</a>{% endif %} Page {{ page }} {% if has_more %}<a href="{{ page_url(page + 1) }}">Next →</a>{% endif %}</p>{% endif %}
+{% endblock %}{% block body %}
 <h1>Emerging Channels</h1>
 {% if help %}<p class="help">{{ help }}</p>{% endif %}
 <p class="muted">Channels found by your own searches (Keyword Research / Topic Research). Each shows where it came from and its raw dated observations. Growth is not calculated: rates, differences and scores stay off until Google approves derived metrics. History is kept for at most 30 days (YouTube API policy).</p>
@@ -7,16 +8,30 @@
 <label>Status <select name="status"><option value="">not ignored</option>{% for s in ["discovered","reviewed","tracked","ignored"] %}<option {{ 'selected' if f.status == s else '' }}>{{ s }}</option>{% endfor %}</select></label>
 <label>Channel created on/after <input type="date" name="created_after" value="{{ f.created_after }}"></label>
 <label>Has a video published on/after <input type="date" name="uploaded_after" value="{{ f.uploaded_after }}"></label>
+<label>Found by <select name="method"><option value="">any method</option>{% for m in methods %}<option {{ 'selected' if f.method == m else '' }}>{{ m }}</option>{% endfor %}</select></label>
+<label>Search region <input name="region" size="3" value="{{ f.region }}" placeholder="US"></label>
+<label>Label <select name="label"><option value="">any</option>{% for l in review_labels %}<option value="{{ l }}" {{ 'selected' if f.label == l else '' }}>{{ label_text[l] }}</option>{% endfor %}</select></label>
+<label>Classification <select name="classification"><option value="">any</option>{% for c in classifications %}<option value="{{ c }}" {{ 'selected' if f.classification == c else '' }}>{{ labels[c] }}</option>{% endfor %}</select></label>
+<label>Candidate niche <input name="candidate" value="{{ f.candidate }}" size="12"></label>
+<label>First found on/after <input type="date" name="found_after" value="{{ f.found_after }}"></label>
+<label>First found on/before <input type="date" name="found_before" value="{{ f.found_before }}"></label>
+<label>Subscribers from <input name="subs_min" value="{{ f.subs_min }}" size="7"></label>
+<label>to <input name="subs_max" value="{{ f.subs_max }}" size="7"></label>
+<label>Found <select name="history"><option value="">any number of times</option><option value="single" {{ 'selected' if f.history == 'single' }}>once</option><option value="multiple" {{ 'selected' if f.history == 'multiple' }}>more than once</option></select></label>
 <button>Filter</button></form>
 <p class="muted">Tracked discovered channels: <strong>{{ n_tracked }}</strong>. Tracking collects each one's statistics and latest {{ uploads_per_channel }} uploads every day, about {{ tracking_units }} of your {{ quota_budget }} daily quota units. <a href="/emerging?status=tracked">Show only tracked</a></p>
 <p class="muted">Channels created in the last {% for n, d in created_presets %}<a href="/emerging?created_after={{ d }}{{ '&status=' ~ f.status if f.status }}{{ '&niche=' ~ f.niche|urlencode if f.niche }}">{{ n }} days</a>{{ ", " if not loop.last }}{% endfor %} (by YouTube's own creation date).</p>
 <p class="muted">The date filters compare YouTube's own dates with the date you pick. The tool applies no "new" or "active" thresholds of its own.</p>
 {% for v in views %}{% set c = v.channel %}<div class="card">
 <h3 style="margin:0"><a href="/channels/{{ c.id }}">{{ c.title }}</a> <span class="muted">{{ ytc(c) }}</span></h3>
-<p><span class="tag">{{ c.niche_label or "no niche" }}</span> <span class="tag">review: {{ c.tracking_status }}</span> <span class="tag">{{ labels[c.classification] }}</span></p>
+<p><span class="tag">candidate niche: {{ c.candidate_niche or "not set" }}{% if c.candidate_subniche %} / {{ c.candidate_subniche }}{% endif %}</span> <span class="tag">review: {{ c.tracking_status }}</span> <span class="tag">step: {{ v.stage|replace("_", " ") }}</span> <span class="tag">{{ labels[c.classification] }}</span>
+{% for l in v.labels %}<span class="tag">{{ label_text.get(l, l) }}</span> {% endfor %}
+{% for l in v.links %}<span class="tag">{{ l.group.name }}: {{ l.role }}</span> {% endfor %}</p>
+<p class="muted">Why it's listed: {{ v.reason }}</p>
 <p>Discovered {{ dt(c.discovered_at) }} UTC · channel created {{ c.channel_created_at.date() if c.channel_created_at else "unknown" }}<br>
 Latest: {{ snap(v.latest) }}<br>
-<span class="muted">Source: {{ c.discovery_source }}</span></p>
+<span class="muted">First found {{ dt(v.first_discovered) }} · last found {{ dt(v.latest_discovered) }} · found {{ v.events|length }} time(s) · source: {{ c.discovery_source }}</span><br>
+<span class="muted">Channel country: {{ v.market.channel_country.value or "unknown" }} ({{ v.market.channel_country.source }}) · search regions: {{ v.market.search_regions.value|join(", ") or "none recorded" }}</span></p>
 <p class="msg">{{ v.evidence_statement }}</p>
 {% if c.tracking_status == "tracked" %}{% set uploads = v.videos[:5] %}
 <p><strong>Latest collected uploads</strong>{% if not uploads %} <span class="muted">none yet: collected in the next daily run</span>{% endif %}
@@ -29,8 +44,19 @@ Latest: {{ snap(v.latest) }}<br>
 </details>
 <div class="row">
 {{ review_buttons(c, "/emerging") }}
-{% for cl, label in [("direct_competitor","Direct competitor"),("niche_competitor","Niche competitor"),("creative_reference","Creative reference")] %}<form class="inline" method="post" action="/ui/channels/{{ c.id }}/classify"><input type="hidden" name="classification" value="{{ cl }}"><input type="hidden" name="back" value="/emerging"><button>Mark: {{ label }}</button></form>{% endfor %}
-<a href="/channels/{{ c.id }}">Notes & history →</a>
-</div></div>
+{% for cl, label in [("direct_competitor","Direct competitor"),("niche_competitor","Niche competitor"),("creative_reference","Creative reference")] %}<form class="inline" method="post" action="/ui/channels/{{ c.id }}/classify"><input type="hidden" name="classification" value="{{ cl }}"><input type="hidden" name="back" value="/emerging">{% if current_group %}<input type="hidden" name="group" value="{{ current_group.slug }}">{% endif %}<button>Mark: {{ label }}{% if current_group %} in {{ current_group.name }}{% endif %}</button></form>{% endfor %}
+<a href="/channels/{{ c.id }}">Notes →</a> <a href="/channels/{{ c.id }}/history">Discovery and review history →</a>
+</div>
+<details><summary>Review this channel (group, role, labels, candidate niche)</summary>
+<form method="post" action="/ui/channels/{{ c.id }}/review-discovered" class="row">
+<label>Research group <select name="group"><option value="">none yet</option>{% for g in groups %}<option value="{{ g.slug }}">{{ g.name }}</option>{% endfor %}</select></label>
+<label>As <select name="role">{% for r in roles %}<option>{{ r }}</option>{% endfor %}</select></label>
+{% for l in review_labels if l not in ("newly_discovered", "pending_review") %}<label><input type="checkbox" name="labels" value="{{ l }}" {{ 'checked' if l in v.labels }}> {{ label_text[l] }}</label>{% endfor %}
+<label>Candidate niche <input name="candidate_niche" value="{{ c.candidate_niche or '' }}" size="14"></label>
+<label>Sub-niche <input name="candidate_subniche" value="{{ c.candidate_subniche or '' }}" size="14"></label>
+<label>Reason <input name="reason" size="24"></label>
+<input type="hidden" name="back" value="/emerging"><button>Save review</button></form>
+<p class="muted">Only this form, the Mark buttons and the Research groups page change a channel's group, role or labels. Each change is written to its history.</p></details></div>
 {% else %}<p class="muted">No channels match. Discovery only uses searches you enter: add one on <a href="/keywords">Keyword Research</a> and run it.</p>{% endfor %}
+{% if page > 1 or has_more %}<p class="row">{% if page > 1 %}<a href="?{{ request.query_params|items|rejectattr(0,'equalto','page')|map('join','=')|join('&') }}&page={{ page - 1 }}">← Previous</a>{% endif %} Page {{ page }} {% if has_more %}<a href="?{{ request.query_params|items|rejectattr(0,'equalto','page')|map('join','=')|join('&') }}&page={{ page + 1 }}">Next →</a>{% endif %}</p>{% endif %}
 {% endblock %}

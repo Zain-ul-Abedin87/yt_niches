@@ -12,7 +12,7 @@
 <h2>Channels</h2>
 <div class="tbl"><table><tr><th>Channel</th><th>Created</th><th>Country</th><th class="num">Subscribers*</th><th class="num">Views</th><th class="num">Videos</th><th>Last scan</th><th>Profile</th><th></th></tr>
 {% for c in channels %}{% set s = c.snapshots[-1] if c.snapshots else None %}
-<tr><td><a href="/channels/{{ c.id }}">{{ c.title }}</a><br><span class="muted">{{ c.handle or c.youtube_channel_id }}{% if c.niche_label %} · {{ c.niche_label }}{% endif %}{% if c.target_markets %} · {{ c.target_markets }}{% endif %}</span></td>
+<tr><td><a href="/channels/{{ c.id }}">{{ c.title }}</a><br><span class="muted">{{ c.handle or c.youtube_channel_id }}{% if c.niche_label %} · {{ c.niche_label }}{% endif %}{% if c.target_markets %} · {{ c.target_markets }}{% endif %}</span><br>{% for l in links.get(c.id, []) %}<span class="tag">{{ group_names[l.group_id] }}</span> {% else %}<span class="tag">no research group yet: run <code>cli groups repair</code></span>{% endfor %}</td>
 <td>{{ c.channel_created_at.date() if c.channel_created_at else "—" }}</td>
 <td>{{ c.country or "not declared" }}</td>
 <td class="num">{% if s and s.subscriber_count_hidden %}hidden{% elif s and s.subscriber_count is not none %}{{ "{:,}".format(s.subscriber_count) }}{% else %}—{% endif %}</td>

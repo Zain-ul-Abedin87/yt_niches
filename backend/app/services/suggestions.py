@@ -113,6 +113,16 @@ def meta(data_dir: Path | None = None) -> list[dict]:
             for s in load_sets(data_dir)]
 
 
+SUGGESTION_GROUPS = {"survival": "firearms-survival"}  # the suggestion file's own group names
+
+
+def research_group_for(session: Session, suggestion_group: str | None):
+    """The research group a suggestion set belongs to, from the file's own label (not a guess)."""
+    from .groups import get_group
+    slug = SUGGESTION_GROUPS.get((suggestion_group or "").lower())
+    return get_group(session, slug) if slug else None
+
+
 def approve(session: Session, client, ids: list[str], data_dir: Path | None = None) -> tuple[list[str], list[str]]:
     """Add the chosen suggestions. Returns (added labels, problems). Commits after each item."""
     from .channels import add_external_channel
@@ -124,13 +134,18 @@ def approve(session: Session, client, ids: list[str], data_dir: Path | None = No
         if s.id not in wanted or s.state == "added":
             continue
         try:
+            grp = research_group_for(session, s.group_label)
             if s.kind == "channel":
                 if client is None:
                     raise RuntimeError("no API key set")
-                add_external_channel(session, client, s.handle, classification=s.classification,
-                                     niche_label=s.group_label, track=True)
+                ch, _ = add_external_channel(session, client, s.handle, classification=s.classification,
+                                             niche_label=s.group_label, track=True)
+                if grp is not None:
+                    from .groups import CLASSIFICATION_ROLE, link_channel
+                    link_channel(session, ch, grp, CLASSIFICATION_ROLE.get(s.classification, "research"),
+                                 reason="From the suggestions list (you pressed Add)")
             else:
-                add_query(session, s.label, niche=s.group_label, **SEARCH_DEFAULTS)
+                add_query(session, s.label, niche=s.group_label, group=grp, **SEARCH_DEFAULTS)
             session.commit()
             added.append(s.label)
         except Exception as exc:  # one bad handle shouldn't stop the rest

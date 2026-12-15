@@ -58,7 +58,8 @@ def add_topic_search(session: Session, topic_id: int, query_text: str, *, region
     """Attach another typed search to a topic. Returns (query, newly attached)."""
     t = _topic(session, topic_id)
     q, _ = add_query(session, query_text, niche=t.niche.name if t.niche else None, region_code=region_code,
-                     relevance_language=relevance_language, published_within_days=None, schedule="manual")
+                     relevance_language=relevance_language, published_within_days=None, schedule="manual",
+                     group=t.group if t.group is not None else None)
     if q in topic_searches(session, t):
         return q, False
     if t.query_id is None:
@@ -153,16 +154,34 @@ def search_words(text: str) -> list[str]:
     return list(dict.fromkeys(words))
 
 
-def own_uploads_matching(session: Session, text: str, limit: int = 20) -> list[Video]:
-    """Your own channels' stored uploads whose title or description contains every word of `text`."""
+def own_uploads_matching(session: Session, text: str, limit: int = 20, *, group=None,
+                         require_group: bool = False) -> list[Video]:
+    """Your own channels' stored uploads whose title or description contains every word of `text`.
+
+    With a research group, only the owned channels linked to that group count, so a tech upload is
+    never offered as coverage for a firearms topic. With require_group and no group, nothing matches.
+    """
+    from . import groups as G
     words = search_words(text)
     if not words:
         return []
+    if group is None and require_group:
+        return []
     conds = [or_(Video.title.ilike(f"%{w}%"), Video.description.ilike(f"%{w}%")) for w in words]
+    owned = Channel.is_owned.is_(True)
+    if group is not None:
+        owned = G.in_group(group, ("owned",))
     return list(session.scalars(
         select(Video).join(Channel, Video.channel_id == Channel.id)
-        .where(Channel.is_owned.is_(True), and_(*conds))
+        .where(owned, and_(*conds))
         .order_by(Video.published_at.desc()).limit(limit)))
+
+
+GAP_LIMITATIONS = (
+    "Plain word match on stored titles and descriptions only; no search volume, demand or growth figure exists.",
+    "Only your channels linked to this topic's research group are checked.",
+    "Stored YouTube data is deleted after 30 days, so older uploads may be missing.",
+)
 
 
 @dataclass
@@ -170,23 +189,66 @@ class SearchCoverage:
     query: DiscoveryQuery
     results: RunResults | None
     your_uploads: list[Video] = field(default_factory=list)
+    group: object | None = None
+    checked: bool = True          # False when the topic has no research group to compare against
+    reason: str = ""
+    run_at: object | None = None  # when the search last ran (the evidence date)
+
+    @property
+    def search_url(self) -> str:
+        from urllib.parse import quote_plus
+        return "https://www.youtube.com/results?search_query=" + quote_plus(self.query.query_text)
+
+    @property
+    def limitations(self) -> tuple[str, ...]:
+        return GAP_LIMITATIONS
+
+
+def _coverage_reason(group, uploads, checked: bool) -> str:
+    if not checked:
+        return "Topic isn't linked to a research group, so no uploads were compared."
+    if uploads:
+        return f"{len(uploads)} of your {group.name} uploads contain every word of this search."
+    return f"None of your stored {group.name} uploads contain every word of this search."
+
+
+def topic_group(session: Session, topic: ResearchTopic):
+    if topic.group is not None:
+        return topic.group
+    if topic.niche is not None and topic.niche.group is not None:
+        return topic.niche.group
+    return None
 
 
 def topic_coverage(session: Session, topic: ResearchTopic, results_per_search: int = 15) -> list[SearchCoverage]:
     """For each of the topic's searches: its latest results (other channels, API order) next to your
-    own stored uploads containing all of its words."""
+    own stored uploads in the topic's research group containing all of its words."""
+    from . import groups as G
+    grp = topic_group(session, topic)
     out = []
     for q in topic_searches(session, topic):
         res = latest_run_results(session, q.id)
         if res is not None:
-            res.rows = [r for r in res.rows if not (r.channel and r.channel.is_owned)][:results_per_search]
-        out.append(SearchCoverage(q, res, own_uploads_matching(session, q.query_text)))
+            res.rows = [r for r in res.rows if not (r.channel and G.is_owners_channel(r.channel))][:results_per_search]
+        uploads = own_uploads_matching(session, q.query_text, group=grp, require_group=True)
+        out.append(SearchCoverage(q, res, uploads, grp, grp is not None, _coverage_reason(grp, uploads, grp is not None),
+                                  q.last_run_at))
     return out
 
 
-def gaps_overview(session: Session) -> list[tuple[ResearchTopic, list[SearchCoverage]]]:
-    """Open topics with, for each search, whether any of your stored uploads contain its words."""
-    topics = session.scalars(select(ResearchTopic).where(ResearchTopic.status == "open")
-                             .order_by(ResearchTopic.created_at.desc()))
-    return [(t, [SearchCoverage(q, None, own_uploads_matching(session, q.query_text, limit=3))
-                 for q in topic_searches(session, t)]) for t in topics]
+def gaps_overview(session: Session, group=None) -> list[tuple[ResearchTopic, list[SearchCoverage]]]:
+    """Open topics with, for each search, whether any of your stored uploads in the same research
+    group contain its words. With a group, only that group's topics are listed."""
+    stmt = select(ResearchTopic).where(ResearchTopic.status == "open").order_by(ResearchTopic.created_at.desc())
+    out = []
+    for t in session.scalars(stmt):
+        grp = topic_group(session, t)
+        if group is not None and (grp is None or grp.id != group.id):
+            continue
+        rows = []
+        for q in topic_searches(session, t):
+            up = own_uploads_matching(session, q.query_text, limit=3, group=grp, require_group=True)
+            rows.append(SearchCoverage(q, None, up, grp, grp is not None, _coverage_reason(grp, up, grp is not None),
+                                       q.last_run_at))
+        out.append((t, rows))
+    return out

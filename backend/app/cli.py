@@ -86,6 +86,74 @@ def _fix_ownership(args, settings, db_path) -> int:
     return 0
 
 
+def _groups(args, settings, db_path) -> int:
+    from pathlib import Path
+
+    from sqlalchemy import select
+
+    from .models import Channel
+    from .services import groups as G
+    with session_scope() as s:
+        G.ensure_default_groups(s)
+        if args.gcmd == "list":
+            for g in G.list_groups(s):
+                print(f"{g.slug}: {g.name}")
+                chans = list(s.scalars(select(Channel).where(G.in_group(g)).order_by(Channel.title)))
+                links = G.links_of(s, [c.id for c in chans])
+                for c in chans:
+                    link = next(l for l in links[c.id] if l.group_id == g.id)
+                    print(f"    {link.role:<11}{c.youtube_channel_id}  {c.title}  ({link.reason or 'no reason recorded'})")
+                if not chans:
+                    print("    (no channels linked)")
+            return 0
+        if args.gcmd == "create":
+            try:
+                g = G.create_group(s, args.slug, args.name, args.description)
+            except G.GroupError as exc:
+                print(f"Not added: {exc}", file=sys.stderr)
+                return 2
+            print(f"Added research group {g.slug} ({g.name}). It is empty until you link channels.")
+            return 0
+        if args.gcmd in ("link", "unlink"):
+            ch = s.scalar(select(Channel).where(Channel.youtube_channel_id == args.channel))
+            if ch is None:
+                print(f"{args.channel} is not in this database.", file=sys.stderr)
+                return 2
+            try:
+                if args.gcmd == "link":
+                    G.link_channel(s, ch, args.group, args.role, reason=args.reason or "Linked with the CLI")
+                    print(f"Linked {ch.title or ch.youtube_channel_id} to {args.group} as {args.role}.")
+                else:
+                    done = G.unlink_channel(s, ch, args.group, reason="Removed with the CLI")
+                    print("Removed." if done else "It wasn't in that group.")
+            except G.GroupError as exc:
+                print(f"Not changed: {exc}", file=sys.stderr)
+                return 2
+            return 0
+        # repair
+        print(f"database: {db_path or settings.database_url}")
+        plan = G.plan_owned_links(s)
+        lines = [f"Would remove {l.group.slug}:{l.role} link of channel #{l.channel_id} (your own channel)"
+                 for l in plan.drop_wrong]
+        lines += [f"Would add {ch.title or ch.youtube_channel_id} to {slug} as owned" for ch, slug in plan.add_owned]
+        if not plan.has_work or not args.apply:
+            print("\n".join(lines + plan.notes) or "Nothing to repair.")
+            if plan.has_work:
+                print("Preview only: nothing was written. Run again with --apply (a backup is made first).")
+            return 0
+    from .services.backup import backup_database
+    r = backup_database(settings.resolved_database_url(), Path(args.dir), retention_days=settings.snapshot_retention_days)
+    if not r.created:
+        print("Not changed: the backup could not be made, so nothing was written.", file=sys.stderr)
+        return 2
+    print(f"backup: {r.created}")
+    with session_scope() as s:
+        plan = G.plan_owned_links(s)
+        G.apply_owned_links(s, plan)
+        print(f"Done: {len(plan.drop_wrong)} wrong link(s) removed, {len(plan.add_owned)} owned link(s) added.")
+    return 0
+
+
 def _main(argv: list[str] | None) -> int:
     parser = argparse.ArgumentParser(prog="yti")
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -112,6 +180,8 @@ def _main(argv: list[str] | None) -> int:
     aq.add_argument("--length", default="any", choices=["any", "short", "medium", "long"],
                     help="YouTube's videoDuration filter: short < 4 min, medium 4-20 min, long > 20 min")
     aq.add_argument("--schedule", default="manual", choices=["manual", "daily", "weekly"])
+    aq.add_argument("--group", help="research group slug (e.g. firearms-survival, technology); "
+                                    "leave out for global discovery in any niche")
     se = sub.add_parser("search", help="Search YouTube now with words you type and print the results in API order "
                                        "(1 search unit; the same search within 20 h shows stored results)")
     se.add_argument("text")
@@ -136,6 +206,27 @@ def _main(argv: list[str] | None) -> int:
     rp = sub.add_parser("report", help="Build a report")
     rp.add_argument("type", choices=["daily_research", "weekly_competitor", "emerging_discovery", "quota", "topic"])
     rp.add_argument("--topic", type=int)
+    rp.add_argument("--group", default="all", help="research group slug, or 'all' (each group its own section)")
+    gr = sub.add_parser("groups", help="Research groups: list, create, link/unlink channels, repair your channels' "
+                                       "group links (repair is a preview unless --apply). No API calls.")
+    gsub = gr.add_subparsers(dest="gcmd", required=True)
+    gsub.add_parser("list", help="List groups and the channels linked to each")
+    gc = gsub.add_parser("create", help="Add a research group (starts empty)")
+    gc.add_argument("slug")
+    gc.add_argument("name")
+    gc.add_argument("--description")
+    gl = gsub.add_parser("link", help="Link a channel to a group explicitly")
+    gl.add_argument("channel", help="YouTube channel ID (UC...)")
+    gl.add_argument("group")
+    gl.add_argument("--role", default="competitor", choices=["competitor", "reference", "research"])
+    gl.add_argument("--reason")
+    gu = gsub.add_parser("unlink", help="Remove a channel from a group (history is kept)")
+    gu.add_argument("channel")
+    gu.add_argument("group")
+    grr = gsub.add_parser("repair", help="Put your own channels in the groups config/channel_profiles.json gives "
+                                         "them. Preview by default; --apply backs up first.")
+    grr.add_argument("--apply", action="store_true")
+    grr.add_argument("--dir", default=str(REPO_ROOT / "database" / "backups"), help="where the backup goes")
     dl = sub.add_parser("daily", help="Scheduled run: collect, observe, discover, retention, reports")
     dl.add_argument("--weekly-report", action="store_true", help="also build the weekly competitor report")
     dl.add_argument("--if-needed", action="store_true",
@@ -225,6 +316,9 @@ def _main(argv: list[str] | None) -> int:
     if args.cmd == "fix-ownership":
         return _fix_ownership(args, settings, db_path)
 
+    if args.cmd == "groups":
+        return _groups(args, settings, db_path)
+
     if args.cmd == "backup":
         from pathlib import Path
 
@@ -247,7 +341,8 @@ def _main(argv: list[str] | None) -> int:
                 with session_scope() as s:
                     path, doc, removed = write_export(s, Path(args.export_dir), keep=max(1, args.keep_exports))
                 print(f"user-data export: {path.name} (" + ", ".join(f"{k}={v}" for k, v in doc["counts"].items()) + ")")
-                if not any(doc["counts"].values()):
+                # The built-in research groups exist in every database, so they don't count as your data.
+                if not any(v for k, v in doc["counts"].items() if k != "research_groups"):
                     print("warning: the user-data export is empty: this database holds none of your own data. "
                           "Run `python -m backend.app.cli db-info` to check which database this is.", file=sys.stderr)
                 for name in removed:
@@ -396,7 +491,8 @@ def _user_data(args, settings, db_existed: bool | None) -> int:
         print("Contains (your own data only):")
         for k, v in doc["counts"].items():
             print(f"  {k:<24}{v}")
-        if not any(doc["counts"].values()):
+        # The built-in research groups exist in every database, so they don't count as your data.
+        if not any(v for k, v in doc["counts"].items() if k != "research_groups"):
             print("", file=sys.stderr)
             print("WARNING: every count is 0, so this export file holds nothing.", file=sys.stderr)
             print("  The export only holds what you typed in: niches, searches, channel labels, profiles, topics and "
@@ -449,7 +545,7 @@ def _offline(args) -> int:
                 pairs = add_market_queries(s, args.text, args.markets, language=args.language, niche=args.niche,
                                            published_within_days=args.within_days or None,
                                            max_results=args.max_results, order=args.order,
-                                           schedule=args.schedule)
+                                           schedule=args.schedule, group=args.group)
             except InvalidQuery as exc:
                 print(f"Not saved: {exc}", file=sys.stderr)
                 return 2
@@ -502,7 +598,7 @@ def _offline(args) -> int:
                                    relevance_language=args.language,
                                    published_within_days=args.within_days or None,
                                    max_results=args.max_results, order=args.order, schedule=args.schedule,
-                                   video_duration=args.length)
+                                   video_duration=args.length, group=args.group)
             print(f"{'Added' if created else 'Already stored'}: #{q.id} \"{q.query_text}\" ({q.schedule})")
         return 0
     if args.cmd == "list-queries":
@@ -516,7 +612,8 @@ def _offline(args) -> int:
     if args.cmd == "report":
         from .services.reports import build_report
         with session_scope() as s:
-            r = build_report(s, args.type, args.topic)
+            from .services.groups import resolve_scope
+            r = build_report(s, args.type, args.topic, group=resolve_scope(s, args.group))
             print(r.body_markdown)
         return 0
     return 1

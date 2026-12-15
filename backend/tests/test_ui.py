@@ -294,7 +294,11 @@ def test_topic_searches_evidence_and_coverage(tc, fake, session):
     session.commit()
     fake.add_video(A, "AAAAAAAAAA3", 77, _iso(5))
     fake.search_results["henry rifle"] = ["AAAAAAAAAA3"]
-    tc.post("/ui/topics", data={"title": "Lever guns", "query_text": "lever action"})
+    # Phase 2: coverage is per research group, so the topic and your channel share one.
+    from backend.app.services import groups as G
+    G.link_channel(session, own, G.get_group(session, "firearms-survival"), "owned")
+    session.commit()
+    tc.post("/ui/topics", data={"title": "Lever guns", "query_text": "lever action", "group": "firearms-survival"})
     t = session.scalar(select(ResearchTopic))
     # a second search in the same topic, run on adding (1 unit)
     page = tc.post(f"/ui/topics/{t.id}/searches", data={"query_text": "henry rifle", "region_code": "US",

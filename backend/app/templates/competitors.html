@@ -1,16 +1,26 @@
 {% extends "base.html" %}{% from "_macros.html" import snap, ytc %}{% block title %}Competitors{% endblock %}{% block body %}
 <h1>Competitors</h1>
 {% if help %}<p class="help">{{ help }}</p>{% endif %}
-<p class="muted">Channels you classified yourself. Nothing is labelled a competitor automatically. Comparison uses raw public figures only, each with its collection time; there is no ranking or score.</p>
+<p class="muted">Channels you classified yourself, listed per research group. A channel shows in a group only after you link it there; nothing is labelled a competitor automatically, and your own channels never appear here. Raw public figures only, each with its collection time; no ranking or score.</p>
 <p><a href="/compare">Compare 2 to 5 channels side by side</a>, including your own.</p>
 <h2>Add a channel</h2>
 <form method="post" action="/ui/competitors" class="row">
 <input name="url" placeholder="https://www.youtube.com/@handle" size="40" required>
 <select name="classification">{% for c in ["direct_competitor","niche_competitor","emerging_competitor"] %}<option value="{{ c }}">{{ labels[c] }}</option>{% endfor %}</select>
+<label>Research group <select name="group" required>{% for g in groups %}<option value="{{ g.slug }}" {{ 'selected' if current_group and current_group.id == g.id else '' }}>{{ g.name }}</option>{% endfor %}</select></label>
 <input name="niche_label" placeholder="niche" list="niches"><datalist id="niches">{% for n in niches %}<option value="{{ n }}">{% endfor %}</datalist>
 <button>Add (tracks uploads daily)</button></form>
-{% for g, chans in groups.items() %}<h2>{{ labels[g] }}s</h2>
-<div class="tbl"><table><tr><th>Channel</th><th>Niche</th><th>Latest raw observation</th><th>Created</th></tr>
-{% for c in chans %}<tr><td><a href="/channels/{{ c.id }}">{{ c.title }}</a>{% if c.tracking_status != "tracked" and not c.is_owned %} <span class="tag">{{ c.tracking_status }}</span>{% endif %}<br><span class="muted">{{ ytc(c) }}</span></td><td>{{ c.niche_label or "—" }}</td><td>{{ snap(latest(c)) }}</td><td>{{ c.channel_created_at.date() if c.channel_created_at else "—" }}</td></tr>
-{% else %}<tr><td colspan="4" class="muted">No competitors yet. The quickest start: open <a href="/suggestions">Suggestions</a> and press Add on the channels you want to watch. You can also paste any channel link above.</td></tr>{% endfor %}</table></div>{% endfor %}
+{% for heading, g, by_class, link_of in sections %}<h2>{{ heading }}</h2>
+{% for k, chans in by_class.items() %}<h3>{{ labels[k] }}s</h3>
+<div class="tbl"><table><tr><th>Channel</th><th>Why it's in this group</th><th>Latest raw observation</th><th>Created</th></tr>
+{% for c in chans %}{% set l = link_of[c.id] %}<tr><td><a href="/channels/{{ c.id }}">{{ c.title }}</a>{% if c.tracking_status != "tracked" %} <span class="tag">{{ c.tracking_status }}</span>{% endif %}<br><span class="muted">{{ ytc(c) }}</span></td>
+<td>{{ l.reason if l and l.reason else "—" }}{% if l %}<br><span class="muted">{{ l.role }} · {{ l.created_at.date() if l.created_at else "" }}</span>{% endif %}</td><td>{{ snap(latest(c)) }}</td><td>{{ c.channel_created_at.date() if c.channel_created_at else "—" }}</td></tr>
+{% else %}<tr><td colspan="4" class="muted">None in {{ heading }} yet.</td></tr>{% endfor %}</table></div>{% endfor %}
+{% endfor %}
+{% if unassigned and not current_group %}<h2>Competitors not yet in a research group</h2>
+<p class="muted">You classified these before research groups existed. Pick the group each belongs to; nothing is guessed from its name.</p>
+<div class="tbl"><table><tr><th>Channel</th><th>Classification</th><th>Put it in</th></tr>
+{% for c in unassigned %}<tr><td><a href="/channels/{{ c.id }}">{{ c.title }}</a></td><td>{{ labels[c.classification] }}</td>
+<td><form class="inline" method="post" action="/ui/groups/link"><input type="hidden" name="channel_id" value="{{ c.id }}"><input type="hidden" name="role" value="competitor"><input type="hidden" name="back" value="/competitors">
+<select name="group">{% for g in groups %}<option value="{{ g.slug }}">{{ g.name }}</option>{% endfor %}</select><button>Link</button></form></td></tr>{% endfor %}</table></div>{% endif %}
 {% endblock %}

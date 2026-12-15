@@ -55,6 +55,7 @@ main{flex:1;min-width:0;padding:1.6rem 2rem 2rem;max-width:1240px}
 h1{font-size:1.75rem;line-height:1.2;font-weight:800;letter-spacing:-.02em;margin:.2rem 0 .9rem}
 h2{font-size:1.12rem;font-weight:700;letter-spacing:-.01em;margin:2.1rem 0 .7rem}
 h3{font-size:1rem;margin:1.4rem 0 .5rem}
+.scope{margin:0 0 1rem;font-size:.9rem}
 .help{color:var(--muted);margin:-.4rem 0 1.3rem;max-width:72ch;font-size:.98rem}
 .muted{color:var(--muted);font-size:.86rem}
 .num{text-align:right;font-variant-numeric:tabular-nums}
@@ -171,6 +172,12 @@ footer.foot{margin-top:3rem;border-top:1px solid var(--line);padding-top:.9rem;c
 {% for href, label in items %}<a href="{{ href }}" class="{{ 'on' if path == href or (href != '/' and path.startswith(href)) else '' }}">{{ label }}{% if href == '/' and has_unread %} <span class="dot" title="Unread alerts">new</span>{% endif %}</a>{% endfor %}{% endfor %}
 </nav>
 <main>
+<form method="post" action="/ui/group" class="row scope" aria-label="Research group">
+<label>Research group <select name="group" onchange="this.form.submit()">
+<option value="all" {{ 'selected' if not current_group else '' }}>All research (each group kept apart)</option>
+{% for g in groups %}<option value="{{ g.slug }}" {{ 'selected' if current_group and current_group.id == g.id else '' }}>{{ g.name }}</option>{% endfor %}
+</select></label><input type="hidden" name="back" value="{{ path }}"><noscript><button>Show</button></noscript>
+<span class="muted">{% if current_group %}Showing {{ current_group.name }} only.{% else %}Groups are shown side by side, never added together.{% endif %}</span></form>
 {% if msg %}<p class="msg" role="status">{{ msg }}</p>{% endif %}
 {% if not has_key %}<p class="msg warn">No YouTube API key yet, so the app can show stored data but can't fetch anything new. <a href="/start">See Start here</a> for the 2-minute fix.</p>{% endif %}
 {% block body %}{% endblock %}

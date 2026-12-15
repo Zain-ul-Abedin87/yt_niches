@@ -48,10 +48,13 @@ class OwnershipPlan:
     # rows the file doesn't name but whose handle looks like an owned channel's
     lookalikes: list[dict] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
+    # Phase 2: research-group links for your own channels ("Would link X to group Y as owned")
+    group_links: list[str] = field(default_factory=list)
 
     @property
     def has_work(self) -> bool:
-        return bool([c for c in self.changes if c.changed] or self.niches_to_create or self.bad_relationships)
+        return bool([c for c in self.changes if c.changed] or self.niches_to_create or self.bad_relationships
+                    or self.group_links)
 
 
 def _state(ch: Channel, prof: ChannelProfile | None) -> dict:
@@ -125,7 +128,29 @@ def plan_ownership_fix(session: Session, path: Path | None = None) -> OwnershipP
                 plan.lookalikes.append({"youtube_channel_id": c.youtube_channel_id, "title": c.title,
                                         "handle": c.handle, "classification": c.classification,
                                         "expected": yt})
+    _plan_group_links(session, plan)
     return plan
+
+
+def _plan_group_links(session: Session, plan: OwnershipPlan) -> None:
+    """What the fix will do to research-group links of your own channels (shown in the preview)."""
+    from .groups import configured_owned_ids, links_of, plan_owned_links
+    cfg = configured_owned_ids()
+    rp = plan_owned_links(session)
+    for link in rp.drop_wrong:
+        ch = session.get(Channel, link.channel_id)
+        plan.group_links.append(f"{ch.title or ch.youtube_channel_id}: remove from research group "
+                                f"{link.group.slug} as {link.role} (your own channel)")
+    for ch, slug in rp.add_owned:
+        plan.group_links.append(f"{ch.title or ch.youtube_channel_id}: add to research group {slug} as owned")
+    pending = {c.youtube_channel_id for c in plan.changes if c.changed and not c.before.get("is_owned")}
+    for yt in pending:
+        ch = session.scalar(select(Channel).where(Channel.youtube_channel_id == yt))
+        slug = cfg.get(yt)
+        if ch is None or not slug:
+            continue
+        if not any(l.role == "owned" and l.group.slug == slug for l in links_of(session, [ch.id])[ch.id]):
+            plan.group_links.append(f"{ch.title or yt}: add to research group {slug} as owned")
 
 
 def apply_ownership_fix(session: Session, plan: OwnershipPlan, path: Path | None = None) -> None:
@@ -153,6 +178,10 @@ def apply_ownership_fix(session: Session, plan: OwnershipPlan, path: Path | None
         if rel is not None:
             session.delete(rel)
     session.flush()
+    # Phase 2: your channels' research-group links follow config/channel_profiles.json.
+    from .groups import apply_owned_links, plan_owned_links
+    apply_owned_links(session, plan_owned_links(session), by="fix-ownership")
+    session.flush()
 
 
 def format_plan(plan: OwnershipPlan, applied: bool) -> list[str]:
@@ -176,6 +205,8 @@ def format_plan(plan: OwnershipPlan, applied: bool) -> list[str]:
     for la in plan.lookalikes:
         out.append(f"Not changed, check it yourself: {la['title']} ({la['youtube_channel_id']}, {la['handle']}, "
                    f"{la['classification']}) has the handle of your channel {la['expected']} but a different ID.")
+    for g in plan.group_links:
+        out.append(f"Done: {g}" if applied else f"Would: {g}")
     out.extend(plan.notes)
     if not plan.has_work:
         out.append("Nothing to fix.")

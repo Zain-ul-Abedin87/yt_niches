@@ -13,22 +13,28 @@ on that before registering the server. The privacy policy page discloses it.
 
 | Tool | Type | What it does |
 |---|---|---|
-| `list_tracked_channels` | read | Stored channels with their latest raw observation and collection time |
+| `list_research_groups` | read | Your research groups and the channels you linked to each, with role and reason |
+| `list_tracked_channels` | read | Stored channels with their latest raw observation, collection time and research groups (`group`, `limit`, `offset`) |
 | `get_channel_profile` | read | Identity, classification, your profile text, relationships |
 | `get_reference_channel_profile` | read | External creative/thumbnail/inspiration references (never your own channels) |
 | `get_recent_channel_uploads` | read | Stored uploads, raw views with collection time |
 | `get_video_metadata` | read | Title, description, tags, dates, duration as stored |
 | `get_video_snapshots` | read | Dated raw statistics for one video |
 | `get_channel_observations` | read | Dated raw observations for one channel (30 days max) |
-| `list_emerging_channels` | read | Discovered channels with query, position and date evidence |
+| `list_emerging_channels` | read | Discovered channels with query, position and date evidence, first/latest discovery, review stage, labels, groups and market context (`group`, `label`, `method`, `region`, `limit`, `offset`) |
+| `get_channel_discovery_history` | read | Every discovery of one channel and every review change, never overwritten |
+| `get_content_gaps` | read | One group's open topics and whether your uploads in that same group match each search |
 | `search_public_videos` | read | Searches videos **already stored** locally (no quota) |
-| `get_saved_research_topics` | read | Topics, their search and notes |
-| `list_discovery_queries` | read | Your stored searches and their ids |
+| `get_saved_research_topics` | read | Topics, their group, their search and notes (`group`, `limit`, `offset`) |
+| `list_discovery_queries` | read | Your stored searches, their ids and group (`group`, `limit`, `offset`) |
 | `compare_search_markets` | read | Latest results of one of your searches in each market it was saved for (no quota) |
 | `get_quota_status` | read | Today's units against your budgets (never the key) |
 | `create_research_note` | write | Saves a note marked `created_by=mcp` |
 | `discover_emerging_channels` | write, spends quota | Runs **your stored** searches (1 search unit each) |
-| `generate_research_report` | write | Builds a report from stored evidence |
+| `generate_research_report` | write | Builds a report from stored evidence (`group`: one group, or `all` with each group in its own section) |
+
+List tools (since Phase 2, 2026-12-15) return `{context, items, paging, sources, limitations}` instead of a bare list.
+`group` defaults to `all`; `all` keeps every item's group labels and never adds groups together.
 
 - **Read-only by default.** The three write tools refuse until you set `YTI_MCP_ALLOW_WRITES=true`
   in `.env` and restart Claude Code.

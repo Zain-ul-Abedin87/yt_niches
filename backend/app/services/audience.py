@@ -223,3 +223,48 @@ def purge_old_comments(session: Session, retention_days: int) -> int:
         session.execute(delete(CommentFetch).where(CommentFetch.id.in_(chunk))
                         .execution_options(synchronize_session="fetch"))
     return n
+
+
+@dataclass
+class GroupAudience:
+    """Questions for one research group, grouped channel -> video. No names, no counts of people."""
+    heading: str
+    group: object | None
+    channels: list[tuple[object, list[VideoQuestions]]] = field(default_factory=list)
+
+
+def _dedupe(questions: list[AudienceQuestion]) -> list[AudienceQuestion]:
+    seen, out = set(), []
+    for q in questions:
+        key = " ".join((q.text or "").lower().split())
+        if key and key not in seen:
+            seen.add(key)
+            out.append(q)
+    return out
+
+
+def questions_by_group(session: Session, group=None) -> list[GroupAudience]:
+    """Stored audience questions, kept apart by research group, then channel, then video.
+
+    A video belongs to the groups its channel is linked to (owned, competitor, reference or
+    research). Videos of channels in no group go under "Not in any research group" when all
+    research is shown. Identical question text on the same video is listed once.
+    """
+    from . import groups as G
+    vids = list(dict.fromkeys(session.scalars(select(CommentFetch.youtube_video_id).order_by(
+        CommentFetch.fetched_at.desc()))))
+    rows = [vq for vq in questions_for_videos(session, vids) if vq.fetch is not None and vq.video is not None]
+    for vq in rows:
+        vq.questions = _dedupe(vq.questions)
+    links = G.links_of(session, {vq.video.channel_id for vq in rows})
+    out = []
+    for heading, g in G.scope_sections(session, group):
+        by_channel: dict[int, list[VideoQuestions]] = {}
+        for vq in rows:
+            ls = links.get(vq.video.channel_id, [])
+            if (g is None and not ls) or (g is not None and any(l.group_id == g.id for l in ls)):
+                by_channel.setdefault(vq.video.channel_id, []).append(vq)
+        chans = [(vq_list[0].video.channel, vq_list) for vq_list in by_channel.values()]
+        chans.sort(key=lambda t: (t[0].title or "").lower())
+        out.append(GroupAudience(heading, g, chans))
+    return out

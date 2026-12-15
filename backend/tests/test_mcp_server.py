@@ -61,10 +61,10 @@ def test_tool_list_matches_and_has_no_sql_tool():
 
 def test_read_tools_return_raw_data(session, client, fake):
     _seed(session, client, fake)
-    chans = _payload(asyncio.run(_call("list_tracked_channels")))
+    chans = _payload(asyncio.run(_call("list_tracked_channels")))["items"]
     assert {c["youtube_channel_id"] for c in chans} == {OWN, A}
     assert all("collected_at" in c["latest_observation"] for c in chans)
-    em = _payload(asyncio.run(_call("list_emerging_channels")))
+    em = _payload(asyncio.run(_call("list_emerging_channels")))["items"]
     assert em[0]["youtube_channel_id"] == A and "not yet sufficient" in em[0]["evidence_statement"]
     assert em[0]["search_hits"][0]["query"] == "lever action"
     prof = _payload(asyncio.run(_call("get_channel_profile", {"channel": "@mine"})))
@@ -75,7 +75,7 @@ def test_read_tools_return_raw_data(session, client, fake):
     assert snaps[0]["view_count"] == 120
     assert _payload(asyncio.run(_call("search_public_videos", {"text": "AAAAAAAAAA1"})))[0]["title"]
     assert _payload(asyncio.run(_call("get_channel_observations", {"channel": A})))
-    assert _payload(asyncio.run(_call("list_discovery_queries")))[0]["query"] == "lever action"
+    assert _payload(asyncio.run(_call("list_discovery_queries")))["items"][0]["query"] == "lever action"
     missing = asyncio.run(_call("get_video_metadata", {"video_id": "nope"}))
     assert missing.is_error
 
@@ -134,5 +134,5 @@ def test_real_stdio_connection(tmp_path):
             return tools, chans, quota
     tools, chans, quota = asyncio.run(run())
     assert tools == set(TOOL_NAMES)
-    assert _payload(chans) == []
+    assert _payload(chans)["items"] == []
     assert _payload(quota)["writes_enabled"] is False

@@ -13,7 +13,7 @@ import html
 import re
 from datetime import date, timedelta
 from pathlib import Path
-from urllib.parse import quote
+from urllib.parse import quote, urlencode
 
 from fastapi import APIRouter, Depends, Form, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
@@ -34,6 +34,7 @@ from .services.discovery import (
     hits_for_query, latest_featured_check, list_emerging, niche_names, run_discovery, search_stored_videos,
 )
 from .services.charts import channel_charts
+from .services import groups as G
 from .services.setup_status import next_step, setup_steps
 from .services.suggestions import (
     SEARCH_DEFAULTS, all_suggestions, hidden_ids, set_hidden, approve as approve_suggestions, meta as suggestion_meta,
@@ -68,8 +69,9 @@ templates.env.tests["weburl"] = is_web_url  # {% if url is weburl %}: only http(
 NAV_GROUPS = [
     ("Start", [("/start", "Start here"), ("/", "Overview")]),
     ("Your channels", [("/my-channels", "My Channels"), ("/competitors", "Competitors"),
-                       ("/suggestions", "Suggestions")]),
+                       ("/suggestions", "Suggestions"), ("/groups", "Research groups")]),
     ("Find ideas", [("/emerging", "Emerging Channels"), ("/videos", "Video Research"), ("/topics", "Topic Research"),
+                    ("/audience", "Audience questions"),
                     ("/keywords", "Keyword Research"), ("/trends", "Trends")]),
     ("Your work", [("/saved", "Saved Research"), ("/creative", "Creative References"), ("/reports", "Reports")]),
     ("System", [("/automation", "Automation"), ("/quota", "API Quota"), ("/settings", "Settings")]),
@@ -91,6 +93,10 @@ PAGE_HELP = {
                  "YouTube gives no search volume, so none is shown.",
     "/trends": "Recent videos from the channels you track, newest first.",
     "/saved": "Notes and research you saved for later.",
+    "/groups": "Research groups keep niches apart. Your survival channels and FuturesTech never share "
+               "competitors, gaps or reports. Link a channel to a group here.",
+    "/audience": "Questions viewers asked in comments on videos you collected, kept apart by research group, "
+                 "channel and video. No names, no counts.",
     "/creative": "Channels you keep for ideas on style, thumbnails or editing, not as competitors.",
     "/reports": "Written summaries the tool makes from stored data. Reports older than 30 days are deleted.",
     "/automation": "The daily run: what it does, when it last ran, and a button to run it now.",
@@ -109,6 +115,17 @@ def page_help(path: str) -> str:
 
 
 LABELS = {c: c.replace("_", " ").capitalize() for c in CLASSIFICATIONS}
+G_METHODS = ("search", "featured", "suggestion", "manual", "legacy")
+G_LABELS = ("newly_discovered", "pending_review", "small_channel", "established_channel", "potential_emerging",
+            "not_relevant")
+
+
+def _report_group(r) -> str | None:
+    import json as _json
+    try:
+        return _json.loads(r.params_json or "{}").get("group")
+    except ValueError:
+        return None
 COMPETITOR_GROUPS = ("direct_competitor", "niche_competitor", "emerging_competitor")
 REFERENCE_GROUPS = ("creative_reference", "thumbnail_reference", "inspiration")
 
@@ -184,9 +201,26 @@ def _back(path: str, msg: str | None = None) -> RedirectResponse:
     return RedirectResponse(f"{path}{sep}msg={quote(msg[:300])}" if msg else path, status_code=303)
 
 
+GROUP_COOKIE = "yti_group"
+
+
+def _scope(request: Request, session: Session):
+    """The research group this page shows: ?group= wins, then the saved choice, else all research."""
+    raw = request.query_params.get("group")
+    if raw is None:
+        raw = request.cookies.get(GROUP_COOKIE, "")
+    try:
+        return G.resolve_scope(session, raw or None)
+    except G.GroupError:
+        return None
+
+
 def _page(request: Request, template: str, ctx: dict, session: Session) -> HTMLResponse:
     unread = session.scalars(select(Alert).where(Alert.read_at.is_(None)).order_by(Alert.created_at.desc())).first()
-    base = {"nav": NAV, "nav_groups": NAV_GROUPS, "help": page_help(request.url.path), "path": request.url.path, "msg": request.query_params.get("msg"),
+    G.ensure_default_groups(session)
+    cur = ctx.get("current_group", _scope(request, session))
+    base = {"groups": G.list_groups(session), "current_group": cur,
+            "group_slug": cur.slug if cur is not None else G.SCOPE_ALL, "nav": NAV, "nav_groups": NAV_GROUPS, "help": page_help(request.url.path), "path": request.url.path, "msg": request.query_params.get("msg"),
             "labels": LABELS, "has_key": bool(get_settings().youtube_api_key), "has_unread": unread is not None,
             "db_path": _db_path(session), "page_help_all": PAGE_HELP}
     return templates.TemplateResponse(request, template, base | ctx)
@@ -227,27 +261,32 @@ router = APIRouter()
 @router.get("/", response_class=HTMLResponse)
 def overview(request: Request, session: Session = Depends(get_session)):
     q = build_quota()
+    grp = _scope(request, session)
     return _page(request, "overview.html", {
         "alerts": session.scalars(select(Alert).order_by(Alert.created_at.desc()).limit(20)).all(),
-        "owned": session.scalars(select(Channel).where(Channel.is_owned.is_(True)).order_by(Channel.title)).all(),
+        "owned": G.owned_channels(session, grp),
         "discovered": session.scalars(select(Channel).where(Channel.tracking_status == "discovered")
                                       .order_by(Channel.discovered_at.desc()).limit(10)).all(),
         "jobs": session.scalars(select(ResearchJob).order_by(ResearchJob.id.desc()).limit(10)).all(),
         "reports": session.scalars(select(Report).order_by(Report.created_at.desc()).limit(5)).all(),
         "quota": {b: {"used": q.used_today(b), "budget": q.budgets[b]} for b in q.budgets},
-        "stats": _overview_stats(session),
+        "stats": _overview_stats(session, grp),
     }, session)
 
 
-def _overview_stats(session: Session) -> list[dict]:
-    """Counts of rows in this tool's own database, for the tiles at the top of Overview."""
+def _overview_stats(session: Session, grp=None) -> list[dict]:
+    """Counts of rows in this tool's own database, for the tiles at the top of Overview.
+    With a research group selected, every count is for that group only (never a cross-group total)."""
     def count(stmt) -> int:
         return session.scalar(select(func.count()).select_from(stmt.subquery())) or 0
 
-    owned = count(select(Channel.id).where(Channel.is_owned.is_(True)))
-    rivals = count(select(Channel.id).where(Channel.classification.in_(COMPETITOR_GROUPS)))
-    searches = count(select(DiscoveryQuery.id))
-    waiting = count(select(Channel.id).where(Channel.tracking_status == "discovered"))
+    owned = len(G.owned_channels(session, grp))
+    rivals = len(G.competitor_channels(session, grp)) if grp is not None else \
+        count(select(Channel.id).where(Channel.classification.in_(COMPETITOR_GROUPS)))
+    qs = select(DiscoveryQuery.id)
+    searches = count(qs.where(DiscoveryQuery.group_id == grp.id) if grp is not None else qs)
+    ws = select(Channel.id).where(Channel.tracking_status == "discovered")
+    waiting = count(ws.where(G.research_member(grp)) if grp is not None else ws)
     unread = count(select(Alert.id).where(Alert.read_at.is_(None)))
     new_suggestions = sum(1 for s in all_suggestions(session) if s.state == "new")
     return [
@@ -286,9 +325,11 @@ def suggestions_page(request: Request, show_hidden: int = 0, session: Session = 
 
 @router.get("/my-channels", response_class=HTMLResponse)
 def my_channels(request: Request, session: Session = Depends(get_session)):
-    chans = session.scalars(select(Channel).where(Channel.is_owned.is_(True)).order_by(Channel.added_at)).all()
+    grp = _scope(request, session)
+    chans = G.owned_channels(session, grp)
+    links = G.links_of(session, [c.id for c in chans])
     return _page(request, "my_channels.html", {
-        "channels": chans, "profiles": {c.id: get_profile(session, c.id) for c in chans},
+        "channels": chans, "links": links, "group_names": {g.id: g.name for g in G.list_groups(session)}, "profiles": {c.id: get_profile(session, c.id) for c in chans},
         "jobs": session.scalars(select(ResearchJob).order_by(ResearchJob.id.desc()).limit(10)).all(),
     }, session)
 
@@ -344,10 +385,17 @@ def _audience_ctx(session: Session, vids: list[str]) -> dict:
 
 @router.get("/competitors", response_class=HTMLResponse)
 def competitors(request: Request, session: Session = Depends(get_session)):
-    groups = {g: session.scalars(select(Channel).where(Channel.classification == g).order_by(Channel.title)).all()
-              for g in COMPETITOR_GROUPS}
-    return _page(request, "competitors.html", {"groups": groups, "latest": _latest_snapshot,
-                                               "niches": niche_names(session)}, session)
+    """Competitors per research group. "All" keeps each group as its own section, no combined totals."""
+    grp = _scope(request, session)
+    sections = []
+    for heading, g in G.scope_sections(session, grp, include_unassigned=False):
+        chans = [c for c in G.competitor_channels(session, g) if c.classification in COMPETITOR_GROUPS]
+        links = G.links_of(session, [c.id for c in chans])
+        sections.append((heading, g, {k: [c for c in chans if c.classification == k] for k in COMPETITOR_GROUPS},
+                         {c.id: next((l for l in links[c.id] if l.group_id == g.id), None) for c in chans}))
+    unassigned = [c for c in G.unassigned_competitors(session) if c.classification in COMPETITOR_GROUPS]
+    return _page(request, "competitors.html", {"sections": sections, "unassigned": unassigned,
+                                               "latest": _latest_snapshot, "niches": niche_names(session)}, session)
 
 
 @router.get("/compare", response_class=HTMLResponse)
@@ -372,9 +420,26 @@ def compare(request: Request, ids: list[str] = Query(default=[]), uploads: int =
 
 @router.get("/emerging", response_class=HTMLResponse)
 def emerging(request: Request, niche: str = "", status: str = "", created_after: str = "",
-             uploaded_after: str = "", session: Session = Depends(get_session)):
+             uploaded_after: str = "", method: str = "", region: str = "", label: str = "",
+             classification: str = "", candidate: str = "", found_after: str = "", found_before: str = "",
+             subs_min: str = "", subs_max: str = "", history: str = "", page: int = 1,
+             session: Session = Depends(get_session)):
+    grp = _scope(request, session)
+    per_page = 50
+    page = max(1, page)
+    try:
+        smin, smax = _opt_int(subs_min, "Subscribers from"), _opt_int(subs_max, "Subscribers to")
+    except ValueError:
+        smin = smax = None
     views = list_emerging(session, niche=niche or None, status=status or None,
-                          created_on_or_after=_date(created_after), uploaded_on_or_after=_date(uploaded_after))
+                          created_on_or_after=_date(created_after), uploaded_on_or_after=_date(uploaded_after),
+                          group=grp, method=method or None, region=region or None, label=label or None,
+                          classification=classification or None, candidate_niche=candidate or None,
+                          discovered_on_or_after=_date(found_after), discovered_on_or_before=_date(found_before),
+                          subscribers_min=smin, subscribers_max=smax, history=history or None,
+                          limit=per_page + 1, offset=(page - 1) * per_page)
+    has_more = len(views) > per_page
+    views = views[:per_page]
     n_tracked = len(session.scalars(select(Channel.id).where(
         Channel.discovered_at.is_not(None), Channel.is_owned.is_(False), Channel.tracking_status == "tracked")).all())
     s = get_settings()
@@ -383,7 +448,12 @@ def emerging(request: Request, niche: str = "", status: str = "", created_after:
         "tracking_units": tracking_quota_estimate(n_tracked, s.recent_uploads_per_channel),
         "quota_budget": s.daily_quota_budget,
         "views": views, "niches": niche_names(session), "f": {"niche": niche, "status": status,
-        "created_after": created_after, "uploaded_after": uploaded_after},
+        "created_after": created_after, "uploaded_after": uploaded_after, "method": method, "region": region,
+        "label": label, "classification": classification, "candidate": candidate, "found_after": found_after,
+        "found_before": found_before, "subs_min": subs_min, "subs_max": subs_max, "history": history},
+        "page": page, "has_more": has_more, "page_url": lambda n: "/emerging?" + urlencode(
+            [(k, v) for k, v in request.query_params.multi_items() if k != "page"] + [("page", n)]), "methods": G_METHODS, "review_labels": G_LABELS,
+        "label_text": G.LABEL_TEXT, "roles": G.GROUP_ROLES_EXTERNAL,
         "classifications": [c for c in CLASSIFICATIONS if c != "owned"],
         "created_presets": [(n, (utcnow().date() - timedelta(days=n)).isoformat()) for n in (30, 90, 365)],
     }, session)
@@ -430,15 +500,20 @@ def ui_video_search(query_text: str = Form(...), niche: str = Form(""), region_c
 
 @router.get("/topics", response_class=HTMLResponse)
 def topics(request: Request, session: Session = Depends(get_session)):
+    grp = _scope(request, session)
+    stmt = select(ResearchTopic).order_by(ResearchTopic.created_at.desc())
+    if grp is not None:
+        stmt = stmt.where(ResearchTopic.group_id == grp.id)
     return _page(request, "topics.html", {
-        "topics": session.scalars(select(ResearchTopic).order_by(ResearchTopic.created_at.desc())).all(),
+        "topics": session.scalars(stmt).all(),
         "niches": niche_names(session)}, session)
 
 
 @router.get("/topics/gaps", response_class=HTMLResponse)
 def topic_gaps(request: Request, session: Session = Depends(get_session)):
     """Open topics: for each search, your stored uploads that contain all of its words (or none)."""
-    return _page(request, "topic_gaps.html", {"overview": gaps_overview(session)}, session)
+    grp = _scope(request, session)
+    return _page(request, "topic_gaps.html", {"overview": gaps_overview(session, grp)}, session)
 
 
 @router.get("/topics/{topic_id}", response_class=HTMLResponse)
@@ -457,8 +532,12 @@ def topic_page(request: Request, topic_id: int, session: Session = Depends(get_s
 
 @router.get("/keywords", response_class=HTMLResponse)
 def keywords(request: Request, session: Session = Depends(get_session)):
+    grp = _scope(request, session)
+    stmt = select(DiscoveryQuery).order_by(DiscoveryQuery.created_at.desc())
+    if grp is not None:
+        stmt = stmt.where(DiscoveryQuery.group_id == grp.id)
     return _page(request, "keywords.html", {
-        "queries": session.scalars(select(DiscoveryQuery).order_by(DiscoveryQuery.created_at.desc())).all(),
+        "queries": session.scalars(stmt).all(),
         "niches": niche_names(session), "schedules": SCHEDULES, "market_groups": MARKET_GROUPS,
         "market_searches": market_search_texts(session)}, session)
 
@@ -526,8 +605,12 @@ def saved(request: Request, kind: str = "", session: Session = Depends(get_sessi
 
 @router.get("/creative", response_class=HTMLResponse)
 def creative(request: Request, session: Session = Depends(get_session)):
-    chans = session.scalars(select(Channel).where(Channel.classification.in_(REFERENCE_GROUPS))
-                            .order_by(Channel.classification, Channel.title)).all()
+    grp = _scope(request, session)
+    stmt = select(Channel).where(Channel.classification.in_(REFERENCE_GROUPS), Channel.is_owned.is_(False))
+    if grp is not None:
+        stmt = stmt.where(G.in_group(grp, ("reference",)))
+    chans = [c for c in session.scalars(stmt.order_by(Channel.classification, Channel.title))
+             if not G.is_owners_channel(c)]
     vids = {c.id: session.scalars(select(Video).where(Video.channel_id == c.id)
                                   .order_by(Video.published_at.desc()).limit(24)).all() for c in chans}
     return _page(request, "creative.html", {"chans": chans, "vids": vids,
@@ -536,8 +619,12 @@ def creative(request: Request, session: Session = Depends(get_session)):
 
 @router.get("/reports", response_class=HTMLResponse)
 def reports(request: Request, session: Session = Depends(get_session)):
+    grp = _scope(request, session)
+    rows = session.scalars(select(Report).order_by(Report.created_at.desc()).limit(300)).all()
+    if grp is not None:
+        rows = [r for r in rows if _report_group(r) in (grp.slug, None)]
     return _page(request, "reports.html", {
-        "reports": session.scalars(select(Report).order_by(Report.created_at.desc()).limit(100)).all(),
+        "reports": rows[:100], "report_group": _report_group,
         "types": {k: v for k, v in REPORT_TYPES.items() if k != "topic"}}, session)
 
 
@@ -624,12 +711,17 @@ def ui_privacy_accept(session: Session = Depends(get_session)):
 # ---- form handlers ---------------------------------------------------------------
 @router.post("/ui/competitors")
 def ui_add_competitor(url: str = Form(...), classification: str = Form("niche_competitor"),
-                      niche_label: str = Form(""), session: Session = Depends(get_session)):
+                      niche_label: str = Form(""), group: str = Form(""), session: Session = Depends(get_session)):
     from .services.channels import add_external_channel
     target = "/creative" if classification in REFERENCE_GROUPS else "/competitors"
     try:
+        grp = G.resolve_scope(session, group or None)
         ch, created = add_external_channel(session, build_client(), url, classification=classification,
                                            niche_label=_opt(niche_label), track=True)
+        if grp is not None:
+            G.link_channel(session, ch, grp, G.CLASSIFICATION_ROLE.get(classification, "competitor"),
+                           reason="You added it on the Competitors page")
+            session.commit()
         return _back(target, f"{'Added' if created else 'Updated'}: {ch.title} ({ch.youtube_channel_id})")
     except Exception as exc:
         session.rollback()
@@ -637,10 +729,11 @@ def ui_add_competitor(url: str = Form(...), classification: str = Form("niche_co
 
 
 @router.post("/ui/channels/{channel_id}/classify")
-def ui_classify(channel_id: int, classification: str = Form(...), back: str = Form(""),
-                session: Session = Depends(get_session)):
+def ui_classify(channel_id: int, classification: str = Form(...), back: str = Form(""), group: str = Form(""),
+                reason: str = Form(""), session: Session = Depends(get_session)):
     try:
-        ch = classify_channel(session, channel_id, classification)
+        ch = classify_channel(session, channel_id, classification, group=G.resolve_scope(session, group or None),
+                              reason=_opt(reason))
         msg = f"{ch.title}: marked as {LABELS[classification].lower()}"
     except Exception as exc:
         session.rollback()
@@ -740,9 +833,11 @@ def ui_add_note(body: str = Form(...), subject_type: str = Form("general"), subj
 def ui_add_query(query_text: str = Form(...), niche: str = Form(""), region_code: str = Form(""),
                  relevance_language: str = Form(""), published_within_days: str = Form(""),
                  max_results: int = Form(25), order: str = Form("relevance"), schedule: str = Form("manual"),
-                 video_duration: str = Form("any"), run_now: str = Form(""), session: Session = Depends(get_session)):
+                 video_duration: str = Form("any"), run_now: str = Form(""), group: str = Form(""),
+                 session: Session = Depends(get_session)):
     try:
         q, created = add_query(session, query_text, niche=_opt(niche), region_code=_opt(region_code),
+                               group=G.resolve_scope(session, group or None),
                                relevance_language=_opt(relevance_language),
                                published_within_days=_opt_int(published_within_days, "Published within (days)") or None,
                                max_results=max_results, order=order, schedule=schedule,
@@ -838,9 +933,10 @@ def ui_update_query(query_id: int, schedule: str = Form(...), enabled: str = For
 
 @router.post("/ui/topics")
 def ui_add_topic(title: str = Form(...), query_text: str = Form(""), niche: str = Form(""),
-                 description: str = Form(""), session: Session = Depends(get_session)):
+                 description: str = Form(""), group: str = Form(""), session: Session = Depends(get_session)):
     try:
-        t = create_topic(session, title, niche=_opt(niche), query_text=_opt(query_text), description=_opt(description))
+        t = create_topic(session, title, niche=_opt(niche), query_text=_opt(query_text), description=_opt(description),
+                         group=G.resolve_scope(session, group or None))
         session.commit()
         return _back(f"/topics/{t.id}", "Topic saved. Run its search to collect evidence (1 search unit).")
     except Exception as exc:
@@ -1003,9 +1099,9 @@ def ui_topic_brief(topic_id: int, session: Session = Depends(get_session)):
 
 
 @router.post("/ui/reports")
-def ui_build_report(report_type: str = Form(...), session: Session = Depends(get_session)):
+def ui_build_report(report_type: str = Form(...), group: str = Form(""), session: Session = Depends(get_session)):
     try:
-        r = build_report(session, report_type)
+        r = build_report(session, report_type, group=G.resolve_scope(session, group or None))
         session.commit()
         return _back(f"/reports/{r.id}", "Report built")
     except Exception as exc:
@@ -1034,3 +1130,129 @@ def ui_daily(session: Session = Depends(get_session)):
         session.rollback()
         msg = f"Daily run failed: {exc}"
     return _back("/automation", msg)
+
+
+# ---- research groups (Phase 2) -------------------------------------------------------
+@router.post("/ui/group")
+def ui_set_group(group: str = Form("all"), back: str = Form("/"), session: Session = Depends(get_session)):
+    """Remember which research group the dashboard shows. 'all' keeps every group apart, side by side."""
+    try:
+        g = G.resolve_scope(session, group or None)
+    except G.GroupError as exc:
+        return _back(back or "/", str(exc))
+    target = _local_path(back, "/")
+    # A ?group= in the page address would win over the saved choice, so drop it.
+    target = re.sub(r"([?&])group=[^&]*&?", r"\1", target).rstrip("?&") or "/"
+    resp = RedirectResponse(target, status_code=303)
+    resp.set_cookie(GROUP_COOKIE, g.slug if g else G.SCOPE_ALL, max_age=365 * 86400, samesite="lax", httponly=True)
+    return resp
+
+
+@router.get("/groups", response_class=HTMLResponse)
+def groups_page(request: Request, session: Session = Depends(get_session)):
+    G.ensure_default_groups(session)
+    rows = []
+    for g in G.list_groups(session):
+        members = list(session.scalars(select(Channel).where(G.in_group(g)).order_by(Channel.title)))
+        links = G.links_of(session, [c.id for c in members])
+        rows.append((g, [(c, next(l for l in links[c.id] if l.group_id == g.id)) for c in members]))
+    plan = G.plan_owned_links(session)
+    return _page(request, "groups.html", {
+        "rows": rows, "roles": G.GROUP_ROLES_EXTERNAL, "plan": plan,
+        "unassigned": G.unassigned_competitors(session),
+        "channels": [c for c in session.scalars(select(Channel).where(Channel.is_owned.is_(False))
+                                                .order_by(Channel.title)) if not G.is_owners_channel(c)],
+    }, session)
+
+
+@router.post("/ui/groups")
+def ui_create_group(slug: str = Form(...), name: str = Form(...), description: str = Form(""),
+                    session: Session = Depends(get_session)):
+    try:
+        g = G.create_group(session, slug.strip().lower(), name, _opt(description))
+        session.commit()
+        return _back("/groups", f"Research group added: {g.name}. No channel is in it until you link one.")
+    except Exception as exc:
+        session.rollback()
+        return _back("/groups", f"Group not added: {exc}")
+
+
+@router.post("/ui/groups/link")
+def ui_link_group(channel_id: int = Form(...), group: str = Form(...), role: str = Form("competitor"),
+                  reason: str = Form(""), back: str = Form("/groups"), session: Session = Depends(get_session)):
+    try:
+        ch = session.get(Channel, channel_id)
+        if ch is None:
+            raise G.GroupError("channel not found")
+        g = G.get_group(session, group)
+        G.link_channel(session, ch, g, role, reason=_opt(reason) or "You linked it on the Research groups page")
+        session.commit()
+        msg = f"{ch.title}: linked to {g.name} as {role}"
+    except Exception as exc:
+        session.rollback()
+        msg = f"Not linked: {exc}"
+    return _back(back or "/groups", msg)
+
+
+@router.post("/ui/groups/unlink")
+def ui_unlink_group(channel_id: int = Form(...), group: str = Form(...), back: str = Form("/groups"),
+                    session: Session = Depends(get_session)):
+    try:
+        ch = session.get(Channel, channel_id)
+        if ch is None:
+            raise G.GroupError("channel not found")
+        g = G.get_group(session, group)
+        done = G.unlink_channel(session, ch, g, reason="You removed it on the Research groups page")
+        session.commit()
+        msg = f"{ch.title}: removed from {g.name}" if done else f"{ch.title} wasn't in {g.name}"
+    except Exception as exc:
+        session.rollback()
+        msg = f"Not removed: {exc}"
+    return _back(back or "/groups", msg)
+
+
+@router.post("/ui/channels/{channel_id}/review-discovered")
+def ui_review_discovered(channel_id: int, group: str = Form(""), role: str = Form(""),
+                         labels: list[str] = Form(default=[]), candidate_niche: str = Form(""),
+                         candidate_subniche: str = Form(""), reason: str = Form(""), back: str = Form("/emerging"),
+                         session: Session = Depends(get_session)):
+    """Your review of a discovered channel: group, role, labels, candidate niche. Nothing else sets these."""
+    try:
+        ch = session.get(Channel, channel_id)
+        if ch is None:
+            raise G.GroupError("channel not found")
+        current = set(G.labels_of(session, [ch.id])[ch.id]) - set(G.AUTO_LABELS)
+        wanted = {lab for lab in labels if lab in G_LABELS and lab not in G.AUTO_LABELS}
+        g = G.resolve_scope(session, group or None)
+        ch = G.review_discovered(session, channel_id, group=g, role=_opt(role) if g else None,
+                                 add_labels=sorted(wanted - current), remove_labels=sorted(current - wanted),
+                                 candidate_niche=candidate_niche, candidate_subniche=candidate_subniche,
+                                 reason=_opt(reason))
+        session.commit()
+        msg = f"{ch.title}: review saved" + (f", linked to {g.name}" if g else "")
+    except Exception as exc:
+        session.rollback()
+        msg = f"Review not saved: {exc}"
+    return _back(back or "/emerging", msg)
+
+
+@router.get("/channels/{channel_id}/history", response_class=HTMLResponse)
+def channel_history(request: Request, channel_id: int, session: Session = Depends(get_session)):
+    ch = session.get(Channel, channel_id)
+    if ch is None:
+        return _back("/", "Channel not found")
+    events = G.discovery_history(session, channel_id)
+    return _page(request, "channel_history.html", {
+        "ch": ch, "events": events, "reviews": G.history(session, channel_id),
+        "links": G.links_of(session, [ch.id])[ch.id], "labels": G.labels_of(session, [ch.id])[ch.id],
+        "label_text": G.LABEL_TEXT, "market": G.market_context(ch, events),
+        "group_names": {g.id: g.name for g in G.list_groups(session)}}, session)
+
+
+@router.get("/audience", response_class=HTMLResponse)
+def audience_page(request: Request, session: Session = Depends(get_session)):
+    from .services.audience import questions_by_group
+    grp = _scope(request, session)
+    return _page(request, "audience.html", {"sections": questions_by_group(session, grp),
+                                            "comment_link": comment_link,
+                                            "questions_on": get_settings().audience_questions_enabled}, session)

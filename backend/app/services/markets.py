@@ -76,13 +76,14 @@ def add_market_queries(
     session: Session, query_text: str, markets: str | list[str] | None = None, *,
     language: str | None = "en", niche: str | None = None, published_within_days: int | None = 30,
     max_results: int = 25, order: str = "relevance", schedule: str = "manual",
+    group: str | int | None = None,
 ) -> list[tuple[DiscoveryQuery, bool]]:
     """Store the same typed search once per market. Returns [(query, created)] in market order.
     A market that already has this search keeps its existing settings."""
     codes = parse_markets(markets)
     return [add_query(session, query_text, niche=niche, region_code=code, relevance_language=language,
                       published_within_days=published_within_days, max_results=max_results,
-                      order=order, schedule=schedule) for code in codes]
+                      order=order, schedule=schedule, group=group) for code in codes]
 
 
 def search_cost(n_markets: int) -> str:

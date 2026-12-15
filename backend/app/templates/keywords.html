@@ -12,6 +12,7 @@
 <select name="order"><option value="relevance">relevance</option><option value="date">newest</option><option value="viewCount">YouTube's view-count order</option></select>
 <select name="video_duration"><option value="any">any length</option><option value="short">under 4 minutes</option><option value="medium">4 to 20 minutes</option><option value="long">over 20 minutes</option></select>
 <select name="schedule">{% for s in schedules %}<option>{{ s }}</option>{% endfor %}</select></div>
+<label>Research group <select name="group"><option value="">none (global discovery)</option>{% for g in groups %}<option value="{{ g.slug }}" {{ 'selected' if current_group and current_group.id == g.id else '' }}>{{ g.name }}</option>{% endfor %}</select></label>
 <div class="row"><button>Save</button><button name="run_now" value="1">Save and run now (1 search unit)</button></div></form>
 <h2>Same search in several markets</h2>
 <p class="muted">Each market is stored as its own search with YouTube's regionCode filter, so you can see what search returns in the UK or Austria next to the US or Germany. It shows search results, not audience location or demand. Language only tells YouTube which language to prefer; it doesn't filter.</p>

@@ -109,90 +109,129 @@ def _missing(extra: list[str]) -> list[str]:
 
 
 # ---- report builders --------------------------------------------------------
-def emerging_discovery_report(session: Session) -> Report:
-    prev = _previous(session, "emerging_discovery")
+def _scope(session: Session, group):
+    from . import groups as G
+    grp = G.resolve_scope(session, group) if not hasattr(group, "slug") else group
+    return grp, (grp.slug if grp is not None else G.SCOPE_ALL)
+
+
+def _scope_line(grp) -> str:
+    if grp is None:
+        return "Scope: all research. Each research group is a separate section; nothing is totalled across groups."
+    return f"Scope: research group \"{grp.name}\" only."
+
+
+def emerging_discovery_report(session: Session, group=None) -> Report:
+    from . import groups as G
+    grp, key = _scope(session, group)
+    prev = _previous(session, "emerging_discovery", key)
     since, since_txt = _since_line(prev)
-    stmt = select(Channel).where(Channel.discovered_at.is_not(None), Channel.tracking_status != "ignored")
-    chans = [c for c in session.scalars(stmt.order_by(Channel.discovered_at.desc()))
-             if since is None or _aware(c.discovered_at) > since]
-    lines = [f"# {REPORT_TYPES['emerging_discovery']}", "", SOURCE_LINE, "", since_txt, "",
-             "## Newly discovered channels"]
-    if not chans:
-        lines.append("- None.")
-    for c in chans:
-        obs = list(c.snapshots)
-        lines += [
-            f"### {_md(c.title)} ({c.handle or c.youtube_channel_id})",
-            f"- Channel: https://www.youtube.com/channel/{c.youtube_channel_id}",
-            f"- Niche: {c.niche_label or 'not set'} · review status: {c.tracking_status} · classification: {c.classification}",
-            f"- Discovered: {_fmt(c.discovered_at)} via {c.discovery_source or 'unknown'}",
-            f"- Channel created (YouTube snippet.publishedAt): {_fmt(c.channel_created_at)}",
-            f"- Latest observation: {_subs(obs[-1] if obs else None)}",
-            f"- Evidence status: {evidence_statement(c, obs)}",
-        ]
-        hits = session.scalars(select(DiscoveryHit).where(DiscoveryHit.youtube_channel_id == c.youtube_channel_id)
-                               .order_by(DiscoveryHit.observed_at.desc()).limit(5))
-        for h in hits:
-            lines.append(f"  - Found by \"{_md(h.query.query_text)}\" at position {h.result_position} on {_fmt(h.observed_at)}: "
-                         f"[{_md(h.video_title)}](https://www.youtube.com/watch?v={h.youtube_video_id}), "
-                         f"published {_fmt(h.video_published_at)}")
+    title = REPORT_TYPES["emerging_discovery"] + (f": {grp.name}" if grp else "")
+    lines = [f"# {title}", "", SOURCE_LINE, "", _scope_line(grp), "", since_txt]
+    for heading, g in G.scope_sections(session, grp):
+        stmt = select(Channel).where(Channel.discovered_at.is_not(None), Channel.tracking_status != "ignored",
+                                     Channel.is_owned.is_(False), G.research_member(g))
+        chans = [c for c in session.scalars(stmt.order_by(Channel.discovered_at.desc()))
+                 if not G.is_owners_channel(c) and (since is None or _aware(c.discovered_at) > since)]
+        lines += ["", f"## Newly discovered channels: {_md(heading)}"]
+        if not chans:
+            lines.append("- None.")
+        for c in chans:
+            obs = list(c.snapshots)
+            lines += [
+                f"### {_md(c.title)} ({c.handle or c.youtube_channel_id})",
+                f"- Channel: https://www.youtube.com/channel/{c.youtube_channel_id}",
+                f"- Candidate niche: {_md(c.candidate_niche) or 'not set'} · review status: {c.tracking_status} · "
+                f"classification: {c.classification}",
+                f"- Discovered: {_fmt(c.discovered_at)} via {c.discovery_source or 'unknown'}",
+                f"- Channel created (YouTube snippet.publishedAt): {_fmt(c.channel_created_at)}",
+                f"- Latest observation: {_subs(obs[-1] if obs else None)}",
+                f"- Evidence status: {evidence_statement(c, obs)}",
+                "- Growth status: unknown (derived metrics are off).",
+            ]
+            hits = session.scalars(select(DiscoveryHit).where(DiscoveryHit.youtube_channel_id == c.youtube_channel_id)
+                                   .order_by(DiscoveryHit.observed_at.desc()).limit(5))
+            for h in hits:
+                if g is not None and h.query.group_id not in (None, g.id):
+                    continue
+                lines.append(f"  - Found by \"{_md(h.query.query_text)}\" at position {h.result_position} on {_fmt(h.observed_at)}: "
+                             f"[{_md(h.video_title)}](https://www.youtube.com/watch?v={h.youtube_video_id}), "
+                             f"published {_fmt(h.video_published_at)}")
     lines += _missing(["Whether a discovered channel is growing: needs approved derived metrics (see above)."])
-    return _save(session, "emerging_discovery", REPORT_TYPES["emerging_discovery"], lines, {})
+    return _save(session, "emerging_discovery", title, lines, {"key": key, "group": key})
 
 
-def weekly_competitor_report(session: Session) -> Report:
-    prev = _previous(session, "weekly_competitor")
+def weekly_competitor_report(session: Session, group=None) -> Report:
+    from . import groups as G
+    grp, key = _scope(session, group)
+    prev = _previous(session, "weekly_competitor", key)
     since, since_txt = _since_line(prev)
-    chans = list(session.scalars(select(Channel).where(Channel.classification.in_(COMPETITOR_CLASSES))
-                                 .order_by(Channel.classification, Channel.title)))
-    lines = [f"# {REPORT_TYPES['weekly_competitor']}", "", SOURCE_LINE, "", since_txt, ""]
-    if not chans:
-        lines.append("No channels are classified as competitors yet. Classify channels on the Emerging Channels page.")
-    for c in chans:
-        obs = list(c.snapshots)
-        lines += ["", f"## {_md(c.title)} ({c.classification.replace('_', ' ')})",
-                  f"- Latest observation: {_subs(obs[-1] if obs else None)}"]
-        for rel in session.scalars(select(ChannelRelationship).where(ChannelRelationship.other_channel_id == c.id)):
-            owner = session.get(Channel, rel.owned_channel_id)
-            lines.append(f"- Marked as {rel.relationship_type.replace('_', ' ')} of {_md(owner.title) if owner else '?'}")
-        new = [v for v in session.scalars(select(Video).where(Video.channel_id == c.id)
-                                          .order_by(Video.published_at.desc()))
-               if since is None or _aware(v.first_seen_at) > since]
-        lines.append("- Videos first recorded in this period:" if new else "- No new videos recorded in this period.")
-        lines += [_video_line(session, v) for v in new[:25]]
-        if c.tracking_status != "tracked":
-            lines.append("  - Uploads are only collected for tracked channels; press Track to collect them daily.")
+    title = REPORT_TYPES["weekly_competitor"] + (f": {grp.name}" if grp else "")
+    lines = [f"# {title}", "", SOURCE_LINE, "", _scope_line(grp), "", since_txt]
+    sections = G.scope_sections(session, grp, include_unassigned=False)
+    if grp is None:
+        sections.append(("Competitors not yet in a research group", "unassigned"))
+    for heading, g in sections:
+        chans = G.unassigned_competitors(session) if g == "unassigned" else G.competitor_channels(session, g)
+        lines += ["", f"## {_md(heading)}"]
+        if not chans:
+            lines.append("No competitors linked to this research group yet. Link them on the Competitors page.")
+        for c in chans:
+            obs = list(c.snapshots)
+            lines += ["", f"### {_md(c.title)} ({c.classification.replace('_', ' ')})",
+                      f"- Latest observation: {_subs(obs[-1] if obs else None)}"]
+            if g not in (None, "unassigned"):
+                link = next((l for l in G.links_of(session, [c.id])[c.id] if l.group_id == g.id), None)
+                if link is not None:
+                    lines.append(f"- Linked as {link.role} because: {_md(link.reason) or 'no reason recorded'}")
+            for rel in session.scalars(select(ChannelRelationship).where(ChannelRelationship.other_channel_id == c.id)):
+                owner = session.get(Channel, rel.owned_channel_id)
+                lines.append(f"- Marked as {rel.relationship_type.replace('_', ' ')} of {_md(owner.title) if owner else '?'}")
+            new = [v for v in session.scalars(select(Video).where(Video.channel_id == c.id)
+                                              .order_by(Video.published_at.desc()))
+                   if since is None or _aware(v.first_seen_at) > since]
+            lines.append("- Videos first recorded in this period:" if new else "- No new videos recorded in this period.")
+            lines += [_video_line(session, v) for v in new[:25]]
+            if c.tracking_status != "tracked":
+                lines.append("  - Uploads are only collected for tracked channels; press Track to collect them daily.")
     lines += _missing(["Publishing patterns beyond the listed dates: not summarised (no derived statistics)."])
-    return _save(session, "weekly_competitor", REPORT_TYPES["weekly_competitor"], lines, {})
+    return _save(session, "weekly_competitor", title, lines, {"key": key, "group": key})
 
 
-def daily_research_report(session: Session) -> Report:
-    prev = _previous(session, "daily_research")
+def daily_research_report(session: Session, group=None) -> Report:
+    from . import groups as G
+    grp, key = _scope(session, group)
+    prev = _previous(session, "daily_research", key)
     since, since_txt = _since_line(prev)
-    lines = [f"# {REPORT_TYPES['daily_research']}", "", SOURCE_LINE, "", since_txt, "", "## Alerts (in-app only)"]
+    title = REPORT_TYPES["daily_research"] + (f": {grp.name}" if grp else "")
+    lines = [f"# {title}", "", SOURCE_LINE, "", _scope_line(grp), "", since_txt, "",
+             "## Alerts (in-app only, whole tool)"]
     alerts = [a for a in session.scalars(select(Alert).order_by(Alert.created_at.desc()))
               if since is None or _aware(a.created_at) > since]
     lines += [f"- {_fmt(a.created_at)}: {a.message}" for a in alerts] or ["- None."]
-    lines += ["", "## Jobs run"]
+    lines += ["", "## Jobs run (whole tool)"]
     jobs = [j for j in session.scalars(select(ResearchJob).order_by(ResearchJob.started_at.desc()))
             if since is None or _aware(j.started_at) > since]
     lines += [f"- #{j.id} {j.job_type}: {j.status} ({_fmt(j.started_at)})"
               + (f"; errors: {j.error_summary.splitlines()[0]}" if j.error_summary else "") for j in jobs] or ["- None."]
-    lines += ["", "## Search results recorded (by query)"]
-    any_hits = False
-    for q in session.scalars(select(DiscoveryQuery).order_by(DiscoveryQuery.query_text)):
-        hits = [h for h in session.scalars(select(DiscoveryHit).where(DiscoveryHit.query_id == q.id)
-                                           .order_by(DiscoveryHit.observed_at.desc(), DiscoveryHit.result_position))
-                if since is None or _aware(h.observed_at) > since]
-        if hits:
-            any_hits = True
-            lines.append(f"### \"{_md(q.query_text)}\" ({q.region_code or 'any region'}, {q.relevance_language or 'any language'})")
-            lines += [f"- {h.result_position}. [{_md(h.video_title)}](https://www.youtube.com/watch?v={h.youtube_video_id}) "
-                      f"(published {_fmt(h.video_published_at)}, observed {_fmt(h.observed_at)})" for h in hits[:15]]
-    if not any_hits:
-        lines.append("- None.")
+    for heading, g in G.scope_sections(session, grp):
+        lines += ["", f"## {_md(heading)}: search results recorded (by query)"]
+        qstmt = select(DiscoveryQuery).order_by(DiscoveryQuery.query_text)
+        qstmt = qstmt.where(DiscoveryQuery.group_id == g.id) if g is not None else qstmt.where(DiscoveryQuery.group_id.is_(None))
+        any_hits = False
+        for q in session.scalars(qstmt):
+            hits = [h for h in session.scalars(select(DiscoveryHit).where(DiscoveryHit.query_id == q.id)
+                                               .order_by(DiscoveryHit.observed_at.desc(), DiscoveryHit.result_position))
+                    if since is None or _aware(h.observed_at) > since]
+            if hits:
+                any_hits = True
+                lines.append(f"### \"{_md(q.query_text)}\" ({q.region_code or 'any region'}, {q.relevance_language or 'any language'})")
+                lines += [f"- {h.result_position}. [{_md(h.video_title)}](https://www.youtube.com/watch?v={h.youtube_video_id}) "
+                          f"(published {_fmt(h.video_published_at)}, observed {_fmt(h.observed_at)})" for h in hits[:15]]
+        if not any_hits:
+            lines.append("- None.")
     lines += _missing([])
-    return _save(session, "daily_research", REPORT_TYPES["daily_research"], lines, {})
+    return _save(session, "daily_research", title, lines, {"key": key, "group": key})
 
 
 def topic_brief(session: Session, topic_id: int) -> Report:
@@ -220,7 +259,10 @@ def topic_brief(session: Session, topic_id: int) -> Report:
     search_lines = [f"- \"{_md(q.query_text)}\" ({q.region_code or 'any region'}, "
                     f"{q.relevance_language or 'any language'}, order={q.order}), last run "
                     f"{_fmt(q.last_run_at) if q.last_run_at else 'never'}" for q in searches]
+    from .topics import topic_group
+    tgrp = topic_group(session, topic)
     lines = [f"# {REPORT_TYPES['topic']}: {_md(topic.title)}", "",
+             f"Research group: {_md(tgrp.name) if tgrp else 'none (your uploads are not compared)'}", "",
              "Searches used:" if searches else "No search attached.", *search_lines, "", since_txt, "",
              "## Verified facts", "Claims checked against a primary source (entered by you, each with its source).",
              *note_lines("fact", "None recorded. Add a 'fact' note with a primary-source URL."),
@@ -322,14 +364,16 @@ BUILDERS = {
 }
 
 
-def build_report(session: Session, report_type: str, topic_id: int | None = None) -> Report:
+def build_report(session: Session, report_type: str, topic_id: int | None = None, group=None) -> Report:
     if report_type == "topic":
         if topic_id is None:
             raise ValueError("topic_id is required for a research brief")
         return topic_brief(session, topic_id)
     if report_type not in BUILDERS:
         raise ValueError(f"report_type must be one of {list(REPORT_TYPES)}")
-    return BUILDERS[report_type](session)
+    if report_type == "quota":
+        return quota_report(session)
+    return BUILDERS[report_type](session, group=group)
 
 
 __all__ = ["REPORT_TYPES", "build_report", "GROWTH_DISABLED"]

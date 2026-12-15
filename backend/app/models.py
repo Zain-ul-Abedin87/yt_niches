@@ -61,6 +61,10 @@ class Channel(Base):
     category_label: Mapped[str | None] = mapped_column(String(128))
     niche_label: Mapped[str | None] = mapped_column(String(128))
     target_markets: Mapped[str | None] = mapped_column(String(256))  # comma list e.g. "US,UK"
+    # Phase 2: the niche a discovered channel is a candidate for. Taken from the context of the
+    # owner's own search (its niche), never from the channel's name; confirmed or changed in review.
+    candidate_niche: Mapped[str | None] = mapped_column(String(128))
+    candidate_subniche: Mapped[str | None] = mapped_column(String(128))
 
     source_url: Mapped[str | None] = mapped_column(String(1024))
     added_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
@@ -178,8 +182,11 @@ class Niche(Base):
     name: Mapped[str] = mapped_column(String(128), unique=True)
     description: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    # Phase 2: the research group this niche belongs to (NULL = global research).
+    group_id: Mapped[int | None] = mapped_column(ForeignKey("research_groups.id", ondelete="SET NULL"), index=True)
 
     queries: Mapped[list[DiscoveryQuery]] = relationship(back_populates="niche")
+    group: Mapped[ResearchGroup | None] = relationship()
 
 
 class ChannelProfile(Base):
@@ -238,6 +245,8 @@ class DiscoveryQuery(Base):
     created_by: Mapped[str] = mapped_column(String(16), default="user")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     last_run_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Phase 2: optional research group. NULL = global research (no owned channel involved).
+    group_id: Mapped[int | None] = mapped_column(ForeignKey("research_groups.id", ondelete="SET NULL"), index=True)
 
     niche: Mapped[Niche | None] = relationship(back_populates="queries")
 
@@ -271,9 +280,12 @@ class ResearchTopic(Base):
     description: Mapped[str | None] = mapped_column(Text)
     status: Mapped[str] = mapped_column(String(16), default="open")  # open | parked | done
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    # Phase 2: optional research group. Coverage only compares this group's owned channels.
+    group_id: Mapped[int | None] = mapped_column(ForeignKey("research_groups.id", ondelete="SET NULL"), index=True)
 
     query: Mapped[DiscoveryQuery | None] = relationship()
     niche: Mapped[Niche | None] = relationship()
+    group: Mapped[ResearchGroup | None] = relationship()
 
 
 class TopicQuery(Base):
@@ -422,3 +434,103 @@ class AppSetting(Base):
     key: Mapped[str] = mapped_column(String(64), primary_key=True)
     value: Mapped[str | None] = mapped_column(Text)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+
+# ---- Research groups and discovery history (Phase 2, 2026-12-15) -----------------
+# All of these hold the owner's own words, YouTube IDs and our own dates only. No titles,
+# descriptions or statistics, so they are not purged by the 30-day rule (POLICY_COMPLIANCE
+# row 50a / Google question 10 cover keeping IDs).
+
+GROUP_ROLES = ("owned", "competitor", "reference", "research")
+DISCOVERY_METHODS = ("search", "featured", "suggestion", "manual", "legacy")
+# Labels a review can put on a discovered channel. "newly_discovered" and "pending_review" are set
+# automatically when discovery first meets a channel and removed by the owner's review.
+# Competitor and creative-reference status come from group links, and growth status is always
+# "unknown" while derived metrics are off, so those three are shown, not stored.
+REVIEW_LABELS = ("newly_discovered", "pending_review", "small_channel", "established_channel",
+                 "potential_emerging", "not_relevant")
+AUTO_LABELS = ("newly_discovered", "pending_review")
+
+
+class ResearchGroup(Base):
+    __tablename__ = "research_groups"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    slug: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    name: Mapped[str] = mapped_column(String(128))
+    description: Mapped[str | None] = mapped_column(Text)
+    created_by: Mapped[str] = mapped_column(String(16), default="user")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class ChannelGroupLink(Base):
+    """An explicit, owner-approved link between a channel and a research group.
+    Never inferred from a channel's name. Owned channels only ever have role 'owned'."""
+
+    __tablename__ = "channel_group_links"
+    __table_args__ = (UniqueConstraint("channel_id", "group_id", name="uq_channel_group"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    channel_id: Mapped[int] = mapped_column(ForeignKey("channels.id", ondelete="CASCADE"), index=True)
+    group_id: Mapped[int] = mapped_column(ForeignKey("research_groups.id", ondelete="CASCADE"), index=True)
+    role: Mapped[str] = mapped_column(String(16))  # owned | competitor | reference | research
+    reason: Mapped[str | None] = mapped_column(Text)
+    approved_by: Mapped[str] = mapped_column(String(16), default="user")  # user | migration | mcp
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    channel: Mapped[Channel] = relationship()
+    group: Mapped[ResearchGroup] = relationship()
+
+
+class DiscoveryEvent(Base):
+    """Append-only: one row each time discovery met a channel (per run and source).
+    Keeps the first and every later discovery, so earlier evidence is never overwritten."""
+
+    __tablename__ = "discovery_events"
+    __table_args__ = (Index("ix_discevent_channel_time", "channel_id", "observed_at"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    channel_id: Mapped[int] = mapped_column(ForeignKey("channels.id", ondelete="CASCADE"), index=True)
+    youtube_channel_id: Mapped[str] = mapped_column(String(64), index=True)
+    observed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+    method: Mapped[str] = mapped_column(String(16))  # search | featured | suggestion | manual | legacy
+    query_id: Mapped[int | None] = mapped_column(ForeignKey("discovery_queries.id", ondelete="SET NULL"), index=True)
+    query_text: Mapped[str | None] = mapped_column(String(256))  # the owner's typed words, kept if the query goes
+    source_detail: Mapped[str | None] = mapped_column(Text)  # endpoint and parameters, our own text
+    youtube_video_id: Mapped[str | None] = mapped_column(String(32))  # the video that led to it (ID only)
+    region_code: Mapped[str | None] = mapped_column(String(8))
+    relevance_language: Mapped[str | None] = mapped_column(String(16))
+    group_id: Mapped[int | None] = mapped_column(ForeignKey("research_groups.id", ondelete="SET NULL"), index=True)
+    candidate_niche: Mapped[str | None] = mapped_column(String(128))
+    was_new: Mapped[bool] = mapped_column(Boolean, default=False)  # first time the tool met this channel
+
+    group: Mapped[ResearchGroup | None] = relationship()
+
+
+class ChannelReviewEvent(Base):
+    """Classification and review history. A change adds a row; rows are never edited."""
+
+    __tablename__ = "channel_review_events"
+    __table_args__ = (Index("ix_reviewevent_channel_time", "channel_id", "changed_at"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    channel_id: Mapped[int] = mapped_column(ForeignKey("channels.id", ondelete="CASCADE"), index=True)
+    field: Mapped[str] = mapped_column(String(32))  # classification | review_status | group | label | candidate_niche | stage
+    old_value: Mapped[str | None] = mapped_column(String(256))
+    new_value: Mapped[str | None] = mapped_column(String(256))
+    group_id: Mapped[int | None] = mapped_column(ForeignKey("research_groups.id", ondelete="SET NULL"), index=True)
+    reason: Mapped[str | None] = mapped_column(Text)
+    changed_by: Mapped[str] = mapped_column(String(16), default="user")  # user | mcp | system | migration
+    changed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class ChannelLabel(Base):
+    __tablename__ = "channel_labels"
+    __table_args__ = (UniqueConstraint("channel_id", "label", name="uq_channel_label"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    channel_id: Mapped[int] = mapped_column(ForeignKey("channels.id", ondelete="CASCADE"), index=True)
+    label: Mapped[str] = mapped_column(String(32))
+    set_by: Mapped[str] = mapped_column(String(16), default="user")  # user | system | mcp
+    reason: Mapped[str | None] = mapped_column(Text)
+    set_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

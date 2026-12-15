@@ -32,9 +32,8 @@ from sqlalchemy.orm import Session
 from ..collectors.quota import QuotaBudgetExceeded, QuotaExhaustedByGoogle
 from ..collectors.youtube_client import YouTubeApiError, YouTubeClient
 from ..models import (
-    Alert, Channel, ChannelSnapshot, DiscoveryHit, DiscoveryQuery, FeaturedCheck, FeaturedLink, Niche,
-    ResearchJob, Video,
-    VideoSnapshot, utcnow,
+    Alert, Channel, ChannelGroupLink, ChannelLabel, ChannelSnapshot, DiscoveryEvent, DiscoveryHit, DiscoveryQuery,
+    FeaturedCheck, FeaturedLink, Niche, ResearchJob, Video, VideoSnapshot, utcnow,
 )
 from .channels import apply_channel_resource, snapshot_from_resource
 from .collection import _is_recent, _latest_snapshot_time, _start_job, upsert_video
@@ -62,27 +61,45 @@ class InvalidQuery(ValueError):
 
 
 # ---- configuration ---------------------------------------------------------
-def get_or_create_niche(session: Session, name: str, description: str | None = None) -> Niche:
+def get_or_create_niche(session: Session, name: str, description: str | None = None,
+                        group_id: int | None = None) -> Niche:
+    """group_id: put a new (or still ungrouped) niche in that research group. A niche is never
+    placed in a group because of its name."""
     name = (name or "").strip()
     if not name:
         raise InvalidQuery("Niche name is empty.")
     niche = session.scalar(select(Niche).where(Niche.name == name))
     if niche is None:
-        niche = Niche(name=name, description=description)
+        niche = Niche(name=name, description=description, group_id=group_id)
         session.add(niche)
         session.flush()
-    elif description and not niche.description:
-        niche.description = description
+    else:
+        if description and not niche.description:
+            niche.description = description
+        if group_id and niche.group_id is None:
+            niche.group_id = group_id
     return niche
+
+
+def _group_id(session: Session, group) -> int | None:
+    if group in (None, "", "all"):
+        return None
+    from .groups import GroupError, get_group
+    try:
+        return get_group(session, group).id
+    except GroupError as exc:
+        raise InvalidQuery(str(exc)) from exc
 
 
 def add_query(
     session: Session, query_text: str, *, niche: str | None = None, region_code: str | None = "US",
     relevance_language: str | None = "en", published_within_days: int | None = 30,
     max_results: int = 25, order: str = "relevance", schedule: str = "manual",
-    video_duration: str | None = None,
+    video_duration: str | None = None, group: str | int | None = None,
 ) -> tuple[DiscoveryQuery, bool]:
-    """Store a user-entered query. Returns (query, created). Same text+region+language = same query."""
+    """Store a user-entered query. Returns (query, created). Same text+region+language = same query.
+    group: optional research group. Without one (and without a grouped niche) the query is global
+    research: it runs the same way and needs no owned channel."""
     text = " ".join((query_text or "").split())
     if not text:
         raise InvalidQuery("Query is empty.")
@@ -113,13 +130,19 @@ def add_query(
         DiscoveryQuery.relevance_language.is_(relevance_language) if relevance_language is None
         else DiscoveryQuery.relevance_language == relevance_language,
     ))
+    group_id = _group_id(session, group)
+    niche_obj = get_or_create_niche(session, niche, group_id=group_id) if niche else None
+    if group_id is None and niche_obj is not None:
+        group_id = niche_obj.group_id
     if existing:
+        if group_id and existing.group_id is None:
+            existing.group_id = group_id
         return existing, False
     q = DiscoveryQuery(
         query_text=text, region_code=region_code, relevance_language=relevance_language,
         published_within_days=published_within_days, max_results=max(1, min(50, max_results)),
         order=order, schedule=schedule, enabled=True, created_by="user", video_duration=video_duration,
-        niche_id=get_or_create_niche(session, niche).id if niche else None,
+        niche_id=niche_obj.id if niche_obj else None, group_id=group_id,
     )
     session.add(q)
     session.flush()
@@ -189,6 +212,7 @@ def run_discovery(
         failed_queries = 0
         hit_video_ids: dict[str, str] = {}  # video -> channel
         first_source: dict[str, tuple[str, str | None]] = {}  # channel -> (source text, niche)
+        encounters: list[dict] = []  # one per channel per query run: becomes a DiscoveryEvent
         for q in queries:
             if not q.enabled or q.created_by != "user":
                 result.queries_skipped.append(f"{q.query_text} (disabled)")
@@ -218,6 +242,7 @@ def run_discovery(
                 failed_queries += 1
                 continue
             seen_here: set[str] = set()
+            met_here: set[str] = set()
             for pos, item in enumerate(items, start=1):
                 vid = item["id"]["videoId"]
                 sn = item.get("snippet") or {}
@@ -232,11 +257,19 @@ def run_discovery(
                 result.hits_recorded += 1
                 hit_video_ids[vid] = cid
                 first_source.setdefault(cid, (_source_text(q, now), q.niche.name if q.niche else None))
+                if cid not in met_here:
+                    met_here.add(cid)
+                    encounters.append(dict(
+                        youtube_channel_id=cid, method="search", query_id=q.id, query_text=q.query_text,
+                        source_detail=_source_text(q, now), youtube_video_id=vid, region_code=q.region_code,
+                        relevance_language=q.relevance_language, group_id=q.group_id,
+                        candidate_niche=q.niche.name if q.niche else None))
             q.last_run_at = now
             session.commit()
             result.queries_run.append(q.query_text)
 
         _record_channels_and_videos(session, client, hit_video_ids, first_source, now, result)
+        record_discovery_events(session, encounters, now, result.new_channel_ids)
         if failed_queries and not result.queries_run and not quota_stopped:
             result.status = "failed"
         else:
@@ -264,6 +297,43 @@ def run_discovery(
         job.detail_json = json.dumps({k: v for k, v in result.__dict__.items() if k != "errors"})
         session.commit()
     return result
+
+
+def record_discovery_events(session: Session, encounters: list[dict], now: datetime,
+                            new_channel_ids: list[str]) -> int:
+    """Append one DiscoveryEvent per encounter whose channel is stored, in the order met.
+    A channel's first event in this run is marked was_new when the run created it. New channels
+    get the automatic labels newly_discovered + pending_review, a candidate niche taken from the
+    owner's search (never from the channel's name) and a 'discovered' history row. Nothing about a
+    channel already known is relabelled; it only gains another event (the duplicate check)."""
+    from .groups import log_event
+    if not encounters:
+        return 0
+    ids = list(dict.fromkeys(e["youtube_channel_id"] for e in encounters))
+    by_id = {c.youtube_channel_id: c for c in session.scalars(select(Channel).where(Channel.youtube_channel_id.in_(ids)))}
+    new = set(new_channel_ids)
+    first_done: set[str] = set()
+    n = 0
+    for e in encounters:
+        ch = by_id.get(e["youtube_channel_id"])
+        if ch is None:  # not returned by channels.list (deleted / terminated): nothing to attach to
+            continue
+        is_new = ch.youtube_channel_id in new and ch.youtube_channel_id not in first_done
+        session.add(DiscoveryEvent(channel_id=ch.id, observed_at=now, was_new=is_new, **e))
+        n += 1
+        if is_new:
+            first_done.add(ch.youtube_channel_id)
+            if not ch.is_owned:
+                if e.get("candidate_niche") and not ch.candidate_niche:
+                    ch.candidate_niche = e["candidate_niche"]
+                for lab in ("newly_discovered", "pending_review"):
+                    session.add(ChannelLabel(channel_id=ch.id, label=lab, set_by="system",
+                                             reason="Set when discovery first recorded this channel"))
+                log_event(session, ch, "stage", None, "discovered",
+                          reason=f"First met by {e['method']}: {e.get('source_detail') or e.get('query_text') or ''}"[:500],
+                          by="system")
+    session.commit()
+    return n
 
 
 def _record_channels_and_videos(session, client, hit_video_ids, first_source, now, result) -> None:
@@ -356,6 +426,21 @@ class EmergingView:
     hits: list[DiscoveryHit]
     videos: list[Video]
     evidence_statement: str
+    # Phase 2: lasting discovery history, groups, labels, review stage and market context
+    events: list[DiscoveryEvent] = field(default_factory=list)
+    links: list[ChannelGroupLink] = field(default_factory=list)
+    labels: list[str] = field(default_factory=list)
+    stage: str = "discovered"
+    reason: str | None = None
+    market: dict = field(default_factory=dict)
+
+    @property
+    def first_discovered(self) -> datetime | None:
+        return min((e.observed_at for e in self.events), default=self.channel.discovered_at)
+
+    @property
+    def latest_discovered(self) -> datetime | None:
+        return max((e.observed_at for e in self.events), default=self.channel.discovered_at)
 
 
 def evidence_statement(ch: Channel, observations: list[ChannelSnapshot]) -> str:
@@ -370,13 +455,29 @@ def evidence_statement(ch: Channel, observations: list[ChannelSnapshot]) -> str:
     return "Its channel and video information has been recorded. " + NO_GROWTH_YET + " " + GROWTH_DISABLED
 
 
+HISTORY_FILTERS = ("none", "single", "multiple")
+
+
 def list_emerging(
     session: Session, *, niche: str | None = None, status: str | None = None,
     created_on_or_after: date | None = None, uploaded_on_or_after: date | None = None,
-    include_ignored: bool = False,
+    include_ignored: bool = False, group=None, method: str | None = None, region: str | None = None,
+    label: str | None = None, classification: str | None = None, candidate_niche: str | None = None,
+    discovered_on_or_after: date | None = None, discovered_on_or_before: date | None = None,
+    subscribers_min: int | None = None, subscribers_max: int | None = None, history: str | None = None,
+    limit: int | None = None, offset: int = 0,
 ) -> list[EmergingView]:
-    """Channels that came from discovery. Filters use dates the user picks; no thresholds of our own.
-    Order: newest discovery first (our own record), then title."""
+    """Channels that came from discovery. Filters use values the user picks; no thresholds of our own.
+    Order: newest discovery first (our own record), then title.
+
+    group: a research group (or its slug). Shows channels the owner linked to that group, and
+    channels found by that group's searches that the owner hasn't put in any group. A channel the
+    owner assigned to another group stays out. None = all research.
+    subscribers_min/max: the user's own range, compared with the latest raw value (hidden counts never match).
+    history: none / single / multiple dated observations stored (no number is derived from them)."""
+    from .groups import labels_of, links_of, market_context, resolve_scope, review_stage, shown_labels
+    from ..models import ChannelReviewEvent
+    grp = resolve_scope(session, group) if not hasattr(group, "slug") else group
     stmt = select(Channel).where(Channel.discovered_at.is_not(None), Channel.is_owned.is_(False))
     if status:
         stmt = stmt.where(Channel.tracking_status == status)
@@ -384,12 +485,55 @@ def list_emerging(
         stmt = stmt.where(Channel.tracking_status.in_(EMERGING_STATUSES))
     if niche:
         stmt = stmt.where(Channel.niche_label == niche)
+    if candidate_niche:
+        stmt = stmt.where(Channel.candidate_niche == candidate_niche)
+    if classification:
+        stmt = stmt.where(Channel.classification == classification)
     if created_on_or_after:
         stmt = stmt.where(Channel.channel_created_at >= datetime.combine(
             created_on_or_after, datetime.min.time(), tzinfo=timezone.utc))
+    if grp is not None:
+        from sqlalchemy import and_, exists
+        linked_here = exists().where(and_(ChannelGroupLink.channel_id == Channel.id, ChannelGroupLink.group_id == grp.id))
+        linked_any = exists().where(ChannelGroupLink.channel_id == Channel.id)
+        found_here = exists().where(and_(DiscoveryEvent.channel_id == Channel.id, DiscoveryEvent.group_id == grp.id))
+        stmt = stmt.where(or_(linked_here, and_(found_here, ~linked_any)))
+    if method or region or discovered_on_or_after or discovered_on_or_before:
+        from sqlalchemy import and_, exists
+        cond = [DiscoveryEvent.channel_id == Channel.id]
+        if method:
+            cond.append(DiscoveryEvent.method == method)
+        if region:
+            cond.append(DiscoveryEvent.region_code == region.upper())
+        if discovered_on_or_after:
+            cond.append(DiscoveryEvent.observed_at >= datetime.combine(
+                discovered_on_or_after, datetime.min.time(), tzinfo=timezone.utc))
+        if discovered_on_or_before:
+            cond.append(DiscoveryEvent.observed_at < datetime.combine(
+                discovered_on_or_before + timedelta(days=1), datetime.min.time(), tzinfo=timezone.utc))
+        stmt = stmt.where(exists().where(and_(*cond)))
+    if label:
+        from sqlalchemy import and_, exists
+        if label in ("confirmed_competitor", "creative_reference"):
+            role = "competitor" if label == "confirmed_competitor" else "reference"
+            stmt = stmt.where(exists().where(and_(ChannelGroupLink.channel_id == Channel.id, ChannelGroupLink.role == role)))
+        elif label != "growth_status_unknown":  # true for every channel while derived metrics are off
+            stmt = stmt.where(exists().where(and_(ChannelLabel.channel_id == Channel.id, ChannelLabel.label == label)))
     stmt = stmt.order_by(Channel.discovered_at.desc(), Channel.title)
+    chans = list(session.scalars(stmt))
+    links = links_of(session, [c.id for c in chans])
+    labels = labels_of(session, [c.id for c in chans])
     out = []
-    for ch in session.scalars(stmt):
+    for ch in chans:
+        obs = list(ch.snapshots)
+        latest = obs[-1] if obs else None
+        if subscribers_min is not None or subscribers_max is not None:
+            subs = None if latest is None or latest.subscriber_count_hidden else latest.subscriber_count
+            if subs is None or (subscribers_min is not None and subs < subscribers_min) or (
+                    subscribers_max is not None and subs > subscribers_max):
+                continue
+        if history == "none" and obs or history == "single" and len(obs) != 1 or history == "multiple" and len(obs) < 2:
+            continue
         videos = list(session.scalars(select(Video).where(Video.channel_id == ch.id)
                                       .order_by(Video.published_at.desc()).limit(20)))
         hits = list(session.scalars(select(DiscoveryHit).where(DiscoveryHit.youtube_channel_id == ch.youtube_channel_id)
@@ -399,8 +543,18 @@ def list_emerging(
             dates = [_aware(v.published_at) for v in videos] + [_aware(h.video_published_at) for h in hits]
             if not any(d and d >= cutoff for d in dates):
                 continue
-        obs = list(ch.snapshots)
-        out.append(EmergingView(ch, obs[-1] if obs else None, obs, hits, videos, evidence_statement(ch, obs)))
+        events = list(session.scalars(select(DiscoveryEvent).where(DiscoveryEvent.channel_id == ch.id)
+                                      .order_by(DiscoveryEvent.observed_at.desc(), DiscoveryEvent.id.desc()).limit(100)))
+        last_reason = session.scalar(select(ChannelReviewEvent.reason).where(
+            ChannelReviewEvent.channel_id == ch.id, ChannelReviewEvent.reason.is_not(None))
+            .order_by(ChannelReviewEvent.changed_at.desc(), ChannelReviewEvent.id.desc()).limit(1))
+        mine = links.get(ch.id, [])
+        out.append(EmergingView(
+            ch, latest, obs, hits, videos, evidence_statement(ch, obs), events=events, links=mine,
+            labels=shown_labels(labels.get(ch.id, []), mine), stage=review_stage(ch, len(events), labels.get(ch.id, []), mine),
+            reason=last_reason, market=market_context(ch, events)))
+    if offset or limit is not None:
+        out = out[offset:None if limit is None else offset + limit]
     return out
 
 
@@ -474,6 +628,9 @@ def check_featured_channels(session: Session, client: YouTubeClient, channel: Ch
                   f"on {now.strftime('%Y-%m-%d %H:%M')} UTC")
         if ids:
             _record_channels(session, client, ids, {cid: (source, None) for cid in ids}, now, result)
+            record_discovery_events(session, [dict(
+                youtube_channel_id=cid, method="featured", source_detail=source) for cid in ids
+                if cid != channel.youtube_channel_id], now, result.new_channel_ids)
     except (QuotaBudgetExceeded, QuotaExhaustedByGoogle) as exc:
         session.rollback()
         result.status = "quota"

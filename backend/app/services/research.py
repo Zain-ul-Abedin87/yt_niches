@@ -49,27 +49,43 @@ def _channel(session: Session, channel_id: int) -> Channel:
     return ch
 
 
-def classify_channel(session: Session, channel_id: int, classification: str) -> Channel:
-    """Set what a channel is to us. 'owned' is only set by adding an owned channel."""
+def classify_channel(session: Session, channel_id: int, classification: str, *, group: str | None = None,
+                     reason: str | None = None, by: str = "user") -> Channel:
+    """Set what a channel is to us. 'owned' is only set by adding an owned channel.
+    group: also link it to that research group (competitor or reference role), explicitly.
+    Every change is written to the channel's review history."""
+    from .groups import CLASSIFICATION_ROLE, is_owners_channel, link_channel, log_event, set_labels
     if classification not in CLASSIFICATIONS or classification == "owned":
         raise ResearchError(f"classification must be one of {[c for c in CLASSIFICATIONS if c != 'owned']}")
     ch = _channel(session, channel_id)
-    if ch.is_owned:
+    if ch.is_owned or is_owners_channel(ch):
         raise ResearchError("owned channels keep the 'owned' classification")
+    if ch.classification != classification:
+        log_event(session, ch, "classification", ch.classification, classification, reason=reason, by=by)
     ch.classification = classification
     if ch.tracking_status == "discovered":
+        log_event(session, ch, "review_status", "discovered", "reviewed", reason=reason, by=by)
         ch.tracking_status = "reviewed"
+        set_labels(session, ch, remove=["pending_review"], by=by, reason=reason)
+    if group:
+        link_channel(session, ch, group, CLASSIFICATION_ROLE.get(classification, "research"),
+                     reason=reason or f"You classified it as {classification.replace('_', ' ')}", by=by)
     session.flush()
     return ch
 
 
-def review_channel(session: Session, channel_id: int, action: str) -> Channel:
+def review_channel(session: Session, channel_id: int, action: str, *, by: str = "user") -> Channel:
+    from .groups import log_event, set_labels
     if action not in REVIEW_ACTIONS:
         raise ResearchError(f"action must be one of {list(REVIEW_ACTIONS)}")
     ch = _channel(session, channel_id)
     if ch.is_owned:
         raise ResearchError("owned channels can't be reviewed or ignored here")
-    ch.tracking_status, ch.is_enabled = REVIEW_ACTIONS[action]
+    new_status, enabled = REVIEW_ACTIONS[action]
+    if ch.tracking_status != new_status:
+        log_event(session, ch, "review_status", ch.tracking_status, new_status, by=by)
+    ch.tracking_status, ch.is_enabled = new_status, enabled
+    set_labels(session, ch, remove=["pending_review"], by=by)
     session.flush()
     return ch
 
@@ -113,6 +129,12 @@ def add_relationship(session: Session, owned_channel_id: int, other_channel_id: 
         rel = ChannelRelationship(owned_channel_id=owned_channel_id, other_channel_id=other_channel_id,
                                   relationship_type=relationship_type)
         session.add(rel)
+        # The owner said B relates to their channel A, so B joins A's research group(s) explicitly.
+        from .groups import CLASSIFICATION_ROLE, link_channel, links_of
+        for link in links_of(session, [owned.id])[owned.id]:
+            if link.role == "owned":
+                link_channel(session, other, link.group, CLASSIFICATION_ROLE.get(relationship_type, "research"),
+                             reason=f"You marked it as {relationship_type.replace('_', ' ')} of {owned.title}")
     if note is not None:
         rel.note = note.strip() or None
     session.flush()
@@ -167,14 +189,17 @@ def notes_for(session: Session, subject_type: str, subject_id: int | None) -> li
 
 def create_topic(session: Session, title: str, *, niche: str | None = None, query_text: str | None = None,
                  description: str | None = None, region_code: str | None = "US",
-                 relevance_language: str | None = "en") -> ResearchTopic:
-    """A saved topic. Its search query is what the user typed (defaults to the title)."""
+                 relevance_language: str | None = "en", group: str | None = None) -> ResearchTopic:
+    """A saved topic. Its search query is what the user typed (defaults to the title).
+    group: the research group it belongs to; none = global research (no owned channel compared)."""
     title = (title or "").strip()
     if not title:
         raise ResearchError("topic title is empty")
     q, _ = add_query(session, query_text or title, niche=niche, region_code=region_code,
-                     relevance_language=relevance_language, published_within_days=None, schedule="manual")
-    topic = ResearchTopic(title=title, query_id=q.id, niche_id=q.niche_id, description=description)
+                     relevance_language=relevance_language, published_within_days=None, schedule="manual",
+                     group=group)
+    topic = ResearchTopic(title=title, query_id=q.id, niche_id=q.niche_id, description=description,
+                          group_id=q.group_id)
     session.add(topic)
     session.flush()
     return topic
