@@ -8,6 +8,7 @@
 <label>Has a video published on/after <input type="date" name="uploaded_after" value="{{ f.uploaded_after }}"></label>
 <button>Filter</button></form>
 <p class="muted">Tracked discovered channels: <strong>{{ n_tracked }}</strong>. Tracking collects each one's statistics and latest {{ uploads_per_channel }} uploads every day, about {{ tracking_units }} of your {{ quota_budget }} daily quota units. <a href="/emerging?status=tracked">Show only tracked</a></p>
+<p class="muted">Channels created in the last {% for n, d in created_presets %}<a href="/emerging?created_after={{ d }}{{ '&status=' ~ f.status if f.status }}{{ '&niche=' ~ f.niche|urlencode if f.niche }}">{{ n }} days</a>{{ ", " if not loop.last }}{% endfor %} (by YouTube's own creation date).</p>
 <p class="muted">The date filters compare YouTube's own dates with the date you pick. The tool applies no "new" or "active" thresholds of its own.</p>
 {% for v in views %}{% set c = v.channel %}<div class="card">
 <h3 style="margin:0"><a href="/channels/{{ c.id }}">{{ c.title }}</a> <span class="muted">{{ ytc(c) }}</span></h3>

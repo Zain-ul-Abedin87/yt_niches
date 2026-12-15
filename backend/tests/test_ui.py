@@ -556,3 +556,14 @@ def test_featured_channels_discovery(tc, fake, session):
     assert enforce_retention(session, 30)["featured_checks_deleted"] == 2
     session.commit()
     assert session.scalar(select(func.count()).select_from(FeaturedCheck)) == 0
+
+
+def test_emerging_created_presets(tc, fake, session):
+    ch = _seed(tc, fake, session)
+    page = tc.get("/emerging").text
+    d90 = (datetime.now(timezone.utc).date() - timedelta(days=90)).isoformat()
+    assert f'href="/emerging?created_after={d90}">90 days</a>' in page
+    ch.channel_created_at = datetime.now(timezone.utc) - timedelta(days=200)
+    session.commit()
+    assert ch.title not in tc.get(f"/emerging?created_after={d90}").text
+    assert ch.title in tc.get("/emerging?created_after=" + (datetime.now(timezone.utc).date() - timedelta(days=365)).isoformat()).text

@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import html
 import re
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 from urllib.parse import quote
 
@@ -283,6 +283,7 @@ def emerging(request: Request, niche: str = "", status: str = "", created_after:
         "views": views, "niches": niche_names(session), "f": {"niche": niche, "status": status,
         "created_after": created_after, "uploaded_after": uploaded_after},
         "classifications": [c for c in CLASSIFICATIONS if c != "owned"],
+        "created_presets": [(n, (utcnow().date() - timedelta(days=n)).isoformat()) for n in (30, 90, 365)],
     }, session)
 
 
