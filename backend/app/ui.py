@@ -30,8 +30,8 @@ from .models import (
     QuotaUsage, Report, ResearchJob, ResearchNote, ResearchTopic, Video, VideoSnapshot, utcnow,
 )
 from .services.discovery import (
-    SCHEDULES, add_query, evidence_statement, hits_for_query, list_emerging, niche_names, run_discovery,
-    search_stored_videos,
+    SCHEDULES, add_query, check_featured_channels, evidence_statement, featured_by, featured_rows,
+    hits_for_query, latest_featured_check, list_emerging, niche_names, run_discovery, search_stored_videos,
 )
 from .services.markets import (
     ENGLISH_MARKETS, add_market_queries, compare_markets, market_name, market_search_texts, search_cost,
@@ -224,7 +224,14 @@ def channel_page(request: Request, channel_id: int, session: Session = Depends(g
         "evidence": evidence_statement(ch, list(ch.snapshots)) if ch.discovered_at else None,
         "obs": video_observations(session, channel_id),
         **_audience_ctx(session, channel_video_ids(session, channel_id)),
+        **_featured_ctx(session, ch),
     }, session)
+
+
+def _featured_ctx(session: Session, ch: Channel) -> dict:
+    check = latest_featured_check(session, ch.id)
+    return {"featured_check": check, "featured": featured_rows(session, check),
+            "featured_by": featured_by(session, ch.youtube_channel_id)}
 
 
 def _audience_ctx(session: Session, vids: list[str]) -> dict:
@@ -795,6 +802,32 @@ def ui_topic_questions(topic_id: int, force: str = Form(""), session: Session = 
     if t is None:
         return _back("/topics", "Topic not found")
     return _fetch_questions(session, topic_video_ids(session, t), f"/topics/{topic_id}", bool(force))
+
+
+@router.post("/ui/channels/{channel_id}/featured")
+def ui_channel_featured(channel_id: int, force: str = Form(""), session: Session = Depends(get_session)):
+    """channelSections.list (1 unit) plus channels.list for new channels (1 unit per 50)."""
+    ch = session.get(Channel, channel_id)
+    back = f"/channels/{channel_id}"
+    if ch is None:
+        return _back("/", "Channel not found")
+    try:
+        r = check_featured_channels(session, build_client(), ch, force=bool(force))
+    except JobAlreadyRunning as exc:
+        session.rollback()
+        return _back(back, f"Not started: {exc}")
+    except Exception as exc:
+        session.rollback()
+        return _back(back, f"Featured-channel check failed: {exc}")
+    if r.status == "skipped_recent":
+        return _back(back, "Checked in the last 20 hours, so nothing was spent. Tick \"check again\" to force it.")
+    if r.status in ("error", "quota"):
+        return _back(back, f"Featured-channel check stopped: {r.errors[0] if r.errors else r.status}")
+    if not r.found:
+        return _back(back, "This channel doesn't feature any channels on its page.")
+    n = len(r.new_channel_ids)
+    return _back(back, f"It features {r.found} channel{'s' if r.found != 1 else ''}; "
+                       f"{n} {'is' if n == 1 else 'are'} new and now on Emerging Channels as discovered.")
 
 
 @router.post("/ui/channels/{channel_id}/questions")

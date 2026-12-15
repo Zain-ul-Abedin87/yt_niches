@@ -132,6 +132,21 @@ class YouTubeClient:
         return [i for i in data.get("items") or [] if (i.get("id") or {}).get("videoId")]
 
     # ---- comments -----------------------------------------------------------
+    def featured_channel_ids(self, channel_id: str) -> list[str]:
+        """One channelSections.list call (1 unit, no OAuth for a public channel): the channel IDs
+        in the channel's "multipleChannels" sections, i.e. channels its owner chose to feature,
+        in the order the sections list them. Section titles are not returned to the caller."""
+        data = self._get("channelSections", "channelSections.list",
+                         {"part": "snippet,contentDetails", "channelId": channel_id})
+        out: list[str] = []
+        for sec in data.get("items") or []:
+            if (sec.get("snippet") or {}).get("type") != "multipleChannels":
+                continue
+            for cid in (sec.get("contentDetails") or {}).get("channels") or []:
+                if cid and cid != channel_id and cid not in out:
+                    out.append(cid)
+        return out
+
     def comment_threads(self, video_id: str, *, max_results: int = 100) -> list[dict[str, Any]]:
         """One commentThreads.list call (1 unit): a video's top-level comments in YouTube's own
         "relevance" order, as plain text. Raises YouTubeApiError (403 commentsDisabled, 404

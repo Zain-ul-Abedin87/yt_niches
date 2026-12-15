@@ -52,6 +52,7 @@ class FakeYouTube:
         self.fail_next: list[tuple[int, str]] = []
         self.search_results: dict[str, list[str]] = {}  # "query text" or "query text|REGION" -> video IDs
         self.comments: dict[str, list[tuple[str, str, int]] | str] = {}  # video ID -> [(id, text, likes)] or "disabled"
+        self.sections: dict[str, list[dict]] = {}  # channel ID -> channelSections items
 
     def handler(self, request: httpx.Request) -> httpx.Response:
         resource = request.url.path.rsplit("/", 1)[-1]
@@ -88,6 +89,10 @@ class FakeYouTube:
                               "snippet": {"channelId": sn["channelId"], "title": sn["title"],
                                           "publishedAt": sn["publishedAt"]}})
             return httpx.Response(200, json={"items": items})
+        if resource == "channelSections":
+            if p["channelId"] not in self.channels:
+                return httpx.Response(404, json={"error": {"message": "nf", "errors": [{"reason": "channelNotFound"}]}})
+            return httpx.Response(200, json={"items": self.sections.get(p["channelId"], [])})
         if resource == "commentThreads":
             got = self.comments.get(p["videoId"])
             if got == "disabled":

@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from backend.app.main import create_app
 from backend.app.models import Alert, Channel, DiscoveryQuery, ResearchTopic
@@ -494,3 +494,65 @@ def test_busy_state_keeps_the_clicked_buttons_value(tc):
     disable = script.index("x.disabled = true")
     assert "setTimeout(" in script[:disable] and "e.submitter" in script[:disable]
     assert 'name="run_now" value="1"' in html
+
+
+def test_featured_channels_discovery(tc, fake, session):
+    from backend.app.models import Alert, FeaturedCheck, FeaturedLink, ResearchJob
+    from backend.app.services.collection import enforce_retention
+    ch = _seed(tc, fake, session)
+    f1, f2, gone = "UCfeatured000000000001", "UCfeatured000000000002", "UCgone0000000000000003"
+    fake.add_channel(f1, "pal")
+    fake.add_channel(f2, "buddy")
+    fake.sections[A] = [
+        {"snippet": {"type": "recentUploads"}},
+        {"snippet": {"type": "multipleChannels", "title": "Friends"},
+         "contentDetails": {"channels": [f1, OWN, gone, A]}},          # self-reference dropped
+        {"snippet": {"type": "multipleChannels"}, "contentDetails": {"channels": [f2, f1]}},  # duplicate dropped
+    ]
+    fake.calls.clear()
+    page = tc.post(f"/ui/channels/{ch.id}/featured", follow_redirects=True).text
+    assert "It features 4 channels; 2 are new and now on Emerging Channels as discovered." in page
+    sections = [p for r, p in fake.calls if r == "channelSections"]
+    assert sections == [{"part": "snippet,contentDetails", "channelId": A}]
+    # OWN is already stored and observed today, so only the unknown IDs are fetched (one call).
+    assert [p["id"].split(",") for r, p in fake.calls if r == "channels"] == [[f1, gone, f2]]
+    session.expire_all()
+    new = session.scalars(select(Channel).where(Channel.youtube_channel_id.in_([f1, f2]))).all()
+    assert {c.tracking_status for c in new} == {"discovered"} and len(new) == 2
+    assert all(c.discovery_source.startswith(f"channelSections.list channelId={A} (featured channels)") for c in new)
+    assert session.scalar(select(func.count()).select_from(Alert).where(Alert.alert_type == "new_channel")) >= 2
+    assert "Friends" not in page                      # section titles are not stored or shown
+    assert page.index("Channel pal") < page.index(gone) < page.index("Channel buddy")
+    assert "(no details stored)" in page
+    # The featured channel's own page says who features it.
+    pal = next(c for c in new if c.youtube_channel_id == f1)
+    assert f'Featured by: <a href="/channels/{ch.id}">' in tc.get(f"/channels/{pal.id}").text
+
+    # 20-hour guard: no API call without "check again"; with it, the list is replaced.
+    fake.calls.clear()
+    page = tc.post(f"/ui/channels/{ch.id}/featured", follow_redirects=True).text
+    assert "nothing was spent" in page and not fake.calls
+    fake.sections[A] = []
+    page = tc.post(f"/ui/channels/{ch.id}/featured", data={"force": "1"}, follow_redirects=True).text
+    assert "doesn't feature any channels" in page
+    session.expire_all()
+    assert session.scalar(select(func.count()).select_from(FeaturedCheck)) == 1
+    assert session.scalar(select(func.count()).select_from(FeaturedLink)) == 0
+    job = session.scalars(select(ResearchJob).where(ResearchJob.job_type == "featured")
+                          .order_by(ResearchJob.id.desc())).first()
+    assert job.status == "succeeded"
+
+    # An API error is recorded on the page, not raised.
+    missing = session.scalar(select(Channel).where(Channel.youtube_channel_id == f2))
+    del fake.channels[f2]
+    page = tc.post(f"/ui/channels/{missing.id}/featured", follow_redirects=True).text
+    assert "Featured-channel check stopped" in page and "The check didn't work" in page
+
+    # 30-day rule.
+    old = datetime.now(timezone.utc) - timedelta(days=31)
+    for c in session.scalars(select(FeaturedCheck)):
+        c.checked_at = old
+    session.commit()
+    assert enforce_retention(session, 30)["featured_checks_deleted"] == 2
+    session.commit()
+    assert session.scalar(select(func.count()).select_from(FeaturedCheck)) == 0

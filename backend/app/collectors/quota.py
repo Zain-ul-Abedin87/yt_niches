@@ -27,6 +27,7 @@ UNIT_COST: dict[str, int] = {
     "videos.list": 1,
     "playlistItems.list": 1,
     "commentThreads.list": 1,
+    "channelSections.list": 1,
     "videoCategories.list": 1,
     "search.list": 1,  # own bucket, 100/day default; overridable in settings
 }

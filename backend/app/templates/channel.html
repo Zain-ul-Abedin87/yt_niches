@@ -65,6 +65,17 @@
 <td class="num">{{ "{:,}".format(s.view_count) if s.view_count is not none else "—" }}</td>
 <td class="num">{{ s.video_count if s.video_count is not none else "—" }}</td></tr>{% else %}<tr><td colspan="4" class="muted">No observations.</td></tr>{% endfor %}</table></div>
 
+<h2>Featured channels</h2>
+<p class="muted">Channels this channel's owner chose to show in a "featured channels" section of the channel page, as the YouTube Data API returns them (channelSections.list). It's the owner's choice, not a similarity measure, and the tool doesn't score or rank it. New channels are added to Emerging Channels as discovered. Lists older than 30 days are deleted.</p>
+<form method="post" action="/ui/channels/{{ ch.id }}/featured" class="row"><button>Check featured channels (1 unit, plus 1 per 50 new channels)</button>
+<label><input type="checkbox" name="force" value="1"> check again even if checked in the last 20 h</label></form>
+{% if featured_check %}<p class="muted">Checked {{ dt(featured_check.checked_at) }} UTC.</p>
+{% if featured_check.outcome == "error" %}<p>The check didn't work: {{ featured_check.error }}</p>
+{% elif not featured %}<p>This channel doesn't feature any channels on its page.</p>
+{% else %}<ol>{% for f in featured %}<li>{% if f.channel %}<a href="/channels/{{ f.channel.id }}">{{ f.channel.title or f.youtube_channel_id }}</a> <span class="tag">review: {{ f.channel.tracking_status }}</span>{% else %}<a href="https://www.youtube.com/channel/{{ f.youtube_channel_id }}" rel="noopener">{{ f.youtube_channel_id }}</a> <span class="muted">(no details stored)</span>{% endif %}</li>{% endfor %}</ol>{% endif %}
+{% endif %}
+{% if featured_by %}<p>Featured by: {% for c in featured_by %}<a href="/channels/{{ c.id }}">{{ c.title }}</a>{{ ", " if not loop.last }}{% endfor %}</p>{% endif %}
+
 {% set aq_action = "/ui/channels/" ~ ch.id ~ "/questions" %}{% set aq_what = "the newest " ~ n_question_videos ~ " stored upload" ~ ("s" if n_question_videos != 1 else "") %}
 {% set aq_scope = "This channel's newest uploads that the tool has stored." %}
 {% include "_audience.html" %}

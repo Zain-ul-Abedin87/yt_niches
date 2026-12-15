@@ -61,6 +61,8 @@ A topic on Topic Research can hold several searches. Its page shows each search'
 
 **Audience questions** (topic and channel pages): one button fetches comments on the topic's pinned videos and the top 10 results of each search, or on a channel's 10 newest stored uploads (your own channels included) (1 unit per video, 25 videos per press, skips videos fetched in the last 20 hours). Only comments containing a question mark are kept, word for word, next to the video title, channel name and a link to the comment. Nothing is grouped, counted, scored or read by AI, and author names aren't stored. Comments are deleted after 30 days and aren't copied into saved briefs or exports. `YTI_AUDIENCE_QUESTIONS_ENABLED=false` turns it off. Whether the question-mark filter is allowed without Google's derived-metrics amendment is still my reading, not Google's written answer (docs/KEYWORD_SOURCES_AND_AUDIENCE_QUESTIONS.md).
 
+**Featured channels.** A channel page has a "Check featured channels" button. It makes one `channelSections.list` call (1 unit) and lists the channels that channel's owner features on the channel page, in the owner's order. Channels you don't have yet are added to Emerging Channels as discovered (1 more unit per 50). It's the owner's choice of channels to show, not a similarity score. Lists are deleted after 30 days.
+
 ### Backup and restore
 
 Two things are saved each time `backup` runs (the daily task runs it first):

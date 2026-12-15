@@ -308,6 +308,33 @@ class TopicEvidence(Base):
     added_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
+class FeaturedCheck(Base):
+    """One channelSections.list call for a channel. Only the newest check per channel is kept."""
+
+    __tablename__ = "featured_checks"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    channel_id: Mapped[int] = mapped_column(ForeignKey("channels.id", ondelete="CASCADE"), index=True)
+    checked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    outcome: Mapped[str] = mapped_column(String(16))  # ok | error
+    error: Mapped[str | None] = mapped_column(String(512))
+    links: Mapped[list["FeaturedLink"]] = relationship(
+        back_populates="check", cascade="all, delete-orphan", order_by="FeaturedLink.position")
+
+
+class FeaturedLink(Base):
+    """A channel ID that the checked channel's owner features on the channel page (raw API data)."""
+
+    __tablename__ = "featured_links"
+    __table_args__ = (UniqueConstraint("check_id", "youtube_channel_id", name="uq_featured_link"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    check_id: Mapped[int] = mapped_column(ForeignKey("featured_checks.id", ondelete="CASCADE"), index=True)
+    youtube_channel_id: Mapped[str] = mapped_column(String(64), index=True)
+    position: Mapped[int] = mapped_column(Integer)
+    check: Mapped[FeaturedCheck] = relationship(back_populates="links")
+
+
 class CommentFetch(Base):
     """One commentThreads.list call for one video: when, and what happened. Only the newest fetch
     per video is kept. API data: deleted after 30 days with its questions."""

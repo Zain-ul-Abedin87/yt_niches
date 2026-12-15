@@ -32,7 +32,8 @@ from sqlalchemy.orm import Session
 from ..collectors.quota import QuotaBudgetExceeded, QuotaExhaustedByGoogle
 from ..collectors.youtube_client import YouTubeApiError, YouTubeClient
 from ..models import (
-    Alert, Channel, ChannelSnapshot, DiscoveryHit, DiscoveryQuery, Niche, ResearchJob, Video,
+    Alert, Channel, ChannelSnapshot, DiscoveryHit, DiscoveryQuery, FeaturedCheck, FeaturedLink, Niche,
+    ResearchJob, Video,
     VideoSnapshot, utcnow,
 )
 from .channels import apply_channel_resource, snapshot_from_resource
@@ -268,7 +269,29 @@ def run_discovery(
 def _record_channels_and_videos(session, client, hit_video_ids, first_source, now, result) -> None:
     if not hit_video_ids:
         return
-    channel_ids = list(dict.fromkeys(hit_video_ids.values()))
+    known, ignored = _record_channels(
+        session, client, list(dict.fromkeys(hit_video_ids.values())), first_source, now, result)
+
+    wanted = [v for v, c in hit_video_ids.items() if c in known and c not in ignored]
+    for item in client.videos_by_ids(wanted):
+        cid = (item.get("snippet") or {}).get("channelId")
+        ch = known.get(cid)
+        if ch is None:
+            continue
+        video, _ = upsert_video(session, ch, item, now)
+        if not _is_recent(_latest_snapshot_time(session, VideoSnapshot, VideoSnapshot.video_id, video.id), now):
+            st = item.get("statistics") or {}
+            session.add(VideoSnapshot(
+                video_id=video.id, collected_at=now, view_count=parse_int(st.get("viewCount")),
+                like_count=parse_int(st.get("likeCount")), comment_count=parse_int(st.get("commentCount"))))
+        result.videos_recorded += 1
+    session.commit()
+
+
+def _record_channels(session, client, channel_ids, first_source, now, result):
+    """channels.list (1 unit per 50) for channels not observed in the last 20 h. New ones are
+    stored as 'discovered' with their source text and an in-app alert. Ignored channels are
+    never fetched. Returns (known channels by ID, ignored IDs)."""
     known = {c.youtube_channel_id: c for c in session.scalars(
         select(Channel).where(Channel.youtube_channel_id.in_(channel_ids)))}
     ignored = {cid for cid, c in known.items() if c.tracking_status == "ignored"}
@@ -299,21 +322,7 @@ def _record_channels_and_videos(session, client, hit_video_ids, first_source, no
                 message=(f"A new channel has been discovered{niche_txt}: {ch.title}. Its channel and video "
                          f"information has been recorded. {NO_GROWTH_YET}")))
     session.commit()
-
-    wanted = [v for v, c in hit_video_ids.items() if c in known and c not in ignored]
-    for item in client.videos_by_ids(wanted):
-        cid = (item.get("snippet") or {}).get("channelId")
-        ch = known.get(cid)
-        if ch is None:
-            continue
-        video, _ = upsert_video(session, ch, item, now)
-        if not _is_recent(_latest_snapshot_time(session, VideoSnapshot, VideoSnapshot.video_id, video.id), now):
-            st = item.get("statistics") or {}
-            session.add(VideoSnapshot(
-                video_id=video.id, collected_at=now, view_count=parse_int(st.get("viewCount")),
-                like_count=parse_int(st.get("likeCount")), comment_count=parse_int(st.get("commentCount"))))
-        result.videos_recorded += 1
-    session.commit()
+    return known, ignored
 
 
 def refresh_observed_channels(session: Session, client: YouTubeClient, now: datetime | None = None) -> int:
@@ -412,3 +421,119 @@ def search_stored_videos(session: Session, text: str, limit: int = 100) -> list[
     like = f"%{text.strip()}%"
     return list(session.scalars(select(Video).where(or_(Video.title.ilike(like), Video.description.ilike(like)))
                                 .order_by(Video.published_at.desc()).limit(limit)))
+
+
+# --- Featured channels -------------------------------------------------------------------
+# channelSections.list (1 unit, no OAuth for public channels) returns a channel's page sections.
+# A "multipleChannels" section lists up to 100 channel IDs that the channel's owner chose to
+# feature. That is the owner's own choice, published on their page: it is not a similarity
+# score, and the tool doesn't rank or score it. New IDs are added to Emerging Channels as
+# "discovered", exactly like channels found by a search you typed.
+
+FEATURED_JOB = "featured"
+FEATURED_REFETCH_AFTER = timedelta(hours=20)
+
+
+@dataclass
+class FeaturedResult:
+    status: str  # ok | skipped_recent | error | quota
+    found: int = 0
+    new_channel_ids: list[str] = field(default_factory=list)
+    errors: list[str] = field(default_factory=list)
+    job_id: int | None = None
+
+
+def latest_featured_check(session: Session, channel_id: int) -> FeaturedCheck | None:
+    return session.scalar(select(FeaturedCheck).where(FeaturedCheck.channel_id == channel_id)
+                          .order_by(FeaturedCheck.checked_at.desc()).limit(1))
+
+
+def check_featured_channels(session: Session, client: YouTubeClient, channel: Channel, *,
+                            force: bool = False, now: datetime | None = None) -> FeaturedResult:
+    """Record the channels this channel features and add new ones as discovered channels.
+    Skips a channel checked in the last 20 hours unless force=True."""
+    now = now or utcnow()
+    last = latest_featured_check(session, channel.id)
+    if last is not None and not force and now - _aware(last.checked_at) < FEATURED_REFETCH_AFTER:
+        return FeaturedResult(status="skipped_recent", found=len(last.links))
+    job = _start_job(session, FEATURED_JOB)
+    result = FeaturedResult(status="ok", job_id=job.id)
+    try:
+        try:
+            ids = client.featured_channel_ids(channel.youtube_channel_id)
+        except (QuotaBudgetExceeded, QuotaExhaustedByGoogle):
+            raise
+        except YouTubeApiError as exc:
+            _replace_featured(session, channel, now, [], error=str(exc)[:512])
+            result.status = "error"
+            result.errors.append(str(exc))
+            return result
+        _replace_featured(session, channel, now, ids)
+        result.found = len(ids)
+        source = (f"channelSections.list channelId={channel.youtube_channel_id} (featured channels) "
+                  f"on {now.strftime('%Y-%m-%d %H:%M')} UTC")
+        if ids:
+            _record_channels(session, client, ids, {cid: (source, None) for cid in ids}, now, result)
+    except (QuotaBudgetExceeded, QuotaExhaustedByGoogle) as exc:
+        session.rollback()
+        result.status = "quota"
+        result.errors.append(f"Quota stop: {exc}")
+    except Exception as exc:
+        session.rollback()
+        result.status = "error"
+        result.errors.append(repr(exc))
+        log.exception("featured-channel check failed")
+    finally:
+        job = session.get(ResearchJob, result.job_id)
+        assert job is not None
+        job.status = {"ok": "succeeded", "quota": "partial"}.get(result.status, "failed")
+        job.finished_at = utcnow()
+        job.items_processed = result.found
+        job.error_summary = "\n".join(result.errors) or None
+        job.detail_json = json.dumps({"channel": channel.youtube_channel_id, "found": result.found,
+                                      "new_channel_ids": result.new_channel_ids})
+        session.commit()
+    return result
+
+
+def _replace_featured(session: Session, channel: Channel, now: datetime, ids: list[str],
+                      error: str | None = None) -> None:
+    for old in session.scalars(select(FeaturedCheck).where(FeaturedCheck.channel_id == channel.id)):
+        session.delete(old)
+    session.flush()
+    check = FeaturedCheck(channel_id=channel.id, checked_at=now, outcome="error" if error else "ok", error=error)
+    check.links = [FeaturedLink(youtube_channel_id=cid, position=i) for i, cid in enumerate(ids, start=1)]
+    session.add(check)
+    session.commit()
+
+
+@dataclass
+class FeaturedRow:
+    youtube_channel_id: str
+    channel: Channel | None  # None: we hold no details (deleted, ignored before fetch, or not returned)
+
+
+def featured_rows(session: Session, check: FeaturedCheck | None) -> list[FeaturedRow]:
+    if check is None:
+        return []
+    ids = [l.youtube_channel_id for l in check.links]
+    by_id = {c.youtube_channel_id: c for c in session.scalars(
+        select(Channel).where(Channel.youtube_channel_id.in_(ids)))} if ids else {}
+    return [FeaturedRow(cid, by_id.get(cid)) for cid in ids]
+
+
+def featured_by(session: Session, youtube_channel_id: str) -> list[Channel]:
+    """Stored channels whose newest check lists this channel ID ("featured by")."""
+    return list(session.scalars(
+        select(Channel).join(FeaturedCheck, FeaturedCheck.channel_id == Channel.id)
+        .join(FeaturedLink, FeaturedLink.check_id == FeaturedCheck.id)
+        .where(FeaturedLink.youtube_channel_id == youtube_channel_id).order_by(Channel.title)))
+
+
+def purge_old_featured(session: Session, retention_days: int) -> int:
+    """30-day rule: drop checks (and their lists) older than the retention window."""
+    cutoff = utcnow() - timedelta(days=retention_days)
+    old = list(session.scalars(select(FeaturedCheck).where(FeaturedCheck.checked_at < cutoff)))
+    for c in old:
+        session.delete(c)
+    return len(old)
