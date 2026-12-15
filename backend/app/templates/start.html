@@ -1,0 +1,29 @@
+{% extends "base.html" %}{% block title %}Start here{% endblock %}{% block body %}
+<h1>Start here</h1>
+{% if help %}<p class="help">{{ help }}</p>{% endif %}
+{% if next %}
+<div class="card"><strong>Next step: {{ next.title }}</strong>
+<p>{{ next.action }}</p>
+{% if next.link %}<p><a href="{{ next.link }}">Go to that page</a></p>{% endif %}
+{% if next.command %}<p class="muted">Or run this in PowerShell in the project folder:</p><pre><code>{{ next.command }}</code></pre>{% endif %}
+</div>
+{% else %}
+<div class="card"><strong>Setup is done.</strong> The daily run keeps your data fresh. Look at <a href="/trends">Trends</a> for new uploads and <a href="/emerging">Emerging Channels</a> for new channels your searches found.</div>
+{% endif %}
+<h2>Setup checklist <span class="muted">({{ done }} of {{ total }} done)</span></h2>
+<ol class="steps">
+{% for s in steps %}<li>
+{% if s.done %}<span class="ok">Done</span>{% elif s.done is none %}<span class="muted">Not checked</span>{% else %}<span class="todo">To do</span>{% endif %}
+<strong>{{ s.title }}</strong>. <span class="muted">{{ s.detail }}</span>
+{% if s.done is sameas false and s.action %}<br>{{ s.action }}{% if s.link %} <a href="{{ s.link }}">Go there</a>{% endif %}
+{% if s.command %}<br><code>{{ s.command }}</code>{% endif %}{% endif %}
+</li>{% endfor %}
+</ol>
+<h2>What each page is for</h2>
+<div class="tbl"><table>
+{% for group, items in nav_groups %}{% for href, label in items %}{% if href != '/start' %}
+<tr><td><a href="{{ href }}">{{ label }}</a></td><td class="muted">{{ page_help_all[href] }}</td></tr>{% endif %}{% endfor %}{% endfor %}
+</table></div>
+<h2>What this tool will never show</h2>
+<p class="muted">YouTube doesn't give search volume, revenue or RPM, so none is shown. Growth per day, averages and other calculated scores stay off until Google approves them for this tool. Everything you see is a raw public number from YouTube with the time it was collected.</p>
+{% endblock %}

@@ -1,6 +1,7 @@
 {% extends "base.html" %}{% from "_macros.html" import snap, dt, ytc, note_form, notes_list, review_buttons %}{% block title %}{{ ch.title }}{% endblock %}{% block body %}
 <p><a href="{{ '/my-channels' if ch.is_owned else '/emerging' if ch.discovered_at else '/competitors' }}">← Back</a></p>
 <h1>{{ ch.title }}</h1>
+{% if help %}<p class="help">{{ help }}</p>{% endif %}
 <p><a href="/compare?ids={{ ch.id }}">Compare with other channels</a></p>
 <p class="muted">{{ ytc(ch) }} · {{ ch.youtube_channel_id }} · created {{ ch.channel_created_at.date() if ch.channel_created_at else "unknown" }} · country {{ ch.country or "not declared" }}</p>
 <p><span class="tag">{{ labels[ch.classification] }}</span> <span class="tag">review: {{ ch.tracking_status }}</span>{% if ch.niche_label %} <span class="tag">niche: {{ ch.niche_label }}</span>{% endif %}{% if ch.target_markets %} <span class="tag">market: {{ ch.target_markets }}</span>{% endif %}</p>

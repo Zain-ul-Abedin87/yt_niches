@@ -1,5 +1,6 @@
 {% extends "base.html" %}{% from "_macros.html" import dt %}{% block title %}Keyword Research{% endblock %}{% block body %}
 <h1>Keyword Research</h1>
+{% if help %}<p class="help">{{ help }}</p>{% endif %}
 <p class="msg">Search volume: <strong>not available</strong>. YouTube's public API does not provide search volume, and this tool does not estimate it. What you get here is which public videos and channels YouTube returns for your words, when, and in what order. Third-party estimates (vidIQ, Google Keyword Planner, Google Trends) are not stored or shown here; why is in <code>docs/KEYWORD_SOURCES_AND_AUDIENCE_QUESTIONS.md</code>.</p>
 <h2>Add a search</h2>
 <form method="post" action="/ui/queries" class="card">
@@ -38,5 +39,5 @@
 <td><form class="inline" method="post" action="/ui/queries/{{ q.id }}/update"><select name="schedule">{% for s in schedules %}<option {{ 'selected' if s == q.schedule else '' }}>{{ s }}</option>{% endfor %}</select>
 <label><input type="checkbox" name="enabled" value="1" {{ 'checked' if q.enabled else '' }}> on</label><button>Save</button></form></td>
 <td><form class="inline" method="post" action="/ui/queries/{{ q.id }}/run"><button>Run</button></form></td></tr>
-{% else %}<tr><td colspan="7" class="muted">No searches yet.</td></tr>{% endfor %}</table></div>
+{% else %}<tr><td colspan="7" class="muted">No searches yet. Add ready-made ones from <a href="/suggestions">Suggestions</a>, or type your own above.</td></tr>{% endfor %}</table></div>
 {% endblock %}

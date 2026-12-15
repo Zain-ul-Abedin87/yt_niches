@@ -1,5 +1,7 @@
 {% extends "base.html" %}{% from "_macros.html" import dt %}{% block title %}Overview{% endblock %}{% block body %}
 <h1>Overview</h1>
+{% if help %}<p class="help">{{ help }}</p>{% endif %}
+{% if not has_key or not owned %}<div class="card"><strong>New here?</strong> Setup isn't finished yet. <a href="/start">Start here</a> shows the next step in plain words.</div>{% endif %}
 <p class="muted">API quota today (Pacific day): {% for b, q in quota.items() %}{{ b }} {{ q.used }}/{{ q.budget }} units{% if not loop.last %} · {% endif %}{% endfor %}</p>
 <h2>Alerts <span class="muted">(shown here only; no e-mail or push notifications are connected)</span></h2>
 {% if alerts %}<form method="post" action="/ui/alerts/read"><button>Mark all read</button></form>{% endif %}

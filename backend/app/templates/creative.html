@@ -1,5 +1,6 @@
 {% extends "base.html" %}{% from "_macros.html" import dt, ytc %}{% block title %}Creative References{% endblock %}{% block body %}
 <h1>Creative References</h1>
+{% if help %}<p class="help">{{ help }}</p>{% endif %}
 <p class="muted">Channels you study for craft (editing, storytelling, thumbnails), not as competitors. Study the techniques; never copy scripts, thumbnails, branding or footage. Written analysis lives in docs/REFERENCE_CHANNEL_FUTURESTECH.md.</p>
 <form method="post" action="/ui/competitors" class="row"><input name="url" placeholder="https://www.youtube.com/@handle" size="40" required>
 <select name="classification">{% for c in ["creative_reference","thumbnail_reference","inspiration"] %}<option value="{{ c }}">{{ labels[c] }}</option>{% endfor %}</select><button>Add reference</button></form>

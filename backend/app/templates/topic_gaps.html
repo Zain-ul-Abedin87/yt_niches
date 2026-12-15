@@ -1,6 +1,7 @@
 {% extends "base.html" %}{% from "_macros.html" import dt %}{% block title %}Topic coverage{% endblock %}{% block body %}
 <p><a href="/topics">← Topics</a></p>
 <h1>Coverage of your open topics</h1>
+{% if help %}<p class="help">{{ help }}</p>{% endif %}
 <p class="muted">For every search in every open topic: whether any of your own channels' stored uploads contain all of its words. A plain word match on titles and descriptions; nothing is scored or ranked. Open a topic to see the search results next to your uploads.</p>
 <div class="tbl"><table><tr><th>Topic</th><th>Search</th><th>Your stored uploads with every word</th></tr>
 {% for t, rows in overview %}{% for cv in rows %}<tr>{% if loop.first %}<td rowspan="{{ rows|length }}"><a href="/topics/{{ t.id }}">{{ t.title }}</a></td>{% endif %}

@@ -133,7 +133,7 @@ def test_missing_api_key_shows_banner_not_crash(monkeypatch):
     get_settings.cache_clear()
     try:
         tc = TestClient(create_app(run_migrations=False))
-        assert "No API key configured" in tc.get("/").text
+        assert "No YouTube API key yet" in tc.get("/").text
         r = tc.post("/ui/queries", data={"query_text": "x", "run_now": "1"}, follow_redirects=False)
         assert "failed" in r.headers["location"].lower() or "YTI_YOUTUBE_API_KEY" in r.headers["location"]
     finally:

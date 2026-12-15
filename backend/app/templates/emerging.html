@@ -1,5 +1,6 @@
 {% extends "base.html" %}{% from "_macros.html" import snap, dt, ytc, review_buttons %}{% block title %}Emerging Channels{% endblock %}{% block body %}
 <h1>Emerging Channels</h1>
+{% if help %}<p class="help">{{ help }}</p>{% endif %}
 <p class="muted">Channels found by your own searches (Keyword Research / Topic Research). Each shows where it came from and its raw dated observations. Growth is not calculated: rates, differences and scores stay off until Google approves derived metrics. History is kept for at most 30 days (YouTube API policy).</p>
 <form method="get" class="row card">
 <label>Niche <select name="niche"><option value="">all</option>{% for n in niches %}<option {{ 'selected' if f.niche == n else '' }}>{{ n }}</option>{% endfor %}</select></label>

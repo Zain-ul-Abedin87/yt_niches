@@ -1,5 +1,6 @@
 {% extends "base.html" %}{% from "_macros.html" import note_form, notes_list %}{% block title %}Saved Research{% endblock %}{% block body %}
 <h1>Saved Research</h1>
+{% if help %}<p class="help">{{ help }}</p>{% endif %}
 <form method="get" class="row"><select name="kind"><option value="">all kinds</option>{% for k in note_kinds %}<option {{ 'selected' if k == kind else '' }}>{{ k }}</option>{% endfor %}</select><button>Filter</button></form>
 <h2>Add a general note</h2>
 {{ note_form("general", none, "/saved", note_kinds) }}
@@ -8,5 +9,5 @@
 {% if n.source_url is weburl %} · <a href="{{ n.source_url }}" rel="noopener">source</a>{% elif n.source_url %} · <span class="muted">source: {{ n.source_url }}</span>{% endif %}
 {% if n.subject_type == "channel" %} · <a href="/channels/{{ n.subject_id }}">channel</a>{% elif n.subject_type == "topic" %} · <a href="/topics/{{ n.subject_id }}">topic</a>{% endif %}
 <div class="muted">{{ n.created_at.strftime("%Y-%m-%d %H:%M") }} · by {{ n.created_by }}</div></div>
-{% else %}<p class="muted">No notes yet.</p>{% endfor %}
+{% else %}<p class="muted">No notes yet. Notes you write on channel and topic pages show up here.</p>{% endfor %}
 {% endblock %}

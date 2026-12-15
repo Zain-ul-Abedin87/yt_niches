@@ -1,0 +1,37 @@
+{% extends "base.html" %}{% block title %}Suggestions{% endblock %}{% block body %}
+<h1>Suggestions</h1>
+{% if help %}<p class="help">{{ help }}</p>{% endif %}
+<p>{{ counts.new }} waiting · {{ counts.added }} added · {{ counts.hidden }} hidden
+{% if counts.hidden %}· <a href="/suggestions?show_hidden={{ 0 if show_hidden else 1 }}">{{ 'Hide' if show_hidden else 'Show' }} hidden</a>{% endif %}</p>
+{% for m in meta %}<p class="muted">{{ m.name }}, researched {{ m.researched }}. {{ m.how }}</p>{% endfor %}
+
+<h2>Competitor channels</h2>
+<p class="muted">Add puts the channel on Competitors. Each one costs 1 API unit to look up, and the daily run then saves its public numbers. You need your API key set first.</p>
+{% for group, items in channel_groups %}
+<div class="card"><div class="row"><h3 style="margin:0;flex:1">{{ group }}</h3>
+{% set waiting = items|selectattr('state', 'equalto', 'new')|list %}
+{% if waiting %}<form method="post" action="/ui/suggestions/add" class="inline">{% for it in waiting %}<input type="hidden" name="ids" value="{{ it.id }}">{% endfor %}<button>Add all {{ waiting|length }}</button></form>{% endif %}</div>
+<div class="tbl"><table><tr><th>Channel</th><th>For</th><th>Why</th><th></th></tr>
+{% for it in items %}<tr>
+<td><a href="https://www.youtube.com/{{ it.handle }}" rel="noopener">{{ it.label }}</a><br><span class="muted">{{ it.handle }}</span></td>
+<td class="muted">{{ it.for_label }}</td><td>{{ it.why }}</td>
+<td>{% if it.state == 'added' %}<span class="ok">Added</span>{% if it.link_id %} <a href="/channels/{{ it.link_id }}">open</a>{% endif %}
+{% elif it.state == 'hidden' %}<form method="post" action="/ui/suggestions/hide" class="inline"><input type="hidden" name="ids" value="{{ it.id }}"><button name="undo" value="1">Show again</button></form>
+{% else %}<form method="post" action="/ui/suggestions/add" class="inline"><input type="hidden" name="ids" value="{{ it.id }}"><button>Add</button></form>
+<form method="post" action="/ui/suggestions/hide" class="inline"><input type="hidden" name="ids" value="{{ it.id }}"><button>Hide</button></form>{% endif %}</td>
+</tr>{% endfor %}</table></div></div>
+{% else %}<p class="empty">No channel suggestions.</p>{% endfor %}
+
+<h2>Searches to watch</h2>
+<p class="muted">Add saves the search on Keyword Research: {{ search_defaults.region_code }}, English, videos from the past year, re-run every week by the daily job. Each run costs 100 API units. The channels it finds go to Emerging Channels for you to review.</p>
+{% for group, items in search_groups %}
+<div class="card"><div class="row"><h3 style="margin:0;flex:1">{{ group }}</h3>
+{% set waiting = items|selectattr('state', 'equalto', 'new')|list %}
+{% if waiting %}<form method="post" action="/ui/suggestions/add" class="inline">{% for it in waiting %}<input type="hidden" name="ids" value="{{ it.id }}">{% endfor %}<button>Add all {{ waiting|length }}</button></form>{% endif %}</div>
+<ul>{% for it in items %}<li>"{{ it.label }}" <span class="muted">· {{ it.for_label }}</span>
+{% if it.state == 'added' %}<span class="ok">Added</span>{% if it.link_id %} <a href="/keywords/{{ it.link_id }}">open</a>{% endif %}
+{% elif it.state == 'hidden' %}<form method="post" action="/ui/suggestions/hide" class="inline"><input type="hidden" name="ids" value="{{ it.id }}"><button name="undo" value="1">Show again</button></form>
+{% else %}<form method="post" action="/ui/suggestions/add" class="inline"><input type="hidden" name="ids" value="{{ it.id }}"><button>Add</button></form>
+<form method="post" action="/ui/suggestions/hide" class="inline"><input type="hidden" name="ids" value="{{ it.id }}"><button>Hide</button></form>{% endif %}</li>{% endfor %}</ul></div>
+{% else %}<p class="empty">No search suggestions.</p>{% endfor %}
+{% endblock %}

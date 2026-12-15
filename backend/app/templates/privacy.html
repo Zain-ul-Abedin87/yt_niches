@@ -1,5 +1,6 @@
 {% extends "base.html" %}{% block title %}Privacy policy{% endblock %}{% block body %}
 <h1>Privacy policy</h1>
+{% if help %}<p class="help">{{ help }}</p>{% endif %}
 <p class="muted">Version {{ version }}. Applies to this local copy of YT Intelligence, run by its owner on their own computer.</p>
 {% if not accepted %}<p class="msg">Please read and agree to this policy before using the dashboard (YouTube API Developer Policies III.A.2).</p>{% endif %}
 

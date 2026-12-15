@@ -1,6 +1,7 @@
 {% extends "base.html" %}{% from "_macros.html" import dt %}{% block title %}{{ qr.query_text }}{% endblock %}{% block body %}
 <p><a href="/keywords">← Keyword Research</a></p>
 <h1>"{{ qr.query_text }}"</h1>
+{% if help %}<p class="help">{{ help }}</p>{% endif %}
 <p class="muted">{{ qr.region_code or "any region" }} · {{ qr.relevance_language or "any language" }} · order {{ qr.order }}{% if qr.video_duration %} · {{ qr.video_duration }} videos{% endif %} · schedule {{ qr.schedule }} · last run {{ dt(qr.last_run_at) if qr.last_run_at else "never" }}</p>
 <form method="post" action="/ui/queries/{{ qr.id }}/run"><input type="hidden" name="force" value="1"><button>Run again now (1 search unit)</button></form>
 <div class="tbl"><table><tr><th>Observed (UTC)</th><th class="num">Pos.</th><th>Video</th><th>Channel</th><th>Published (UTC)</th></tr>

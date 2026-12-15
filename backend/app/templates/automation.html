@@ -1,5 +1,6 @@
 {% extends "base.html" %}{% from "_macros.html" import dt %}{% block title %}Automation{% endblock %}{% block body %}
 <h1>Automation</h1>
+{% if help %}<p class="help">{{ help }}</p>{% endif %}
 <p class="msg">Automation runs only when Windows Task Scheduler starts it and the PC is on. Nothing runs in the background otherwise. Alerts are shown in this dashboard only; no e-mail or push integration is connected.</p>
 <h2>Daily run</h2>
 <p>Steps: collect tracked channels and their uploads → record today's observation for discovered channels → run due scheduled searches (max {{ s.discovery_max_queries_per_run }}) → apply 30-day retention → build the daily research report (+ discovery report when new channels appear, + weekly competitor and quota reports on weekday {{ s.weekly_report_weekday }}, 0 = Monday). A failed step is recorded and the rest still run.</p>

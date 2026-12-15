@@ -1,6 +1,7 @@
 {% extends "base.html" %}{% from "_macros.html" import dt, dur, n, ytc %}{% block title %}Compare channels{% endblock %}{% block body %}
 <p><a href="/competitors">← Competitors</a></p>
 <h1>Compare channels side by side</h1>
+{% if help %}<p class="help">{{ help }}</p>{% endif %}
 <p class="muted">Pick 2 to 5 channels. Each column shows that channel's raw public figures with the time they were collected, and its latest stored uploads. Nothing is subtracted, divided, averaged or ranked, and the columns stay in the order you picked.</p>
 {% if error %}<p class="card"><strong>{{ error }}</strong></p>{% endif %}
 <form method="get" action="/compare" class="card">

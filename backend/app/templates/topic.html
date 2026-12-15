@@ -1,6 +1,7 @@
 {% extends "base.html" %}{% from "_macros.html" import dt, dur, n, note_form, notes_list %}{% block title %}{{ t.title }}{% endblock %}{% block body %}
 <p><a href="/topics">← Topics</a> · <a href="/topics/gaps">Coverage of all open topics</a></p>
 <h1>{{ t.title }}</h1>
+{% if help %}<p class="help">{{ help }}</p>{% endif %}
 {% if t.description %}<p>{{ t.description }}</p>{% endif %}
 <div class="row">
 {% if n_searches %}<form method="post" action="/ui/topics/{{ t.id }}/run"><button>Run all {{ n_searches }} searches ({{ n_searches }} search unit{{ "s" if n_searches != 1 }})</button></form>{% endif %}

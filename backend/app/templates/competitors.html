@@ -1,5 +1,6 @@
 {% extends "base.html" %}{% from "_macros.html" import snap, ytc %}{% block title %}Competitors{% endblock %}{% block body %}
 <h1>Competitors</h1>
+{% if help %}<p class="help">{{ help }}</p>{% endif %}
 <p class="muted">Channels you classified yourself. Nothing is labelled a competitor automatically. Comparison uses raw public figures only, each with its collection time; there is no ranking or score.</p>
 <p><a href="/compare">Compare 2 to 5 channels side by side</a>, including your own.</p>
 <h2>Add a channel</h2>
@@ -11,5 +12,5 @@
 {% for g, chans in groups.items() %}<h2>{{ labels[g] }}s</h2>
 <div class="tbl"><table><tr><th>Channel</th><th>Niche</th><th>Latest raw observation</th><th>Created</th></tr>
 {% for c in chans %}<tr><td><a href="/channels/{{ c.id }}">{{ c.title }}</a>{% if c.tracking_status != "tracked" and not c.is_owned %} <span class="tag">{{ c.tracking_status }}</span>{% endif %}<br><span class="muted">{{ ytc(c) }}</span></td><td>{{ c.niche_label or "—" }}</td><td>{{ snap(latest(c)) }}</td><td>{{ c.channel_created_at.date() if c.channel_created_at else "—" }}</td></tr>
-{% else %}<tr><td colspan="4" class="muted">None. Classify channels from Emerging Channels or add one above.</td></tr>{% endfor %}</table></div>{% endfor %}
+{% else %}<tr><td colspan="4" class="muted">No competitors yet. The quickest start: open <a href="/suggestions">Suggestions</a> and press Add on the channels you want to watch. You can also paste any channel link above.</td></tr>{% endfor %}</table></div>{% endfor %}
 {% endblock %}

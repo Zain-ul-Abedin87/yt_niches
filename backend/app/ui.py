@@ -33,6 +33,10 @@ from .services.discovery import (
     SCHEDULES, InvalidQuery, add_query, check_featured_channels, evidence_statement, featured_by, featured_rows,
     hits_for_query, latest_featured_check, list_emerging, niche_names, run_discovery, search_stored_videos,
 )
+from .services.setup_status import next_step, setup_steps
+from .services.suggestions import (
+    SEARCH_DEFAULTS, all_suggestions, hidden_ids, set_hidden, approve as approve_suggestions, meta as suggestion_meta,
+)
 from .services.upload_calendar import MONTH_CHOICES, offset_label, upload_calendar
 from .services.markets import (
     MARKET_GROUPS, add_market_queries, compare_markets, compare_queries, describe_query, market_name,
@@ -60,13 +64,49 @@ from .services.audience import (
 templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
 templates.env.tests["weburl"] = is_web_url  # {% if url is weburl %}: only http(s) becomes a link
 
-NAV = [
-    ("/", "Overview"), ("/my-channels", "My Channels"), ("/competitors", "Competitors"),
-    ("/emerging", "Emerging Channels"), ("/videos", "Video Research"), ("/topics", "Topic Research"),
-    ("/keywords", "Keyword Research"), ("/trends", "Trends"), ("/saved", "Saved Research"),
-    ("/creative", "Creative References"), ("/reports", "Reports"), ("/automation", "Automation"),
-    ("/quota", "API Quota"), ("/settings", "Settings"),
+NAV_GROUPS = [
+    ("Start", [("/start", "Start here"), ("/", "Overview")]),
+    ("Your channels", [("/my-channels", "My Channels"), ("/competitors", "Competitors"),
+                       ("/suggestions", "Suggestions")]),
+    ("Find ideas", [("/emerging", "Emerging Channels"), ("/videos", "Video Research"), ("/topics", "Topic Research"),
+                    ("/keywords", "Keyword Research"), ("/trends", "Trends")]),
+    ("Your work", [("/saved", "Saved Research"), ("/creative", "Creative References"), ("/reports", "Reports")]),
+    ("System", [("/automation", "Automation"), ("/quota", "API Quota"), ("/settings", "Settings")]),
 ]
+NAV = [item for _, items in NAV_GROUPS for item in items]
+# One plain line at the top of each page: what it shows and what to do there.
+PAGE_HELP = {
+    "/start": "Your setup checklist. Do the first step that isn't done yet; the rest of the app fills up after that.",
+    "/suggestions": "Competitor channels and searches picked for your survival, airgun, crossbow and firearms "
+                    "niches. Nothing is added until you press Add.",
+    "/my-channels": "Your own YouTube channels. Add them here so the tool can track them next to your competitors.",
+    "/competitors": "Channels you chose to watch. The daily run saves their public numbers so you can see "
+                    "changes over time.",
+    "/compare": "Pick 2 to 5 channels to see their latest public numbers side by side.",
+    "/emerging": "New channels that your saved searches found. Open one and decide: track it or ignore it.",
+    "/videos": "Search YouTube for videos on any topic and see which channels show up.",
+    "/topics": "Group searches under one video idea to see which videos and channels already cover it.",
+    "/keywords": "Searches you saved. Each one is run on YouTube and the channels it finds are kept. "
+                 "YouTube gives no search volume, so none is shown.",
+    "/trends": "Recent videos from the channels you track, newest first.",
+    "/saved": "Notes and research you saved for later.",
+    "/creative": "Channels you keep for ideas on style, thumbnails or editing, not as competitors.",
+    "/reports": "Written summaries the tool makes from stored data. Reports older than 30 days are deleted.",
+    "/automation": "The daily run: what it does, when it last ran, and a button to run it now.",
+    "/quota": "How much of your daily YouTube API allowance has been used.",
+    "/settings": "The current settings, read from your .env file.",
+    "/channels/": "One channel: its public numbers over time, its videos, and your notes on it.",
+    "/": "A quick look at alerts, your channels and recent runs.",
+}
+
+
+def page_help(path: str) -> str:
+    if path in PAGE_HELP:
+        return PAGE_HELP[path]
+    best = max((k for k in PAGE_HELP if k != "/" and path.startswith(k)), key=len, default="")
+    return PAGE_HELP.get(best, "")
+
+
 LABELS = {c: c.replace("_", " ").capitalize() for c in CLASSIFICATIONS}
 COMPETITOR_GROUPS = ("direct_competitor", "niche_competitor", "emerging_competitor")
 REFERENCE_GROUPS = ("creative_reference", "thumbnail_reference", "inspiration")
@@ -145,9 +185,9 @@ def _back(path: str, msg: str | None = None) -> RedirectResponse:
 
 def _page(request: Request, template: str, ctx: dict, session: Session) -> HTMLResponse:
     unread = session.scalars(select(Alert).where(Alert.read_at.is_(None)).order_by(Alert.created_at.desc())).first()
-    base = {"nav": NAV, "path": request.url.path, "msg": request.query_params.get("msg"),
+    base = {"nav": NAV, "nav_groups": NAV_GROUPS, "help": page_help(request.url.path), "path": request.url.path, "msg": request.query_params.get("msg"),
             "labels": LABELS, "has_key": bool(get_settings().youtube_api_key), "has_unread": unread is not None,
-            "db_path": _db_path(session)}
+            "db_path": _db_path(session), "page_help_all": PAGE_HELP}
     return templates.TemplateResponse(request, template, base | ctx)
 
 
@@ -194,6 +234,30 @@ def overview(request: Request, session: Session = Depends(get_session)):
         "jobs": session.scalars(select(ResearchJob).order_by(ResearchJob.id.desc()).limit(10)).all(),
         "reports": session.scalars(select(Report).order_by(Report.created_at.desc()).limit(5)).all(),
         "quota": {b: {"used": q.used_today(b), "budget": q.budgets[b]} for b in q.budgets},
+    }, session)
+
+
+@router.get("/start", response_class=HTMLResponse)
+def start_here(request: Request, session: Session = Depends(get_session)):
+    steps = setup_steps(session, get_settings())
+    return _page(request, "start.html", {"steps": steps, "next": next_step(steps),
+                                         "done": sum(1 for s in steps if s.done),
+                                         "total": sum(1 for s in steps if s.done is not None)}, session)
+
+
+@router.get("/suggestions", response_class=HTMLResponse)
+def suggestions_page(request: Request, show_hidden: int = 0, session: Session = Depends(get_session)):
+    items = all_suggestions(session)
+    groups: dict[tuple[str, str], list] = {}
+    for it in items:
+        if it.state == "hidden" and not show_hidden:
+            continue
+        groups.setdefault((it.kind, it.group_label), []).append(it)
+    return _page(request, "suggestions.html", {
+        "channel_groups": [(g, v) for (k, g), v in groups.items() if k == "channel"],
+        "search_groups": [(g, v) for (k, g), v in groups.items() if k == "search"],
+        "counts": {st: sum(1 for i in items if i.state == st) for st in ("new", "added", "hidden")},
+        "meta": suggestion_meta(), "show_hidden": show_hidden, "search_defaults": SEARCH_DEFAULTS,
     }, session)
 
 
@@ -503,12 +567,34 @@ def privacy_page(request: Request, session: Session = Depends(get_session)):
                  session)
 
 
+@router.post("/ui/suggestions/add")
+def ui_suggestions_add(ids: list[str] = Form([]), session: Session = Depends(get_session)):
+    if not ids:
+        return _back("/suggestions", "Nothing chosen.")
+    client = build_client() if get_settings().youtube_api_key else None
+    added, problems = approve_suggestions(session, client, ids)
+    parts = []
+    if added:
+        parts.append(f"Added {len(added)}: " + ", ".join(added[:6]) + (" …" if len(added) > 6 else ""))
+    if problems:
+        parts.append(f"{len(problems)} not added: " + "; ".join(problems[:3]))
+    return _back("/suggestions", ". ".join(parts) or "Those were already added.")
+
+
+@router.post("/ui/suggestions/hide")
+def ui_suggestions_hide(ids: list[str] = Form([]), undo: str = Form(""), session: Session = Depends(get_session)):
+    hidden = hidden_ids(session)
+    hidden = hidden - set(ids) if undo else hidden | set(ids)
+    set_hidden(session, hidden)
+    return _back("/suggestions" + ("?show_hidden=1" if undo else ""), "Shown again." if undo else "Hidden.")
+
+
 @router.post("/ui/privacy/accept")
 def ui_privacy_accept(session: Session = Depends(get_session)):
     row = session.get(AppSetting, PRIVACY_KEY) or AppSetting(key=PRIVACY_KEY)
     row.value = f"{PRIVACY_VERSION}|{utcnow().strftime('%Y-%m-%d %H:%M UTC')}"
     session.add(row)
-    return _back("/", "Privacy policy accepted")
+    return _back("/start", "Privacy policy accepted. Start here: do the first step that isn't done yet.")
 
 
 # ---- form handlers ---------------------------------------------------------------

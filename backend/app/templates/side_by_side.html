@@ -1,6 +1,7 @@
 {% extends "base.html" %}{% from "_macros.html" import dt %}{% block title %}Searches side by side{% endblock %}{% block body %}
 <p><a href="/keywords">← Keyword Research</a></p>
 <h1>{{ sbs.columns|length }} searches side by side</h1>
+{% if help %}<p class="help">{{ help }}</p>{% endif %}
 <p class="msg">This page shows what YouTube's search returned for each saved search on its latest run, in the order the API returned it. It is not a ranking, a demand estimate or search volume. Searches in different languages or regions can return different videos for the same idea; that difference is what you are looking at.</p>
 <div class="tbl"><table><tr><th>Column</th><th>Search</th><th>Latest run (UTC)</th></tr>
 {% for m in sbs.columns %}<tr><td>{{ m.market }}</td><td><a href="/keywords/{{ m.query.id }}">{{ describe(m.query) }}</a></td><td>{{ dt(m.observed_at) if m.observed_at else "never" }}</td></tr>{% endfor %}</table></div>

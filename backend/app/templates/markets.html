@@ -1,6 +1,7 @@
 {% extends "base.html" %}{% from "_macros.html" import dt %}{% block title %}{{ cmp.query_text }} by market{% endblock %}{% block body %}
 <p><a href="/keywords">← Keyword Research</a></p>
 <h1>"{{ cmp.query_text }}" across markets</h1>
+{% if help %}<p class="help">{{ help }}</p>{% endif %}
 <p class="muted">Language {{ cmp.language or "any" }} · {{ cmp.markets|length }} market(s). Each market is its own stored search, run with YouTube's regionCode filter. Running all of them costs {{ cost }}.</p>
 <p class="msg">This page shows what YouTube's search returned in each market on its latest run, in the order the API returned it. It is not a ranking, a demand estimate or search volume, and YouTube's regionCode filter is not the same as where viewers live.</p>
 <form method="post" action="/ui/queries/markets/run" class="row"><input type="hidden" name="text" value="{{ cmp.query_text }}"><input type="hidden" name="lang" value="{{ cmp.language or '' }}">

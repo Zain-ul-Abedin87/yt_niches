@@ -1,5 +1,6 @@
 {% extends "base.html" %}{% from "_macros.html" import dt %}{% block title %}Topic Research{% endblock %}{% block body %}
 <h1>Topic Research</h1>
+{% if help %}<p class="help">{{ help }}</p>{% endif %}
 <p><a href="/topics/gaps">Coverage of all open topics</a>: which searches none of your stored uploads cover yet (a plain word match).</p>
 <form method="post" action="/ui/topics" class="card">
 <div class="row"><input name="title" placeholder="topic, e.g. 72-hour kit" size="30" required>
@@ -10,5 +11,5 @@
 <p class="muted">A topic stores your search, the results it returns, your notes, and research briefs built from them. The tool does not invent topics, demand or opportunity scores.</p>
 <div class="tbl"><table><tr><th>Topic</th><th>Search</th><th>Niche</th><th>Last search</th><th>Created</th></tr>
 {% for t in topics %}<tr><td><a href="/topics/{{ t.id }}">{{ t.title }}</a></td><td>{{ t.query.query_text if t.query else "—" }}</td><td>{{ t.niche.name if t.niche else "—" }}</td><td>{{ dt(t.query.last_run_at) if t.query else "—" }}</td><td>{{ dt(t.created_at) }}</td></tr>
-{% else %}<tr><td colspan="5" class="muted">No topics yet.</td></tr>{% endfor %}</table></div>
+{% else %}<tr><td colspan="5" class="muted">No topics yet. Type a video idea above (for example "best PCP air rifle") to start one.</td></tr>{% endfor %}</table></div>
 {% endblock %}

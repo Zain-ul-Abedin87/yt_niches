@@ -1,5 +1,6 @@
 {% extends "base.html" %}{% block title %}Settings{% endblock %}{% block body %}
 <h1>Settings</h1>
+{% if help %}<p class="help">{{ help }}</p>{% endif %}
 <p class="muted">Read-only. Change values in the .env file and restart. The API key itself is never shown.</p>
 <div class="tbl"><table>
 <tr><td>YouTube API key</td><td>{{ "configured" if has_key else "not set" }}</td></tr>

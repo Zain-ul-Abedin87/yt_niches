@@ -1,5 +1,6 @@
 {% extends "base.html" %}{% from "_macros.html" import dt, dur, n, review_buttons %}{% block title %}Video Research{% endblock %}{% block body %}
 <h1>Video Research</h1>
+{% if help %}<p class="help">{{ help }}</p>{% endif %}
 
 <h2>Search YouTube now</h2>
 <form method="post" action="/ui/videos/search" class="card">

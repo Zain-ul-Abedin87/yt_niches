@@ -33,6 +33,9 @@ copy .env.example .env             # then put your API key in .env
 
 ## Use
 
+**New here?** Open the dashboard and go to **Start here** (`/start`). It checks your setup in plain words (API key, local time, your channels, competitors, searches, first data, the Windows scheduled task) and shows the one next step. **Suggestions** (`/suggestions`) has ready-made competitor channels and searches for the survival, airgun, crossbow and firearms niches: press Add on the ones you want, or Add all. Nothing is added until you press it.
+
+
 ```powershell
 .venv\Scripts\python -m backend.app.cli add-channel https://www.youtube.com/@yourhandle --niche "space" --markets US,UK
 .venv\Scripts\python -m backend.app.cli collect      # refresh all enabled channels

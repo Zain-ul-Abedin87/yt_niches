@@ -1,5 +1,6 @@
 {% extends "base.html" %}{% from "_macros.html" import dt %}{% block title %}My Channels{% endblock %}{% block body %}
 <h1>My Channels</h1>
+{% if help %}<p class="help">{{ help }}</p>{% endif %}
 <h2>Add a channel you own</h2>
 <form method="post" action="/ui/channels" class="row">
   <input name="url" placeholder="https://www.youtube.com/@handle" size="40" required>
@@ -20,7 +21,7 @@
 <td class="muted">{{ dt(c.last_scanned_at) if c.last_scanned_at else "never" }}</td>
 <td>{{ "yes" if profiles[c.id] else "not set" }}</td>
 <td><form class="inline" method="post" action="/ui/channels/{{ c.id }}/toggle"><button>{{ "Disable" if c.is_enabled else "Enable" }}</button></form></td></tr>
-{% else %}<tr><td colspan="9" class="muted">No channels yet.</td></tr>{% endfor %}
+{% else %}<tr><td colspan="9" class="muted">No channels yet. Paste your channel link above (for example https://www.youtube.com/@TheSurvivalLegacy) and press Add.</td></tr>{% endfor %}
 </table></div>
 <p class="muted">*YouTube rounds public subscriber counts down to 3 significant figures. Values are from the latest collection.</p>
 <form method="post" action="/ui/collect"><button>Run collection now</button></form>
