@@ -48,10 +48,30 @@ Figures without † are raw values from the YouTube Data API, shown with the tim
 <br>Database file: <code>{{ db_path or "unknown" }}</code>
 </footer></main></div>
 <script>
-// Loading state: disable the clicked button while the server works (API calls can take seconds).
-document.addEventListener("submit", e => { const b = e.submitter || e.target.querySelector("button");
-  if (b) { b.disabled = true; b.dataset.label = b.textContent; b.textContent = "Working…"; } });
-window.addEventListener("pageshow", () => document.querySelectorAll("button[disabled]").forEach(b => {
-  b.disabled = false; if (b.dataset.label) b.textContent = b.dataset.label; }));
+// Loading state: while the server works (API calls can take a minute), disable every
+// form button so a second job can't start, and show how long the request has run.
+document.addEventListener("submit", e => {
+  if ((e.target.method || "get").toLowerCase() !== "post") return;
+  const b = e.submitter || e.target.querySelector("button");
+  // Disable after this event: the browser builds the form data once the event returns and
+  // leaves out disabled buttons, which would drop a clicked button's name=value (run_now, force).
+  setTimeout(() => document.querySelectorAll("form button").forEach(x => { x.disabled = true; }), 0);
+  if (!b) return;
+  b.dataset.label = b.textContent; b.textContent = "Working…";
+  let box = document.getElementById("busy");
+  if (!box) { box = document.createElement("p"); box.id = "busy"; box.className = "msg";
+    box.setAttribute("role", "status"); box.setAttribute("aria-live", "polite");
+    document.querySelector("main").prepend(box); }
+  const t0 = Date.now();
+  const tick = () => { const s = Math.round((Date.now() - t0) / 1000);
+    box.textContent = "Working on \u201c" + b.dataset.label.trim() + "\u201d for " + s +
+      " s. Calls to YouTube can take a minute. Leave this tab open; the page reloads when it's done."; };
+  tick(); window._busy = setInterval(tick, 1000);
+});
+window.addEventListener("pageshow", () => {
+  clearInterval(window._busy); const box = document.getElementById("busy"); if (box) box.remove();
+  document.querySelectorAll("button[disabled]").forEach(b => {
+    b.disabled = false; if (b.dataset.label) b.textContent = b.dataset.label; });
+});
 </script>
 </body></html>

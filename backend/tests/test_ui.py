@@ -481,3 +481,16 @@ def test_audience_questions_on_a_channel_page(tc, fake, session):
     assert "Fetch comments on the newest 1 stored upload" in page
     page = tc.post(f"/ui/channels/{ch.id}/questions", follow_redirects=True).text
     assert "Comments fetched for 1 video" in page and "What scope is that?" in page and ">nice<" not in page
+
+
+def test_busy_state_keeps_the_clicked_buttons_value(tc):
+    # Buttons such as "Save and run now" send name=run_now value=1. Browsers leave disabled
+    # buttons out of the form data, so the page must disable buttons only after the submit
+    # event has returned, and only for POST forms (filters are GET forms and stay usable).
+    html = tc.get("/keywords").text
+    script = html[html.index("// Loading state"):]
+    script = script[:script.index("</script>")]
+    assert 'toLowerCase() !== "post"' in script
+    disable = script.index("x.disabled = true")
+    assert "setTimeout(" in script[:disable] and "e.submitter" in script[:disable]
+    assert 'name="run_now" value="1"' in html
