@@ -1,0 +1,447 @@
+{
+ "name": "Survival niches (Survival Legacy and Survival Pulse)",
+ "researched": "2026-12-15",
+ "how": "Found with free web searches. Each @handle was matched to the channel name on youtube.com or in YouTube's own video embed data. No paid tools, no YouTube API calls, no numbers.",
+ "channels": [
+  {
+   "id": "ch:survivalgearofficial",
+   "handle": "@survivalgearofficial",
+   "name": "Survival Gear",
+   "group": "survival",
+   "for": "both",
+   "classification": "direct_competitor",
+   "why": "List videos on the same titles you make: surplus rifles under $250, arrow rifles and tactical gadgets on Amazon"
+  },
+  {
+   "id": "ch:survivaltechyt",
+   "handle": "@SURVIVALTECHYT",
+   "name": "SURVIVAL TECH",
+   "group": "survival",
+   "for": "both",
+   "classification": "direct_competitor",
+   "why": "Made '15 Emergency Survival Shelters You Can Buy Right Now' and '30 Survival Gadgets on Amazon'"
+  },
+  {
+   "id": "ch:gearify98",
+   "handle": "@Gearify98",
+   "name": "Gearify",
+   "group": "survival",
+   "for": "both",
+   "classification": "direct_competitor",
+   "why": "List videos like '40 Tactical Gadgets on Amazon That Look Like Stolen Military Gear'"
+  },
+  {
+   "id": "ch:outdoorgearz",
+   "handle": "@OutdoorGearz",
+   "name": "Outdoor Gear",
+   "group": "survival",
+   "for": "pulse",
+   "classification": "direct_competitor",
+   "why": "List videos like '50 Coolest New Survival Gear & Gadgets on Amazon 2026'"
+  },
+  {
+   "id": "ch:cityprepping",
+   "handle": "@CityPrepping",
+   "name": "City Prepping",
+   "group": "survival",
+   "for": "pulse",
+   "classification": "niche_competitor",
+   "why": "One of the biggest US prepping channels"
+  },
+  {
+   "id": "ch:canadianprepper",
+   "handle": "@CanadianPrepper",
+   "name": "Canadian Prepper",
+   "group": "survival",
+   "for": "pulse",
+   "classification": "niche_competitor",
+   "why": "Big prepper gear and news channel with a US audience"
+  },
+  {
+   "id": "ch:sensibleprepper",
+   "handle": "@SensiblePrepper",
+   "name": "SensiblePrepper",
+   "group": "survival",
+   "for": "pulse",
+   "classification": "niche_competitor",
+   "why": "Prepper gear reviews"
+  },
+  {
+   "id": "ch:huntinggearspro",
+   "handle": "@HuntingGearsPro",
+   "name": "HuntingGearsPro",
+   "group": "airguns",
+   "for": "both",
+   "classification": "direct_competitor",
+   "why": "List videos: 'Top 5 Most Powerful Air Rifles 2026', 'Top 5 Best Pistol Crossbow 2026'"
+  },
+  {
+   "id": "ch:thegunwarehouse",
+   "handle": "@TheGunWarehouse",
+   "name": "The Gun Warehouse",
+   "group": "airguns",
+   "for": "legacy",
+   "classification": "direct_competitor",
+   "why": "'7 Most POWERFUL Break Barrel Air Rifles Ranked in 2026'"
+  },
+  {
+   "id": "ch:lockedandlegalus",
+   "handle": "@LockedAndLegalUs",
+   "name": "Locked & Legal",
+   "group": "airguns",
+   "for": "legacy",
+   "classification": "direct_competitor",
+   "why": "Ranks PCP air rifles, e.g. 'Top 6 Full Auto PCP Air Rifles Ranked'"
+  },
+  {
+   "id": "ch:airgunweb",
+   "handle": "@AirGunWeb",
+   "name": "AirgunWeb (Rick Eutsler)",
+   "group": "airguns",
+   "for": "both",
+   "classification": "niche_competitor",
+   "why": "Long-running US airgun review channel"
+  },
+  {
+   "id": "ch:tedsholdover",
+   "handle": "@TedsHoldOver",
+   "name": "Teds HoldOver",
+   "group": "airguns",
+   "for": "both",
+   "classification": "niche_competitor",
+   "why": "Large long-running US PCP airgun channel"
+  },
+  {
+   "id": "ch:airgundetectives",
+   "handle": "@AirgunDetectives",
+   "name": "Airgun Detectives",
+   "group": "airguns",
+   "for": "both",
+   "classification": "niche_competitor",
+   "why": "Airgun review channel"
+  },
+  {
+   "id": "ch:thegunlocker",
+   "handle": "@theGunLocker",
+   "name": "theGunLocker",
+   "group": "airguns",
+   "for": "both",
+   "classification": "niche_competitor",
+   "why": "Airgun review channel"
+  },
+  {
+   "id": "ch:pyramydair",
+   "handle": "@pyramydair",
+   "name": "Pyramyd AIR",
+   "group": "airguns",
+   "for": "both",
+   "classification": "niche_competitor",
+   "why": "Airgun retailer that makes real review videos"
+  },
+  {
+   "id": "ch:airgundepot",
+   "handle": "@airgundepot",
+   "name": "Airgun Depot",
+   "group": "airguns",
+   "for": "both",
+   "classification": "niche_competitor",
+   "why": "Airgun retailer that makes reviews and Top 5 lists"
+  },
+  {
+   "id": "ch:chadalanjones",
+   "handle": "@ChadAlanJones",
+   "name": "Chad Alan Jones",
+   "group": "airguns",
+   "for": "both",
+   "classification": "niche_competitor",
+   "why": "Arrow airgun reviews, e.g. the Benjamin Airbow"
+  },
+  {
+   "id": "ch:survivalpulseofficial",
+   "handle": "@survivalpulseofficial",
+   "name": "SurvivalPulse (not your channel)",
+   "group": "crossbows",
+   "for": "pulse",
+   "classification": "direct_competitor",
+   "why": "Same name as your Survival Pulse; makes slingshot list videos"
+  },
+  {
+   "id": "ch:survivalgeararmory",
+   "handle": "@SurvivalGearArmory",
+   "name": "Survival Gear Armory",
+   "group": "crossbows",
+   "for": "both",
+   "classification": "direct_competitor",
+   "why": "'I Tested the #1 Arrow Rifle on Amazon 2026'"
+  },
+  {
+   "id": "ch:upontop",
+   "handle": "@UponTop",
+   "name": "Up on Top",
+   "group": "crossbows",
+   "for": "pulse",
+   "classification": "direct_competitor",
+   "why": "List videos like 'Best Pistol Crossbows'"
+  },
+  {
+   "id": "ch:gadgettester-k6j",
+   "handle": "@GadgetTester-k6j",
+   "name": "Gadget Tester",
+   "group": "crossbows",
+   "for": "pulse",
+   "classification": "direct_competitor",
+   "why": "List videos like 'Best Hunting Slingshots 2026 - Top 10'"
+  },
+  {
+   "id": "ch:undeadarchery",
+   "handle": "@UndeadArchery",
+   "name": "UndeadArchery",
+   "group": "crossbows",
+   "for": "both",
+   "classification": "niche_competitor",
+   "why": "Mini crossbow reviews"
+  },
+  {
+   "id": "ch:slingshotchannel",
+   "handle": "@Slingshotchannel",
+   "name": "Joerg Sprave",
+   "group": "crossbows",
+   "for": "pulse",
+   "classification": "niche_competitor",
+   "why": "Biggest slingshot and DIY crossbow channel"
+  },
+  {
+   "id": "ch:nockonarchery",
+   "handle": "@nockonarchery",
+   "name": "Nock On Archery (John Dudley)",
+   "group": "crossbows",
+   "for": "pulse",
+   "classification": "niche_competitor",
+   "why": "Major US archery channel"
+  },
+  {
+   "id": "ch:graybeardedgreenberet",
+   "handle": "@GrayBeardedGreenBeret",
+   "name": "The Gray Bearded Green Beret",
+   "group": "bushcraft",
+   "for": "pulse",
+   "classification": "niche_competitor",
+   "why": "Bug-out gear and survival kits"
+  },
+  {
+   "id": "ch:davidcanterbury",
+   "handle": "@DavidCanterbury",
+   "name": "David Canterbury",
+   "group": "bushcraft",
+   "for": "pulse",
+   "classification": "niche_competitor",
+   "why": "Bushcraft teacher and author"
+  },
+  {
+   "id": "ch:recall5811",
+   "handle": "@recall5811",
+   "name": "Corporals Corner",
+   "group": "bushcraft",
+   "for": "pulse",
+   "classification": "niche_competitor",
+   "why": "Big bushcraft and survival channel"
+  },
+  {
+   "id": "ch:hiconsumption",
+   "handle": "@Hiconsumption",
+   "name": "HICONSUMPTION",
+   "group": "bushcraft",
+   "for": "both",
+   "classification": "niche_competitor",
+   "why": "EDC and tactical gear lists, e.g. '13 Tactical EDC Essentials'"
+  },
+  {
+   "id": "ch:t-manreview6277",
+   "handle": "@t-manreview6277",
+   "name": "T-MAN REVIEW",
+   "group": "firearms",
+   "for": "legacy",
+   "classification": "direct_competitor",
+   "why": "'7 Dirt-Cheap Military Surplus Rifles...' and 'TOP 10 New Guns From SHOT Show 2026'"
+  },
+  {
+   "id": "ch:gunsyoucantlivewithout",
+   "handle": "@GunsYouCantLiveWithout",
+   "name": "Guns You Can't Live Without",
+   "group": "firearms",
+   "for": "legacy",
+   "classification": "direct_competitor",
+   "why": "Made a video on the 100,000 M14 rifles story"
+  },
+  {
+   "id": "ch:gun-zone",
+   "handle": "@Gun-zone",
+   "name": "GunZone",
+   "group": "firearms",
+   "for": "legacy",
+   "classification": "direct_competitor",
+   "why": "List videos like 'Top 15 Most Reliable 9mm Pistols in 2026'"
+  },
+  {
+   "id": "ch:zeroedinarsenal",
+   "handle": "@ZeroedInArsenal",
+   "name": "ZeroedIn Arsenal",
+   "group": "firearms",
+   "for": "legacy",
+   "classification": "direct_competitor",
+   "why": "List videos like '10 Wild New Guns Revealed at SHOT Show 2026'"
+  },
+  {
+   "id": "ch:firearmszone-911",
+   "handle": "@Firearmszone-911",
+   "name": "Firearms Zone",
+   "group": "firearms",
+   "for": "legacy",
+   "classification": "direct_competitor",
+   "why": "'.22 LR vs .22 Magnum: The Winner Is NOT What You Think'"
+  },
+  {
+   "id": "ch:weattherange",
+   "handle": "@weattherange",
+   "name": "At the Range",
+   "group": "firearms",
+   "for": "legacy",
+   "classification": "direct_competitor",
+   "why": "'.22 Magnum vs .22 LR: You're Paying Triple for Nothing'"
+  },
+  {
+   "id": "ch:fuddbusters",
+   "handle": "@FuddBusters",
+   "name": "Fudd Busters",
+   "group": "firearms",
+   "for": "legacy",
+   "classification": "niche_competitor",
+   "why": "CMP M14 and gun-policy commentary"
+  },
+  {
+   "id": "ch:forgottenweapons",
+   "handle": "@ForgottenWeapons",
+   "name": "Forgotten Weapons",
+   "group": "firearms",
+   "for": "legacy",
+   "classification": "niche_competitor",
+   "why": "Largest firearms history and surplus channel"
+  },
+  {
+   "id": "ch:kentuckyballistics",
+   "handle": "@KentuckyBallistics",
+   "name": "Kentucky Ballistics",
+   "group": "firearms",
+   "for": "legacy",
+   "classification": "niche_competitor",
+   "why": "Big US ballistics testing channel"
+  },
+  {
+   "id": "ch:civilianmarksmanshipprogram",
+   "handle": "@CivilianMarksmanshipProgram",
+   "name": "Civilian Marksmanship Program",
+   "group": "firearms",
+   "for": "legacy",
+   "classification": "inspiration",
+   "why": "The official CMP channel: the source for your CMP and M14 topics, not a competitor"
+  }
+ ],
+ "searches": [
+  {
+   "id": "q:most powerful pcp air rifle 2026",
+   "query": "most powerful pcp air rifle 2026",
+   "group": "airguns",
+   "for": "legacy"
+  },
+  {
+   "id": "q:best break barrel air rifle 2026",
+   "query": "best break barrel air rifle 2026",
+   "group": "airguns",
+   "for": "both"
+  },
+  {
+   "id": "q:most powerful pcp air pistol",
+   "query": "most powerful pcp air pistol",
+   "group": "airguns",
+   "for": "legacy"
+  },
+  {
+   "id": "q:arrow rifle amazon review",
+   "query": "arrow rifle amazon review",
+   "group": "crossbows",
+   "for": "both"
+  },
+  {
+   "id": "q:best mini crossbow on amazon",
+   "query": "best mini crossbow on amazon",
+   "group": "crossbows",
+   "for": "both"
+  },
+  {
+   "id": "q:best pistol crossbow 2026",
+   "query": "best pistol crossbow 2026",
+   "group": "crossbows",
+   "for": "pulse"
+  },
+  {
+   "id": "q:best hunting slingshot 2026",
+   "query": "best hunting slingshot 2026",
+   "group": "crossbows",
+   "for": "pulse"
+  },
+  {
+   "id": "q:cheap military surplus rifles under $250",
+   "query": "cheap military surplus rifles under $250",
+   "group": "firearms",
+   "for": "legacy"
+  },
+  {
+   "id": "q:cmp m14 sale update",
+   "query": "cmp m14 sale update",
+   "group": "firearms",
+   "for": "legacy"
+  },
+  {
+   "id": "q:new guns shot show 2027",
+   "query": "new guns shot show 2027",
+   "group": "firearms",
+   "for": "legacy"
+  },
+  {
+   "id": "q:most reliable pistols 2026",
+   "query": "most reliable pistols 2026",
+   "group": "firearms",
+   "for": "legacy"
+  },
+  {
+   "id": "q:22 lr vs 22 magnum",
+   "query": "22 lr vs 22 magnum",
+   "group": "firearms",
+   "for": "legacy"
+  },
+  {
+   "id": "q:one caliber for all hunting",
+   "query": "one caliber for all hunting",
+   "group": "firearms",
+   "for": "legacy"
+  },
+  {
+   "id": "q:survival gadgets on amazon 2026",
+   "query": "survival gadgets on amazon 2026",
+   "group": "survival",
+   "for": "both"
+  },
+  {
+   "id": "q:tactical military gadgets on amazon",
+   "query": "tactical military gadgets on amazon",
+   "group": "survival",
+   "for": "both"
+  },
+  {
+   "id": "q:emergency survival shelters you can buy",
+   "query": "emergency survival shelters you can buy",
+   "group": "survival",
+   "for": "both"
+  }
+ ]
+}

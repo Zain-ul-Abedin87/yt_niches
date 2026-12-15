@@ -4,7 +4,7 @@ Nothing here writes to the database on its own. A suggestion becomes a tracked c
 a saved search only when the user presses Add (one item, or "Add all" for a section), so
 the row it creates is the user's own (DiscoveryQuery.created_by stays "user").
 
-The list lives in backend/app/data/suggestions_*.json. It was researched with free web
+The list lives in backend/app/suggestion_lists/suggestions_*.json. It was researched with free web
 searches; it holds handles, names and one-line reasons, never numbers.
 """
 from __future__ import annotations
@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session
 
 from ..models import AppSetting, Channel, DiscoveryQuery
 
-DATA_DIR = Path(__file__).resolve().parent.parent / "data"
+DATA_DIR = Path(__file__).resolve().parent.parent / "suggestion_lists"
 HIDDEN_KEY = "suggestions.hidden"
 GROUP_LABELS = {
     "survival": "Survival and prepper gear", "airguns": "Air rifles and air pistols",
