@@ -15,7 +15,7 @@ from backend.app.db import make_engine
 from backend.app.migrate import upgrade_to_head
 from backend.app.models import DiscoveryQuery
 from backend.app.services import backup as backup_mod
-from backend.app.services.backup import backup_database
+from backend.app.services.backup import create_snapshot, prune_backups
 from backend.app.services.user_data import FILE_PREFIX, write_export
 
 REPO = Path(__file__).resolve().parents[2]
@@ -40,9 +40,7 @@ def _odd_db(tmp_path) -> tuple[Path, str]:
 
 def test_backup_copies_the_real_database_from_a_path_with_special_characters(tmp_path):
     db, url = _odd_db(tmp_path)
-    r = backup_database(url, db.parent / "backups")
-    assert r.created and not r.errors
-    copy = db.parent / "backups" / r.created
+    copy = create_snapshot(url, db.parent / "backups")
     assert sqlite3.connect(copy).execute("select count(*) from discovery_queries").fetchone() == (1,)
     # before the fix, the unencoded '#' made SQLite open and back up an empty stray file
     assert sorted(p.name for p in tmp_path.iterdir()) == [ODD]
@@ -51,7 +49,8 @@ def test_backup_copies_the_real_database_from_a_path_with_special_characters(tmp
 def test_backup_reports_an_undeletable_old_backup_instead_of_crashing(tmp_path, monkeypatch):
     db, url = _odd_db(tmp_path)
     bdir = db.parent / "backups"
-    backup_database(url, bdir, keep=1, now=__import__("datetime").datetime(2026, 1, 1))
+    create_snapshot(url, bdir, now=__import__("datetime").datetime(2026, 1, 1))
+    create_snapshot(url, bdir)
     real_unlink = Path.unlink
 
     def locked(self, *a, **k):
@@ -59,8 +58,8 @@ def test_backup_reports_an_undeletable_old_backup_instead_of_crashing(tmp_path, 
             raise PermissionError(32, "The process cannot access the file because it is being used")
         return real_unlink(self, *a, **k)
     monkeypatch.setattr(Path, "unlink", locked)
-    r = backup_database(url, bdir, keep=1)
-    assert r.created and r.removed_old == []
+    r = prune_backups(bdir, keep=1)
+    assert r.removed_old == []
     (name, err), = r.errors.items()
     assert name.startswith(backup_mod.PREFIX) and "could not delete" in err
 

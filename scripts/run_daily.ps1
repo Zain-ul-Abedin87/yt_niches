@@ -20,8 +20,11 @@ if ($IfNeeded) {
     if ($CheckExit -ne 0) { throw "Could not check today's runs (exit $CheckExit)." }
 }
 
-# Back up the database first (SQLite online backup, safe while the dashboard is open),
-# keep the 14 newest, and apply the 30-day API-data rule to every backup file.
+# Back up the database first (SQLite online backup, safe while the dashboard is open).
+# This makes one new, independent snapshot and never changes or deletes an older backup.
+# Cleaning old backups (14 kept, 30-day rule) is a separate step you run yourself:
+#   cli backup --no-create --prune-old            (preview)
+#   cli backup --no-create --prune-old --apply    (really clean)
 # Python runs under "Continue": the app writes its INFO log lines to stderr, and Windows
 # PowerShell 5.1 turns each stderr line into a terminating error under "Stop" whenever
 # output is redirected (for example `run_daily.ps1 *> run.log`). Success is judged by the
@@ -31,7 +34,7 @@ $ErrorActionPreference = "Continue"
 $BackupExit = $LASTEXITCODE
 $ErrorActionPreference = "Stop"
 if ($BackupExit -ne 0 -and $BackupExit -ne 2) { throw "Backup failed (exit $BackupExit); daily run not started." }
-if ($BackupExit -eq 2) { Write-Warning "A backup file could not be cleaned; see the output above." }
+if ($BackupExit -eq 2) { Write-Warning "The user-data export failed; the database backup was still made. See the output above." }
 
 $ErrorActionPreference = "Continue"
 if ($IfNeeded) { & $Python -m backend.app.cli daily --if-needed } else { & $Python -m backend.app.cli daily }

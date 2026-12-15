@@ -12,7 +12,7 @@ from .api.routes import get_session, router
 from .collectors.youtube_client import MissingApiKey
 from .config import get_settings
 from .logging_setup import configure_logging
-from .migrate import upgrade_to_head
+from .migrate import safe_upgrade_to_head
 from .models import Channel
 from .services.channels import add_owned_channel
 from .services.collection import collect_tracked_channels
@@ -31,7 +31,13 @@ def _hostname(host_header: str) -> str:
 def create_app(run_migrations: bool = True) -> FastAPI:
     configure_logging(get_settings().log_level)
     if run_migrations:
-        upgrade_to_head()
+        # Backs the database up first when it needs a migration; refuses to start (MigrationBlocked)
+        # rather than migrate without a backup.
+        up = safe_upgrade_to_head()
+        if up.migrated and up.backup is not None:
+            import logging
+            logging.getLogger(__name__).warning("Migrated the database from %s to %s; backup made first: %s",
+                                                up.from_revision, up.to_revision, up.backup.name)
     app = FastAPI(title="YouTube Intelligence Engine", version="0.1.0")
     app.include_router(router)
     app.include_router(research_router)

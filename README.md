@@ -56,7 +56,7 @@ copy .env.example .env             # then put your API key in .env
 .venv\Scripts\python -m backend.app.cli groups list                       # research groups and the channels linked to each
 .venv\Scripts\python -m backend.app.cli groups link UC... technology --role competitor --reason "same gadget reviews"
 .venv\Scripts\python -m backend.app.cli groups repair                     # preview: puts your own channels in their groups; --apply makes a backup, then writes
-.venv\Scripts\python -m backend.app.cli backup                             # back up + apply the 30-day rule to all backups, + user-data export
+.venv\Scripts\python -m backend.app.cli backup                             # one new backup (old ones untouched) + user-data export
 .venv\Scripts\python -m backend.app.cli export-user-data                   # your own data only -> database\exports\*.json
 .venv\Scripts\python -m backend.app.cli db-info                            # which database file is in use, and what it holds
 .venv\Scripts\python -m backend.app.cli doctor                             # check the setup (read-only); prints the fix for each problem
@@ -80,7 +80,8 @@ A topic on Topic Research can hold several searches. Its page shows each search'
 
 Two things are saved each time `backup` runs (the daily task runs it first):
 
-1. **Database backups** in `database\backups\` (14 kept). They are cleaned by the 30-day rule every day, so they never hold YouTube data older than 30 days.
+1. **Database backups** in `database\backups\`. Each run makes one new, independent snapshot and never changes or deletes an older backup. Before a migration, the app makes a `yti-before-migration-...` snapshot first and stops if that fails; `fix-ownership --apply` and `groups repair --apply` also make a snapshot first and stop if it fails.
+   Old backups are **not** cleaned automatically any more, so they can hold YouTube data older than 30 days until you clean them. To see what would be cleaned (keep the 14 newest, apply the 30-day rule to the rest): `.venv\Scripts\python -m backend.app.cli backup --no-create --prune-old`. Add `--apply` to really do it. Set `YTI_BACKUP_DIR` to keep backups somewhere else.
 2. **User-data exports** in `database\exports\` (60 kept, `--keep-exports` to change). These hold only what you typed in: niches, discovery queries, your labels on channels (owned, tracked, ignored, classification, niche, markets), channel profiles, relationships, research topics (with their extra searches and pinned video/channel IDs and notes) and research notes. They hold **no** YouTube API data (no titles, handles, descriptions, statistics, videos, search hits, alerts or reports), so they can be kept longer than 30 days. Channels are stored by channel ID only. The privacy-policy acceptance isn't exported: accept it again after a restore. `database\exports\` is in `.gitignore`.
 
 To recover after losing or restoring the database:

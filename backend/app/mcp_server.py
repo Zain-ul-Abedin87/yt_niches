@@ -490,9 +490,9 @@ WRITE_TOOLS = ("create_research_note", "discover_emerging_channels", "generate_r
 
 def run_stdio() -> None:
     from .logging_setup import configure_logging
-    from .migrate import upgrade_to_head
+    from .migrate import safe_upgrade_to_head
     configure_logging(get_settings().log_level)  # logs go to stderr and logs/, never stdout
-    upgrade_to_head()
+    safe_upgrade_to_head()  # backs up first if a migration is due; raises MigrationBlocked otherwise
     server.run("stdio")
 
 

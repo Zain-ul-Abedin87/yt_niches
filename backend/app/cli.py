@@ -32,7 +32,7 @@ from .config import REPO_ROOT, get_settings
 
 DEFAULT_EXPORT_DIR = REPO_ROOT / "database" / "exports"
 from .db import session_scope
-from .migrate import upgrade_to_head
+from .migrate import MigrationBlocked, default_backup_dir, safe_upgrade_to_head
 from .logging_setup import configure_logging
 
 
@@ -61,6 +61,19 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
 
+def _snapshot_or_stop(settings, backup_dir):
+    """One new independent backup before a write. None (and a message) if it couldn't be made:
+    the caller then writes nothing. Existing backups are never touched."""
+    from pathlib import Path
+
+    from .services.backup import BackupFailed, create_snapshot
+    try:
+        return create_snapshot(settings.resolved_database_url(), Path(backup_dir))
+    except (BackupFailed, ValueError) as exc:
+        print(f"Not changed: the backup could not be made ({exc}), so nothing was written.", file=sys.stderr)
+        return None
+
+
 def _fix_ownership(args, settings, db_path) -> int:
     from pathlib import Path
 
@@ -72,13 +85,10 @@ def _fix_ownership(args, settings, db_path) -> int:
         if not args.apply or not plan.has_work:
             print("\n".join(format_plan(plan, applied=False)))
             return 0
-    from .services.backup import backup_database
-    r = backup_database(settings.resolved_database_url(), Path(args.dir),
-                        retention_days=settings.snapshot_retention_days)
-    if not r.created:
-        print("Not changed: the backup could not be made, so nothing was written.", file=sys.stderr)
+    snap = _snapshot_or_stop(settings, args.dir)
+    if snap is None:
         return 2
-    print(f"backup: {r.created}")
+    print(f"backup: {snap.name}")
     with session_scope() as s:
         plan = plan_ownership_fix(s, cfg)
         apply_ownership_fix(s, plan, cfg)
@@ -141,12 +151,10 @@ def _groups(args, settings, db_path) -> int:
             if plan.has_work:
                 print("Preview only: nothing was written. Run again with --apply (a backup is made first).")
             return 0
-    from .services.backup import backup_database
-    r = backup_database(settings.resolved_database_url(), Path(args.dir), retention_days=settings.snapshot_retention_days)
-    if not r.created:
-        print("Not changed: the backup could not be made, so nothing was written.", file=sys.stderr)
+    snap = _snapshot_or_stop(settings, args.dir)
+    if snap is None:
         return 2
-    print(f"backup: {r.created}")
+    print(f"backup: {snap.name}")
     with session_scope() as s:
         plan = G.plan_owned_links(s)
         G.apply_owned_links(s, plan)
@@ -226,7 +234,7 @@ def _main(argv: list[str] | None) -> int:
     grr = gsub.add_parser("repair", help="Put your own channels in the groups config/channel_profiles.json gives "
                                          "them. Preview by default; --apply backs up first.")
     grr.add_argument("--apply", action="store_true")
-    grr.add_argument("--dir", default=str(REPO_ROOT / "database" / "backups"), help="where the backup goes")
+    grr.add_argument("--dir", default=str(default_backup_dir()), help="where the backup goes")
     dl = sub.add_parser("daily", help="Scheduled run: collect, observe, discover, retention, reports")
     dl.add_argument("--weekly-report", action="store_true", help="also build the weekly competitor report")
     dl.add_argument("--if-needed", action="store_true",
@@ -235,10 +243,15 @@ def _main(argv: list[str] | None) -> int:
                     help="only say whether a run is needed: exit 0 = needed, 3 = not needed; nothing runs")
     sub.add_parser("mcp", help="Run the local MCP server over stdio (for Claude Code)")
     sub.add_parser("quota", help="Show today's quota usage")
-    bk = sub.add_parser("backup", help="Back up the database and apply the 30-day rule to every backup")
-    bk.add_argument("--dir", default=str(REPO_ROOT / "database" / "backups"))
-    bk.add_argument("--keep", type=int, default=14, help="number of newest backups to keep")
-    bk.add_argument("--no-create", action="store_true", help="only clean existing backups")
+    bk = sub.add_parser("backup", help="Make one new, independent database backup (existing backups are never "
+                                       "changed), plus a user-data export")
+    bk.add_argument("--dir", default=str(default_backup_dir()))
+    bk.add_argument("--keep", type=int, default=14, help="with --prune-old: number of newest backups to keep")
+    bk.add_argument("--no-create", action="store_true", help="don't make a new backup")
+    bk.add_argument("--prune-old", action="store_true",
+                    help="separate clean-up of EXISTING backups (delete beyond --keep, apply the 30-day rule, VACUUM). "
+                         "Preview unless --apply is given")
+    bk.add_argument("--apply", action="store_true", help="with --prune-old: really change and delete old backup files")
     bk.add_argument("--no-export", action="store_true", help="don't also write a user-data export")
     bk.add_argument("--export-dir", default=str(DEFAULT_EXPORT_DIR))
     bk.add_argument("--keep-exports", type=int, default=60, help="number of newest user-data exports to keep")
@@ -267,7 +280,7 @@ def _main(argv: list[str] | None) -> int:
                                              "--apply backs up first. No API calls.")
     fo.add_argument("--apply", action="store_true", help="write the changes (a database backup is made first)")
     fo.add_argument("--file")
-    fo.add_argument("--dir", default=str(REPO_ROOT / "database" / "backups"), help="where the backup goes")
+    fo.add_argument("--dir", default=str(default_backup_dir()), help="where the backup goes")
     sub.add_parser("init-db", help="Apply database migrations (alembic upgrade head)")
     srv = sub.add_parser("serve", help="Run the dashboard")
     srv.add_argument("--host", default="127.0.0.1")
@@ -296,7 +309,16 @@ def _main(argv: list[str] | None) -> int:
     from .services.dbinfo import database_path
     db_path = database_path(settings.resolved_database_url())
     db_existed = db_path.exists() if db_path is not None else None
-    upgrade_to_head()
+    # Back up before any migration: a database with data that is behind the latest revision
+    # gets an independent before-migration backup first; if that fails nothing is migrated.
+    try:
+        up = safe_upgrade_to_head()
+    except MigrationBlocked as exc:
+        print(f"Stopped: {exc}", file=sys.stderr)
+        return 1
+    if up.migrated and up.backup is not None:
+        print(f"Migrated the database from {up.from_revision or 'no revision'} to {up.to_revision}; "
+              f"backup made first: {up.backup.name}", file=sys.stderr)
     if args.cmd == "db-info":
         return _db_info(settings, db_existed, as_json=args.json)
     if args.cmd == "live-check":
@@ -322,18 +344,35 @@ def _main(argv: list[str] | None) -> int:
     if args.cmd == "backup":
         from pathlib import Path
 
-        from .services.backup import backup_database
+        from .services.backup import plan_prune, prune_backups
         print(f"database: {db_path or settings.database_url}")
-        r = backup_database(settings.resolved_database_url(), Path(args.dir), keep=max(1, args.keep),
-                            retention_days=settings.snapshot_retention_days, create=not args.no_create)
-        print(f"created: {r.created or 'none'}")
-        for name in r.removed_old:
-            print(f"removed (older than the newest {args.keep}): {name}")
-        for name, counts in r.retention.items():
-            print(f"30-day rule applied to {name}: " + ", ".join(f"{k}={v}" for k, v in counts.items()))
-        for name, err in r.errors.items():
-            print(f"FAILED to apply the 30-day rule to {name}: {err}. This file may hold API data older "
-                  f"than 30 days; fix or delete it.", file=sys.stderr)
+        r_errors: dict[str, str] = {}
+        if not args.no_create:
+            snap = _snapshot_or_stop(settings, args.dir)
+            if snap is None:
+                return 1
+            print(f"created: {snap.name} (existing backups were not touched)")
+        else:
+            print("created: none")
+        if args.prune_old:
+            keep = max(1, args.keep)
+            if not args.apply:
+                pp = plan_prune(Path(args.dir), keep=keep)
+                for name in pp.delete:
+                    print(f"would delete (older than the newest {keep}): {name}")
+                for name in pp.clean:
+                    print(f"would rewrite with the 30-day rule (migrate + clean + VACUUM): {name}")
+                print("Preview only: no backup file was changed. Add --apply to clean up old backups.")
+            else:
+                r = prune_backups(Path(args.dir), keep=keep, retention_days=settings.snapshot_retention_days)
+                for name in r.removed_old:
+                    print(f"removed (older than the newest {keep}): {name}")
+                for name, counts in r.retention.items():
+                    print(f"30-day rule applied to {name}: " + ", ".join(f"{k}={v}" for k, v in counts.items()))
+                for name, err in r.errors.items():
+                    print(f"FAILED to clean {name}: {err}. This file may hold API data older "
+                          f"than 30 days; fix or delete it.", file=sys.stderr)
+                r_errors = r.errors
         export_failed = False
         if not args.no_export:
             from .services.user_data import write_export
@@ -350,7 +389,7 @@ def _main(argv: list[str] | None) -> int:
             except Exception as exc:  # the database backup above still stands
                 export_failed = True
                 print(f"FAILED to write the user-data export: {type(exc).__name__}: {exc}", file=sys.stderr)
-        return 2 if (r.errors or export_failed) else 0
+        return 2 if (r_errors or export_failed) else 0
 
     if args.cmd in ("export-user-data", "import-user-data"):
         return _user_data(args, settings, db_existed)

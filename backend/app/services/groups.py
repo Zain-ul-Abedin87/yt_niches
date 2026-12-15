@@ -391,15 +391,15 @@ def plan_owned_links(session: Session) -> RepairPlan:
     return plan
 
 
-def apply_owned_links(session: Session, plan: RepairPlan, by: str = "user") -> None:
+def apply_owned_links(session: Session, plan: RepairPlan, by: str = "user", reason: str | None = None) -> None:
     for link in plan.drop_wrong:
         ch = session.get(Channel, link.channel_id)
         log_event(session, ch, "group", f"{link.group.slug}:{link.role}", None, group=link.group,
-                  reason="Removed: an owned channel can't be a competitor or reference", by=by)
+                  reason=reason or "Removed: an owned channel can't be a competitor or reference", by=by)
         session.delete(link)
     session.flush()
     for ch, slug in plan.add_owned:
-        link_channel(session, ch, slug, "owned", reason="Owned channel (from your channel list)", by=by)
+        link_channel(session, ch, slug, "owned", reason=reason or "Owned channel (from your channel list)", by=by)
 
 
 # ---- markets -----------------------------------------------------------------------------

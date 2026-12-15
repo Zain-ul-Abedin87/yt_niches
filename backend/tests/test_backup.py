@@ -1,4 +1,4 @@
-"""Backups: consistent copy in WAL mode, keep-N, and the 30-day rule applied inside every backup."""
+"""Backups: consistent copy in WAL mode; the explicit prune (keep-N, 30-day rule inside backups)."""
 import sqlite3
 from datetime import timedelta
 from pathlib import Path
@@ -13,7 +13,7 @@ from backend.app.config import REPO_ROOT
 from backend.app.db import make_engine
 from backend.app.migrate import upgrade_to_head
 from backend.app.models import Channel, ChannelSnapshot, ResearchNote, Video, utcnow
-from backend.app.services.backup import apply_retention_to_file, backup_database, sqlite_path
+from backend.app.services.backup import apply_retention_to_file, create_snapshot, prune_backups, sqlite_path
 from backend.app.services.collection import STALE_TITLE
 
 CID = "UC" + "b" * 22
@@ -60,8 +60,11 @@ def _read(p: Path):
 def test_backup_applies_30_day_rule_and_keeps_user_data(tmp_path):
     db = tmp_path / "yti.db"
     _seed(_url(db))
-    r = backup_database(_url(db), tmp_path / "b", retention_days=30)
-    assert r.created and not r.errors
+    snap = create_snapshot(_url(db), tmp_path / "b")
+    assert _read(snap)[2] == [10, 20]        # a new backup is an exact copy; nothing is cleaned on creation
+    r = prune_backups(tmp_path / "b", retention_days=30)
+    r.created = snap.name
+    assert not r.errors
     title, niche, subs, notes = _read(tmp_path / "b" / r.created)
     assert subs == [20]                      # the 40-day-old statistic is gone from the backup
     assert title == STALE_TITLE              # API metadata older than 30 days scrubbed
@@ -79,8 +82,10 @@ def test_existing_backups_are_cleaned_and_old_ones_beyond_keep_removed(tmp_path)
     bdir.mkdir()
     for stamp in ("20261201-010000", "20261202-010000", "20261203-010000"):
         _seed(_url(bdir / f"yti-{stamp}.db"))
-    r = backup_database(_url(tmp_path / "missing.db"), bdir, keep=2, retention_days=30)
-    assert r.created is None
+    import os
+    for i, stamp in enumerate(("20261201-010000", "20261202-010000", "20261203-010000")):
+        os.utime(bdir / f"yti-{stamp}.db", (1_700_000_000 + i, 1_700_000_000 + i))
+    r = prune_backups(bdir, keep=2, retention_days=30)
     assert r.removed_old == ["yti-20261201-010000.db"]
     assert sorted(r.retention) == ["yti-20261202-010000.db", "yti-20261203-010000.db"]
     for name in r.retention:
@@ -115,10 +120,10 @@ def test_backup_includes_commits_still_in_wal(tmp_path):
         "VALUES ('general', 'note', 'only in wal', 'user', CURRENT_TIMESTAMP)")
     conn.commit()
     assert (tmp_path / "yti.db-wal").stat().st_size > 0
-    r = backup_database(_url(db), tmp_path / "b")
+    snap = create_snapshot(_url(db), tmp_path / "b")
     conn.close()
     eng.dispose()
-    con = sqlite3.connect(tmp_path / "b" / r.created)
+    con = sqlite3.connect(snap)
     assert con.execute("select body from research_notes").fetchall() == [("only in wal",)]
     con.close()
 
