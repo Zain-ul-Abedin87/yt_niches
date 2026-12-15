@@ -18,6 +18,7 @@
     python -m backend.app.cli export-user-data       # your profiles, notes, queries -> database/exports/*.json
     python -m backend.app.cli import-user-data FILE --dry-run   # show what a restore would add, change nothing
     python -m backend.app.cli db-info                # which database file is in use, and what it holds
+    python -m backend.app.cli doctor                 # check the setup (read-only), with the fix for each problem
     python -m backend.app.cli live-check             # live API check, Day 1 now and Day 2 20+ hours later
 """
 from __future__ import annotations
@@ -136,6 +137,9 @@ def _main(argv: list[str] | None) -> int:
     di = sub.add_parser("db-info", help="Show which database file is in use, where that path comes from, "
                                         "and how many rows each table holds. Safe to paste: no key, no API content.")
     di.add_argument("--json", action="store_true")
+    dr = sub.add_parser("doctor", help="Check the local setup and print the fix for each problem. Read-only: "
+                                       "no migrations, no API calls. Safe to paste: no key, no API content.")
+    dr.add_argument("--json", action="store_true")
     lc = sub.add_parser("live-check", help="Check the app against the real YouTube API in a separate database "
                                            "(Day 1, then Day 2 20+ hours later). Prints a paste-safe summary.")
     lc.add_argument("--query", help="a search to test discovery with (default: your first saved query)")
@@ -160,6 +164,12 @@ def _main(argv: list[str] | None) -> int:
         import uvicorn
         uvicorn.run("backend.app.main:create_app", factory=True, host=args.host, port=args.port)
         return 0
+
+    if args.cmd == "doctor":  # before upgrade_to_head: doctor only looks
+        from .services.doctor import checks_json, format_checks, run_doctor
+        checks = run_doctor(settings)
+        print(checks_json(checks) if args.json else "\n".join(format_checks(checks)))
+        return 1 if any(c.status == "FAIL" for c in checks) else 0
 
     from .services.dbinfo import database_path
     db_path = database_path(settings.resolved_database_url())
