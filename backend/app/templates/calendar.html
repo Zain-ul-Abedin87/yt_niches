@@ -1,0 +1,13 @@
+{% extends "base.html" %}{% block title %}{{ ch.title }} upload calendar{% endblock %}{% block body %}
+<p><a href="/channels/{{ ch.id }}">← {{ ch.title }}</a></p>
+<h1>Upload calendar</h1>
+<p class="msg">Each stored upload sits on the day it was published, with its time in {{ tz }}. This is the same publish dates as the channel page, laid out by month. It doesn't count uploads or work out a schedule, a gap or a best day. Only uploads this tool has stored are shown, so older or missed uploads can be absent.</p>
+{% if not offset_set %}<p class="muted">Times are UTC. Set YTI_LOCAL_UTC_OFFSET_HOURS in .env (5 for Pakistan) to see your local time.</p>{% endif %}
+<p>Show: {% for n in month_choices %}{% if n == n_months %}<strong>{{ n }} months</strong>{% else %}<a href="/channels/{{ ch.id }}/calendar?months={{ n }}">{{ n }} months</a>{% endif %}{% if not loop.last %} · {% endif %}{% endfor %}</p>
+<div class="cols">{% for mo in months %}
+<section><h2>{{ mo.label }}</h2>
+<div class="tbl"><table class="cal"><tr>{% for d in ["Mon","Tue","Wed","Thu","Fri","Sat","Sun"] %}<th>{{ d }}</th>{% endfor %}</tr>
+{% for week in mo.weeks %}<tr>{% for c in week %}<td class="{{ '' if c.in_month else 'muted' }}"><span class="muted">{{ c.day.day if c.in_month else '' }}</span>
+{% for u in c.uploads %}<br><a href="https://www.youtube.com/watch?v={{ u.video.youtube_video_id }}" rel="noopener" title="{{ u.video.title }}">{{ u.local_time.strftime("%H:%M") }}</a>{% endfor %}</td>{% endfor %}</tr>{% endfor %}</table></div></section>
+{% endfor %}</div>
+{% endblock %}

@@ -567,3 +567,40 @@ def test_emerging_created_presets(tc, fake, session):
     session.commit()
     assert ch.title not in tc.get(f"/emerging?created_after={d90}").text
     assert ch.title in tc.get("/emerging?created_after=" + (datetime.now(timezone.utc).date() - timedelta(days=365)).isoformat()).text
+
+
+def test_upload_calendar(tc, session, monkeypatch):
+    from datetime import datetime, timezone
+    from backend.app.models import Channel, Video
+    from backend.app.services.upload_calendar import offset_label, upload_calendar
+    ch = Channel(youtube_channel_id="UC" + "k" * 22, title="Cal Channel")
+    session.add(ch)
+    session.flush()
+    now = datetime(2026, 12, 15, 12, 0, tzinfo=timezone.utc)
+    # 21:30 UTC on Dec 9 is 02:30 on Dec 10 at UTC+5
+    session.add_all([Video(youtube_video_id="VIDCAL00001", channel_id=ch.id, title="One",
+                           published_at=datetime(2026, 12, 9, 21, 30, tzinfo=timezone.utc)),
+                     Video(youtube_video_id="VIDCAL00002", channel_id=ch.id, title="Two",
+                           published_at=datetime(2026, 11, 2, 8, 0, tzinfo=timezone.utc)),
+                     Video(youtube_video_id="VIDCAL00003", channel_id=ch.id, title="Old",
+                           published_at=datetime(2025, 1, 2, 8, 0, tzinfo=timezone.utc))])
+    session.commit()
+    cal = upload_calendar(session, ch.id, months=3, offset_hours=5, now=now)
+    assert [m.label for m in cal] == ["December 2026", "November 2026", "October 2026"]
+    days = {c.day: c for m in cal for w in m.weeks for c in w if c.in_month}
+    assert [u.video.title for u in days[datetime(2026, 12, 10).date()].uploads] == ["One"]
+    assert days[datetime(2026, 12, 10).date()].uploads[0].local_time.strftime("%H:%M") == "02:30"
+    assert not days[datetime(2026, 12, 9).date()].uploads
+    assert [u.video.title for u in days[datetime(2026, 11, 2).date()].uploads] == ["Two"]
+    assert all(len(w) == 7 for m in cal for w in m.weeks) and cal[0].weeks[0][0].day.weekday() == 0
+    assert offset_label(5) == "UTC+5" and offset_label(5.5) == "UTC+5:30" and offset_label(0) == "UTC"
+    assert len(upload_calendar(session, ch.id, months=7)) == 6  # unknown choice falls back to 6
+    from datetime import timedelta
+    session.add(Video(youtube_video_id="VIDCAL00004", channel_id=ch.id, title="Recent",
+                      published_at=datetime.now(timezone.utc) - timedelta(days=1)))
+    session.commit()
+    html = tc.get(f"/channels/{ch.id}/calendar?months=12").text
+    assert "Upload calendar" in html and "doesn't count uploads" in html and "VIDCAL00004" in html
+    assert "VIDCAL00003" not in html  # older than the 12 months shown
+    assert f'/channels/{ch.id}/calendar' in tc.get(f"/channels/{ch.id}").text
+    assert tc.get("/channels/99999/calendar", follow_redirects=False).status_code == 303

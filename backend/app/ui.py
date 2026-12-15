@@ -33,6 +33,7 @@ from .services.discovery import (
     SCHEDULES, InvalidQuery, add_query, check_featured_channels, evidence_statement, featured_by, featured_rows,
     hits_for_query, latest_featured_check, list_emerging, niche_names, run_discovery, search_stored_videos,
 )
+from .services.upload_calendar import MONTH_CHOICES, offset_label, upload_calendar
 from .services.markets import (
     MARKET_GROUPS, add_market_queries, compare_markets, compare_queries, describe_query, market_name,
     market_search_texts, search_cost,
@@ -227,6 +228,18 @@ def channel_page(request: Request, channel_id: int, session: Session = Depends(g
         **_audience_ctx(session, channel_video_ids(session, channel_id)),
         **_featured_ctx(session, ch),
     }, session)
+
+
+@router.get("/channels/{channel_id}/calendar", response_class=HTMLResponse)
+def channel_calendar(request: Request, channel_id: int, months: int = 6, session: Session = Depends(get_session)):
+    ch = session.get(Channel, channel_id)
+    if ch is None:
+        return _back("/", "Channel not found")
+    offset = get_settings().local_utc_offset_hours
+    cal = upload_calendar(session, channel_id, months=months, offset_hours=offset)
+    return _page(request, "calendar.html", {"ch": ch, "months": cal, "month_choices": MONTH_CHOICES,
+                                            "n_months": len(cal), "tz": offset_label(offset),
+                                            "offset_set": bool(offset)}, session)
 
 
 def _featured_ctx(session: Session, ch: Channel) -> dict:
