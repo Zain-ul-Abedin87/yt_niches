@@ -29,3 +29,21 @@
 }.get(c.tracking_status, [("track","Track (collect uploads daily)"),("ignore","Ignore")]) -%}
 {% for action, label in actions %}<form class="inline" method="post" action="/ui/channels/{{ c.id }}/review"><input type="hidden" name="action" value="{{ action }}">{% if back %}<input type="hidden" name="back" value="{{ back }}">{% endif %}<button>{{ label }}</button></form>{% endfor %}
 {%- endmacro %}
+
+{% macro raw_chart(c, idx) -%}
+<div class="card chart"><h3>{{ c.title }}</h3>
+{% if c.points|length < 2 %}<p class="muted">Needs two collection days.</p>{% else %}
+<svg viewBox="0 0 {{ c.width }} {{ c.height }}" role="img" aria-label="{{ c.title }}: {{ c.points|length }} collection days from {{ c.points[0].day }} to {{ c.latest.day }}, lowest {{ '{:,}'.format(c.lo) }}, highest {{ '{:,}'.format(c.hi) }}">
+<line class="gridline" x1="0" x2="{{ c.width }}" y1="{{ c.top_y }}" y2="{{ c.top_y }}"/>
+<line class="gridline" x1="0" x2="{{ c.width }}" y1="{{ c.baseline_y }}" y2="{{ c.baseline_y }}"/>
+<polygon class="area" points="{{ c.area }}"/>
+<polyline class="line" points="{{ c.path }}"/>
+{% for p in c.points %}<g data-tip="{{ p.day }}: {{ '{:,}'.format(p.value) }}"><circle class="hit" cx="{{ '%.1f'|format(p.x) }}" cy="{{ '%.1f'|format(p.y) }}" r="12"><title>{{ p.day }}: {{ '{:,}'.format(p.value) }}</title></circle><circle class="pt" cx="{{ '%.1f'|format(p.x) }}" cy="{{ '%.1f'|format(p.y) }}" r="4"/></g>{% endfor %}
+<text class="axis" x="2" y="{{ c.top_y - 10 }}">highest {{ '{:,}'.format(c.hi) }}</text>
+<text class="axis" x="2" y="{{ c.baseline_y + 16 }}">lowest {{ '{:,}'.format(c.lo) }}</text>
+<text class="axis" x="2" y="{{ c.height - 3 }}">{{ c.points[0].day }}</text>
+<text class="axis" x="{{ c.width - 2 }}" y="{{ c.height - 3 }}" text-anchor="end">{{ c.latest.day }}</text>
+</svg>
+<p class="tip" id="tip{{ idx }}" aria-live="polite">Latest: {{ c.latest.day }}, {{ '{:,}'.format(c.latest.value) }}</p>
+{% endif %}</div>
+{%- endmacro %}

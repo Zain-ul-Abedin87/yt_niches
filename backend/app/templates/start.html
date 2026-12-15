@@ -1,23 +1,23 @@
 {% extends "base.html" %}{% block title %}Start here{% endblock %}{% block body %}
 <h1>Start here</h1>
 {% if help %}<p class="help">{{ help }}</p>{% endif %}
-{% if next %}
-<div class="card"><strong>Next step: {{ next.title }}</strong>
-<p>{{ next.action }}</p>
-{% if next.link %}<p><a href="{{ next.link }}">Go to that page</a></p>{% endif %}
+<div class="card hero">
+<div class="row" style="justify-content:space-between"><strong style="font-size:1.05rem">Setup: {{ done }} of {{ total }} done</strong>{% if total %}<span class="muted">{{ total - done }} left</span>{% endif %}</div>
+<div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="{{ total }}" aria-valuenow="{{ done }}"><span style="width:{{ (100 * done / total)|round|int if total else 0 }}%"></span></div>
+{% if next %}<p style="margin:.7rem 0 .3rem;font-size:1.15rem"><strong>Next step: {{ next.title }}</strong></p>
+<p style="margin:.2rem 0 .6rem">{{ next.action }}</p>
+{% if next.link %}<p><a class="btn" href="{{ next.link }}">Go to that page</a></p>{% endif %}
 {% if next.command %}<p class="muted">Or run this in PowerShell in the project folder:</p><pre><code>{{ next.command }}</code></pre>{% endif %}
+{% else %}<p style="margin:.7rem 0 .3rem"><strong>Setup is done.</strong> The daily run keeps your data fresh. Look at <a href="/trends">Trends</a> for new uploads and <a href="/emerging">Emerging Channels</a> for new channels your searches found.</p>{% endif %}
 </div>
-{% else %}
-<div class="card"><strong>Setup is done.</strong> The daily run keeps your data fresh. Look at <a href="/trends">Trends</a> for new uploads and <a href="/emerging">Emerging Channels</a> for new channels your searches found.</div>
-{% endif %}
-<h2>Setup checklist <span class="muted">({{ done }} of {{ total }} done)</span></h2>
+<h2>Setup checklist</h2>
 <ol class="steps">
-{% for s in steps %}<li>
-{% if s.done %}<span class="ok">Done</span>{% elif s.done is none %}<span class="muted">Not checked</span>{% else %}<span class="todo">To do</span>{% endif %}
+{% for s in steps %}<li class="{{ 'done' if s.done else '' }}{{ ' next' if next and s is sameas next else '' }}"><span class="n">{{ loop.index }}</span><div>
+{% if s.done %}<span class="pill-ok">Done</span>{% elif s.done is none %}<span class="pill-skip">Not checked</span>{% else %}<span class="pill-todo">To do</span>{% endif %}
 <strong>{{ s.title }}</strong>. <span class="muted">{{ s.detail }}</span>
 {% if s.done is sameas false and s.action %}<br>{{ s.action }}{% if s.link %} <a href="{{ s.link }}">Go there</a>{% endif %}
 {% if s.command %}<br><code>{{ s.command }}</code>{% endif %}{% endif %}
-</li>{% endfor %}
+</div></li>{% endfor %}
 </ol>
 <h2>What each page is for</h2>
 <div class="tbl"><table>

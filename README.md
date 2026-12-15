@@ -33,7 +33,7 @@ copy .env.example .env             # then put your API key in .env
 
 ## Use
 
-**New here?** Open the dashboard and go to **Start here** (`/start`). It checks your setup in plain words (API key, local time, your channels, competitors, searches, first data, the Windows scheduled task) and shows the one next step. **Suggestions** (`/suggestions`) has ready-made competitor channels and searches for the survival, airgun, crossbow and firearms niches: press Add on the ones you want, or Add all. Nothing is added until you press it.
+**New here?** The dashboard has a sidebar menu grouped by job, stat tiles at the top of the main pages and, on each channel page, small charts of the raw counts collected so far. Open the dashboard and go to **Start here** (`/start`). It checks your setup in plain words (API key, local time, your channels, competitors, searches, first data, the Windows scheduled task) and shows the one next step. **Suggestions** (`/suggestions`) has ready-made competitor channels and searches for the survival, airgun, crossbow and firearms niches: press Add on the ones you want, or Add all. Nothing is added until you press it.
 
 
 ```powershell

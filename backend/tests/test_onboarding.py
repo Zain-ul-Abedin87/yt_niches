@@ -1,5 +1,6 @@
 """Start here checklist, page help lines and the one-click suggestions list."""
 import json
+import re
 
 import pytest
 from fastapi.testclient import TestClient
@@ -104,7 +105,8 @@ def test_suggestions_add_one_hide_and_add_all(tc, fake, session, mini):
 
     tc.post("/ui/suggestions/hide", data={"ids": ["ch:ghost"]})
     page = tc.get("/suggestions").text
-    assert "1 waiting · 1 added · 1 hidden" in page and "Ghost" not in page
+    tiles = re.findall(r'<div class="k">(\w+)</div><div class="v">(\d+)</div>', page)
+    assert tiles == [("Waiting", "1"), ("Added", "1"), ("Hidden", "1")] and "Ghost" not in page
     assert "Ghost" in tc.get("/suggestions?show_hidden=1").text
     tc.post("/ui/suggestions/hide", data={"ids": ["ch:ghost"], "undo": "1"})
 

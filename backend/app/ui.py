@@ -19,7 +19,7 @@ from fastapi import APIRouter, Depends, Form, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from markupsafe import Markup
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from .analyzers.performance import channel_video_performance, derived_approved, public_dict
@@ -33,6 +33,7 @@ from .services.discovery import (
     SCHEDULES, InvalidQuery, add_query, check_featured_channels, evidence_statement, featured_by, featured_rows,
     hits_for_query, latest_featured_check, list_emerging, niche_names, run_discovery, search_stored_videos,
 )
+from .services.charts import channel_charts
 from .services.setup_status import next_step, setup_steps
 from .services.suggestions import (
     SEARCH_DEFAULTS, all_suggestions, hidden_ids, set_hidden, approve as approve_suggestions, meta as suggestion_meta,
@@ -234,7 +235,29 @@ def overview(request: Request, session: Session = Depends(get_session)):
         "jobs": session.scalars(select(ResearchJob).order_by(ResearchJob.id.desc()).limit(10)).all(),
         "reports": session.scalars(select(Report).order_by(Report.created_at.desc()).limit(5)).all(),
         "quota": {b: {"used": q.used_today(b), "budget": q.budgets[b]} for b in q.budgets},
+        "stats": _overview_stats(session),
     }, session)
+
+
+def _overview_stats(session: Session) -> list[dict]:
+    """Counts of rows in this tool's own database, for the tiles at the top of Overview."""
+    def count(stmt) -> int:
+        return session.scalar(select(func.count()).select_from(stmt.subquery())) or 0
+
+    owned = count(select(Channel.id).where(Channel.is_owned.is_(True)))
+    rivals = count(select(Channel.id).where(Channel.classification.in_(COMPETITOR_GROUPS)))
+    searches = count(select(DiscoveryQuery.id))
+    waiting = count(select(Channel.id).where(Channel.tracking_status == "discovered"))
+    unread = count(select(Alert.id).where(Alert.read_at.is_(None)))
+    new_suggestions = sum(1 for s in all_suggestions(session) if s.state == "new")
+    return [
+        {"label": "Your channels", "value": owned, "note": "marked as yours", "href": "/my-channels"},
+        {"label": "Competitors", "value": rivals, "note": "direct, niche and emerging", "href": "/competitors"},
+        {"label": "Saved searches", "value": searches, "note": "run by the daily job", "href": "/keywords"},
+        {"label": "To review", "value": waiting, "note": "channels your searches found", "href": "/emerging"},
+        {"label": "Suggestions", "value": new_suggestions, "note": "ready to add with one click", "href": "/suggestions"},
+        {"label": "Unread alerts", "value": unread, "note": "new channels found", "href": "/"},
+    ]
 
 
 @router.get("/start", response_class=HTMLResponse)
@@ -289,6 +312,7 @@ def channel_page(request: Request, channel_id: int, session: Session = Depends(g
         "note_kinds": NOTE_KINDS, "hits": hits, "classifications": [c for c in CLASSIFICATIONS if c != "owned"],
         "evidence": evidence_statement(ch, list(ch.snapshots)) if ch.discovered_at else None,
         "obs": video_observations(session, channel_id),
+        "latest": _latest_snapshot(ch), "charts": channel_charts(ch.snapshots),
         **_audience_ctx(session, channel_video_ids(session, channel_id)),
         **_featured_ctx(session, ch),
     }, session)

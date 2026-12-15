@@ -7,6 +7,18 @@
 <p><span class="tag">{{ labels[ch.classification] }}</span> <span class="tag">review: {{ ch.tracking_status }}</span>{% if ch.niche_label %} <span class="tag">niche: {{ ch.niche_label }}</span>{% endif %}{% if ch.target_markets %} <span class="tag">market: {{ ch.target_markets }}</span>{% endif %}</p>
 {% if ch.description %}<details><summary>Channel description (from YouTube)</summary><p style="white-space:pre-wrap">{{ ch.description }}</p></details>{% endif %}
 
+<div class="stats">
+<div class="stat"><div class="k">Subscribers</div><div class="v">{% if latest and latest.subscriber_count_hidden %}Hidden{% elif latest and latest.subscriber_count is not none %}{{ "{:,}".format(latest.subscriber_count) }}{% else %}—{% endif %}</div><div class="s">public count, rounded by YouTube</div></div>
+<div class="stat"><div class="k">Total views</div><div class="v">{{ "{:,}".format(latest.view_count) if latest and latest.view_count is not none else "—" }}</div><div class="s">all videos, as YouTube reports</div></div>
+<div class="stat"><div class="k">Public videos</div><div class="v">{{ "{:,}".format(latest.video_count) if latest and latest.video_count is not none else "—" }}</div><div class="s">count from YouTube</div></div>
+<div class="stat"><div class="k">Collected</div><div class="v" style="font-size:1.15rem;margin-top:.55rem">{{ latest.collected_at.strftime("%Y-%m-%d %H:%M") if latest else "Not yet" }}</div><div class="s">{{ "UTC, latest collection" if latest else "press Collect uploads now" }}</div></div>
+</div>
+{% from "_macros.html" import raw_chart %}
+{% if charts[0].points|length > 1 or charts[1].points|length > 1 %}<h2>Raw counts by collection day</h2>
+<p class="muted">Each dot is the number YouTube returned on one collection day (the later one if collected twice). Nothing is subtracted, averaged or compared, so these lines are not growth scores. Hover or tap a dot to see its exact value.</p>
+<div class="charts">{% for c in charts %}{{ raw_chart(c, loop.index) }}{% endfor %}</div>
+{% elif latest %}<p class="muted">The history charts appear after this channel has been collected on two different days.</p>{% endif %}
+
 {% if ch.discovered_at %}<h2>Discovery evidence</h2>
 <p>Discovered {{ dt(ch.discovered_at) }} UTC via {{ ch.discovery_source or "unknown" }}.</p>
 <p class="msg">{{ evidence }}</p>
@@ -15,7 +27,7 @@
 <td><a href="https://www.youtube.com/watch?v={{ h.youtube_video_id }}" rel="noopener">{{ h.video_title }}</a></td><td>{{ dt(h.video_published_at) }}</td></tr>
 {% else %}<tr><td colspan="5" class="muted">No search results kept (results older than 30 days are deleted).</td></tr>{% endfor %}</table></div>{% endif %}
 
-{% if ch.is_enabled %}<form class="inline" method="post" action="/ui/channels/{{ ch.id }}/collect"><button>Collect uploads now</button> <span class="muted">refreshes this channel and its latest uploads (about 3 quota units)</span></form>{% endif %}
+{% if ch.is_enabled %}<form class="inline" method="post" action="/ui/channels/{{ ch.id }}/collect"><button class="primary">Collect uploads now</button> <span class="muted">refreshes this channel and its latest uploads (about 3 quota units)</span></form>{% endif %}
 {% if not ch.is_owned %}<h2>Review</h2>
 <div class="row">
 {{ review_buttons(ch) }}
@@ -35,7 +47,7 @@
 <p class="muted">Your own strategy notes for this channel. Never filled from YouTube data.</p>
 <form method="post" action="/ui/channels/{{ ch.id }}/profile">
 {% for f in profile_fields %}<label>{{ f.replace("_", " ").capitalize() }}<textarea name="{{ f }}">{{ profile[f] if profile and profile[f] else "" }}</textarea></label>{% endfor %}
-<button>Save profile</button></form>
+<button class="primary">Save profile</button></form>
 
 <h2>Video performance</h2>
 <p><a href="/channels/{{ ch.id }}/calendar">Upload calendar</a> <span class="muted">(stored upload dates on month grids)</span></p>
