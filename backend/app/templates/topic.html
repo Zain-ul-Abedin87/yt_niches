@@ -51,23 +51,9 @@
 <td><form method="post" action="/ui/topics/{{ t.id }}/evidence/{{ ev.id }}/remove"><button>Unpin</button></form></td></tr>
 {% else %}<tr><td colspan="5" class="muted">Nothing pinned yet. Pin videos or channels from the search results above or from Video Research.</td></tr>{% endfor %}</table></div>
 
-<h2>Audience questions</h2>
-{% if not questions_on %}<p class="muted">Switched off (YTI_AUDIENCE_QUESTIONS_ENABLED=false).</p>
-{% else %}
-{% if n_question_videos %}<form method="post" action="/ui/topics/{{ t.id }}/questions" class="row">
-<button>Fetch comments on this topic's {{ n_question_videos }} video{{ "s" if n_question_videos != 1 }} (up to {{ [n_question_videos, 25]|min }} units)</button>
-<label><input type="checkbox" name="force" value="1"> fetch again even if fetched in the last 20 hours</label></form>{% endif %}
-<p class="muted">Your pinned videos and the latest top 10 results of each search (other channels). One call per video gets up to 100 top-level comments in YouTube's own order. Only comments containing a question mark are kept, word for word; the rest are dropped and never stored. Nothing is grouped, counted, scored or summarised, and no AI reads them. Kept for 30 days, then deleted.</p>
-{% for vq in audience %}{% set f = vq.fetch %}<div class="card">
-{% if vq.video %}<h3><a href="https://www.youtube.com/watch?v={{ vq.youtube_video_id }}" rel="noopener">{{ vq.video.title }}</a> <span class="muted">· {{ vq.video.channel.title }} · comments fetched {{ dt(f.fetched_at) }}</span></h3>
-{% if f.outcome == "disabled" %}<p>Comments are disabled on "{{ vq.video.title }}".</p>
-{% elif f.outcome != "ok" %}<p class="muted">Couldn't fetch comments: {{ f.error or f.outcome }}</p>
-{% elif vq.questions %}<ul class="questions">{% for c in vq.questions %}<li><div class="qtext">{{ c.text }}</div>
-<span class="muted">{{ n(c.like_count) }} likes · posted {{ dt(c.published_at) }}{% if c.edited_at %} · edited {{ dt(c.edited_at) }}{% endif %} · <a href="{{ comment_link(c.youtube_video_id, c.youtube_comment_id) }}" rel="noopener">open on YouTube</a></span></li>{% endfor %}</ul>
-{% else %}<p class="muted">No audience questions found in the fetched comments.</p>{% endif %}
-{% else %}<p class="muted">Video {{ vq.youtube_video_id }}: details deleted after 30 days, so its comments aren't shown. Run the search again to refresh.</p>{% endif %}
-</div>{% else %}<p class="muted">No comments fetched yet for this topic's videos.</p>{% endfor %}
-{% endif %}
+{% set aq_action = "/ui/topics/" ~ t.id ~ "/questions" %}{% set aq_what = "this topic's " ~ n_question_videos ~ " video" ~ ("s" if n_question_videos != 1 else "") %}
+{% set aq_scope = "Your pinned videos and the latest top 10 results of each search (other channels)." %}
+{% include "_audience.html" %}
 
 <h2>Briefs</h2><ul>{% for r in briefs %}<li><a href="/reports/{{ r.id }}">{{ r.title }}</a> <span class="muted">{{ dt(r.created_at) }}</span></li>{% else %}<li class="muted">None yet.</li>{% endfor %}</ul>
 <h2>Notes</h2>

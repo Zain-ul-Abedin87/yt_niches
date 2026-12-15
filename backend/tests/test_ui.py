@@ -472,3 +472,12 @@ def test_audience_questions_switch_and_unknown_videos(tc, fake, session, monkeyp
     finally:
         monkeypatch.delenv("YTI_AUDIENCE_QUESTIONS_ENABLED")
         get_settings.cache_clear()
+
+
+def test_audience_questions_on_a_channel_page(tc, fake, session):
+    ch = _seed(tc, fake, session)
+    fake.comments["AAAAAAAAAA1"] = [("k1", "What scope is that?", 3), ("k2", "nice", 1)]
+    page = tc.get(f"/channels/{ch.id}").text
+    assert "Fetch comments on the newest 1 stored upload" in page
+    page = tc.post(f"/ui/channels/{ch.id}/questions", follow_redirects=True).text
+    assert "Comments fetched for 1 video" in page and "What scope is that?" in page and ">nice<" not in page

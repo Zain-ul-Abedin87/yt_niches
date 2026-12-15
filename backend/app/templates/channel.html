@@ -65,6 +65,10 @@
 <td class="num">{{ "{:,}".format(s.view_count) if s.view_count is not none else "—" }}</td>
 <td class="num">{{ s.video_count if s.video_count is not none else "—" }}</td></tr>{% else %}<tr><td colspan="4" class="muted">No observations.</td></tr>{% endfor %}</table></div>
 
+{% set aq_action = "/ui/channels/" ~ ch.id ~ "/questions" %}{% set aq_what = "the newest " ~ n_question_videos ~ " stored upload" ~ ("s" if n_question_videos != 1 else "") %}
+{% set aq_scope = "This channel's newest uploads that the tool has stored." %}
+{% include "_audience.html" %}
+
 <h2>Research notes</h2>
 {{ note_form("channel", ch.id, "/channels/" ~ ch.id, note_kinds) }}
 {{ notes_list(notes) }}

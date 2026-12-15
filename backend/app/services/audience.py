@@ -66,6 +66,12 @@ def topic_video_ids(session: Session, topic: ResearchTopic, per_search: int = 10
     return list(dict.fromkeys(out))
 
 
+def channel_video_ids(session: Session, channel_id: int, limit: int = 10) -> list[str]:
+    """A channel's newest stored uploads (by YouTube's publish date)."""
+    return list(session.scalars(select(Video.youtube_video_id).where(Video.channel_id == channel_id)
+                                .order_by(Video.published_at.desc()).limit(limit)))
+
+
 def _aware(ts: datetime | None, now: datetime) -> datetime | None:
     if ts is not None and ts.tzinfo is None:
         return ts.replace(tzinfo=now.tzinfo)
