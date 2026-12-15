@@ -89,6 +89,8 @@ def plan_ownership_fix(session: Session, path: Path | None = None) -> OwnershipP
         if ch is None:
             plan.missing.append(e["key"])
             continue
+        if ch.handle:  # the stored handle covers entries whose URL is a /channel/ link
+            owned_handles.setdefault(ch.handle.lower(), yt)
         prof = session.get(ChannelProfile, ch.id)
         before = _state(ch, prof)
         after = dict(before, is_owned=True, classification="owned", tracking_status="owned")
@@ -116,9 +118,10 @@ def plan_ownership_fix(session: Session, path: Path | None = None) -> OwnershipP
                                            "other": other.title or other.youtube_channel_id,
                                            "type": rel.relationship_type})
 
+    with_handle = session.scalars(select(Channel).where(Channel.handle.is_not(None))).all()
     for h, yt in owned_handles.items():
-        for c in session.scalars(select(Channel).where(Channel.handle.is_not(None))).all():
-            if (c.handle or "").lower() == h and c.youtube_channel_id != yt:
+        for c in with_handle:
+            if (c.handle or "").lower() == h and c.youtube_channel_id not in owned_ids:
                 plan.lookalikes.append({"youtube_channel_id": c.youtube_channel_id, "title": c.title,
                                         "handle": c.handle, "classification": c.classification,
                                         "expected": yt})

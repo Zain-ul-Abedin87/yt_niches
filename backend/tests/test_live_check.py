@@ -32,6 +32,8 @@ def _world(fake):
     fake.channels[SPZ]["statistics"]["videoCount"] = "70"
     for i in range(3):
         fake.add_video(TSL, f"T{i:010d}", 50, _iso(i + 1))
+    for i in range(3):  # FuturesTech is owned since 2026-12-15, so its uploads are collected too
+        fake.add_video(FUT, f"F{i:010d}", 70, _iso(i + 1))
     fake.add_video(RIVAL, "R0000000001", 900, _iso(2))
     fake.videos["R0000000001"]["snippet"]["title"] = "Secret Rival Video Title"
     fake.search_results["bug out bag"] = ["R0000000001"]
