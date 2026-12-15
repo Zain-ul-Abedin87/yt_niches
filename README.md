@@ -2,7 +2,7 @@
 
 A local-first YouTube research platform built on the official YouTube Data API (API key, public data only).
 
-- **Your channels** with profiles (pillars, title/thumbnail/script/editing guidelines). `seed-profiles` adds SurvivalPulseZone, TheSurvivalLegacy and the FuturesTech creative reference, and checks each channel ID through the API.
+- **Your channels** with profiles (pillars, title/thumbnail/script/editing guidelines). `seed-profiles` adds your three owned channels (SurvivalPulseZone and TheSurvivalLegacy in the firearms-survival niche, FuturesTech in the technology niche) and checks each channel ID through the API. `fix-ownership` previews, then with `--apply` corrects, rows a database already holds from older seeds.
 - **Emerging channel discovery**: runs the searches you type (once, daily or weekly) and records every channel and video they return, with the query, position and time as evidence. New channels raise an in-app alert. Nothing is labelled a competitor automatically, and growth is never claimed.
 - **Competitors and references** that you classify yourself, compared on raw public figures with their collection times.
 - **Topic research and briefs** that keep verified facts, observed data, observations, hypotheses, recommendations and missing evidence apart.

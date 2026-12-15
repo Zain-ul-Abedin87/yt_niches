@@ -61,6 +61,31 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
 
+def _fix_ownership(args, settings, db_path) -> int:
+    from pathlib import Path
+
+    from .services.ownership_fix import apply_ownership_fix, format_plan, plan_ownership_fix
+    cfg = Path(args.file) if args.file else None
+    print(f"database: {db_path or settings.database_url}")
+    with session_scope() as s:
+        plan = plan_ownership_fix(s, cfg)
+        if not args.apply or not plan.has_work:
+            print("\n".join(format_plan(plan, applied=False)))
+            return 0
+    from .services.backup import backup_database
+    r = backup_database(settings.resolved_database_url(), Path(args.dir),
+                        retention_days=settings.snapshot_retention_days)
+    if not r.created:
+        print("Not changed: the backup could not be made, so nothing was written.", file=sys.stderr)
+        return 2
+    print(f"backup: {r.created}")
+    with session_scope() as s:
+        plan = plan_ownership_fix(s, cfg)
+        apply_ownership_fix(s, plan, cfg)
+    print("\n".join(format_plan(plan, applied=True)))
+    return 0
+
+
 def _main(argv: list[str] | None) -> int:
     parser = argparse.ArgumentParser(prog="yti")
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -146,6 +171,12 @@ def _main(argv: list[str] | None) -> int:
     lc.add_argument("--restart", action="store_true", help="discard the check's own database and start at Day 1")
     lc.add_argument("--no-seed", action="store_true",
                     help="after a passing Day 1, don't add your channels to your own database")
+    fo = sub.add_parser("fix-ownership", help="Make the channels config/channel_profiles.json lists as owned "
+                                             "owned in this database, with its niche. Preview by default; "
+                                             "--apply backs up first. No API calls.")
+    fo.add_argument("--apply", action="store_true", help="write the changes (a database backup is made first)")
+    fo.add_argument("--file")
+    fo.add_argument("--dir", default=str(REPO_ROOT / "database" / "backups"), help="where the backup goes")
     sub.add_parser("init-db", help="Apply database migrations (alembic upgrade head)")
     srv = sub.add_parser("serve", help="Run the dashboard")
     srv.add_argument("--host", default="127.0.0.1")
@@ -190,6 +221,9 @@ def _main(argv: list[str] | None) -> int:
     if args.cmd == "init-db":
         print("Database is at the latest migration.")
         return 0
+
+    if args.cmd == "fix-ownership":
+        return _fix_ownership(args, settings, db_path)
 
     if args.cmd == "backup":
         from pathlib import Path

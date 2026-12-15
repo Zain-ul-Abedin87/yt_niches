@@ -18,7 +18,7 @@ Test suite: 215 tests passing on Python 3.12.3 and 3.13.18 (at commit time).
 | Phase 1 collection (owned channels, uploads, 30-day retention) | yes | yes | yes | **no**: Day 1 not run | — |
 | `is_short_guess` no longer generated (historical values kept) | yes | yes | yes | n/a | owner: when to delete old values |
 | Derived metrics (outlier, views/24h, channel avg, age) hidden | yes | yes | yes | n/a | Google: derived-metrics approval |
-| Channel profiles + `seed-profiles` with channel ID check | yes | yes | mocked | **no** | owner: confirm the FuturesTech channel ID it prints |
+| Channel profiles + `seed-profiles` with channel ID check | yes | yes | mocked | **no** | — (FuturesTech ID given by owner 2026-12-15) |
 | `seed-profiles` re-runs keep your edits (profile text, classification, niche, market only fill empty fields) | yes | yes | mocked | n/a | — |
 | One-command live check (`scripts\live_check.ps1` / `cli live-check`), Day 1 + Day 2 | yes | yes | yes (fake API, real database files) | **no**: needs your key | — |
 | Add competitor / reference channel by URL | yes | yes | yes | no | — |
@@ -47,7 +47,7 @@ Test suite: 215 tests passing on Python 3.12.3 and 3.13.18 (at commit time).
 | Local MCP server (16 tools, read-only default) | yes | yes | yes: real stdio subprocess; `claude mcp list` → Connected (Claude Code 2.1.346, Linux) | **no**: not checked on Windows | owner + Google: tool results go to Anthropic as part of the chat (POLICY_COMPLIANCE row 51, question 12) |
 | `youtube-business-expert` skill | yes | n/a | not exercised in a separate session | no | — |
 | docs/OPEN_SOURCE_RESEARCH.md | yes | n/a | n/a | n/a | — |
-| docs/REFERENCE_CHANNEL_FUTURESTECH.md | framework only; **no analysis yet** | n/a | n/a | n/a | owner: watch videos (free) or approve vidIQ/NexLev credits |
+| docs/CHANNEL_FUTURESTECH.md (owned, technology) | framework only; **no analysis yet** | n/a | n/a | n/a | owner: watch videos (free) or approve vidIQ/NexLev credits |
 | JSON API: discovery queries/run/hits, emerging, classify/review, notes, topics, reports, alerts | yes | n/a | yes (mocked API) | no | — |
 | Local-server protection: Host allow-list + cross-site write refusal | yes | yes | yes: real Chromium against uvicorn; same-origin forms work, a cross-origin POST got 403 and stored nothing | no | — |
 | Backups follow the 30-day rule (`cli backup`, used by `run_daily.ps1`); daily VACUUM of the live DB | yes | yes | yes: CLI run on a file DB; a test proves the VACUUM matters (fails without it) | **no**: PowerShell not run here | — |
@@ -137,8 +137,9 @@ never hit it. On your PC this would have logged "retention failed" on every coll
 1. `git pull`, then `.venv\Scripts\pip install -r requirements.txt`.
 2. Check that `.env` in the repo folder has `YTI_YOUTUBE_API_KEY=...` (it is gitignored). Never paste the key into a chat.
 3. `.\scripts\live_check.ps1 -Query "a search you would use"` (leave out `-Query` if you already saved a search). Paste the
-   summary back; it is on your clipboard. If it says `mismatch` for an owned channel, or the FuturesTech ID isn't the channel you
-   meant, say so.
+   summary back; it is on your clipboard. If it says `mismatch` for an owned channel, say so.
+   Then run `.venv\Scripts\python -m backend.app.cli fix-ownership`, read the preview, and run it again with `--apply`
+   if the changes are right (it backs the database up first).
 4. 20+ hours later, run `.\scripts\live_check.ps1` again for Day 2 and paste that summary back.
 5. `.venv\Scripts\python -m backend.app.cli db-info`. The first line is the database every command and the dashboard use.
    If "Other database files" lists one that holds your data, set `YTI_DATABASE_URL` in `.env` to it and run `db-info` again.
@@ -158,7 +159,7 @@ never hit it. On your PC this would have logged "retention failed" on every coll
 | Sorting by raw views (Phase 1 channel table) | Google | row 8 |
 | Stage B (recurring subjects) | owner + Google | TOPIC_CARDS.md |
 | Delete historical `is_short_guess` values | owner | POLICY_COMPLIANCE.md, open to-do 0 |
-| FuturesTech analysis method (watch yourself vs. paid connector) | owner | REFERENCE_CHANNEL_FUTURESTECH.md §2 |
+| FuturesTech video review method (watch yourself vs. paid connector) | owner | CHANNEL_FUTURESTECH.md §2 |
 | Turn on MCP write tools | owner | `.env` `YTI_MCP_ALLOW_WRITES` |
 
 ## Checkpoint (resume here)
@@ -167,5 +168,5 @@ Last completed: research platform (profiles, discovery, reports, dashboard, MCP 
 Also done (branch `claude/user-data-export`): user-data export/import; spec audit (2026-12-14); per-market search research.
 Audit result: emerging channel discovery, dated history views, review actions, topic briefs, reports, alerts, the MCP tools and the 14 dashboard sections already exist. Growth labels and observation counts stay unbuilt (need Google approval). Day 1/Day 2 validation needs your API key on your PC.
 Next engineering actions that don't need approval:
-1. FuturesTech creative reference analysis from public sources (docs/REFERENCE_CHANNEL_FUTURESTECH.md).
+1. FuturesTech (owned, technology) video review from public sources (docs/CHANNEL_FUTURESTECH.md).
 2. Phase 7 report archive retention design (POLICY_COMPLIANCE open to-do 3).

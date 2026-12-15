@@ -15,7 +15,7 @@ on that before registering the server. The privacy policy page discloses it.
 |---|---|---|
 | `list_tracked_channels` | read | Stored channels with their latest raw observation and collection time |
 | `get_channel_profile` | read | Identity, classification, your profile text, relationships |
-| `get_reference_channel_profile` | read | Creative reference channels + `docs/REFERENCE_CHANNEL_FUTURESTECH.md` |
+| `get_reference_channel_profile` | read | External creative/thumbnail/inspiration references (never your own channels) |
 | `get_recent_channel_uploads` | read | Stored uploads, raw views with collection time |
 | `get_video_metadata` | read | Title, description, tags, dates, duration as stored |
 | `get_video_snapshots` | read | Dated raw statistics for one video |

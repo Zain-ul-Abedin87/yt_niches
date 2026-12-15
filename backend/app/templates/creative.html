@@ -10,5 +10,5 @@
 <div class="grid">{% for v in vids[c.id] %}<div>{% if v.thumbnail_url %}<a href="https://www.youtube.com/watch?v={{ v.youtube_video_id }}" rel="noopener"><img src="{{ v.thumbnail_url }}" alt="Thumbnail: {{ v.title }}" loading="lazy"></a>{% endif %}
 <div><a href="https://www.youtube.com/watch?v={{ v.youtube_video_id }}" rel="noopener">{{ v.title }}</a></div><div class="muted">published {{ dt(v.published_at) }}</div></div>
 {% else %}<p class="muted">No uploads collected yet. Run a collection (references are tracked).</p>{% endfor %}</div>
-{% else %}<p class="muted">No reference channels yet. Run <code>python -m backend.app.cli seed-profiles</code> to add FuturesTech, or add one above.</p>{% endfor %}
+{% else %}<p class="muted">No reference channels yet. Add a channel you study for craft above. Your own channels never go here.</p>{% endfor %}
 {% endblock %}

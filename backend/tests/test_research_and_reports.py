@@ -15,6 +15,7 @@ from backend.app.services.research import (
 
 OWN = "UC" + "o" * 22
 OTHER = "UC" + "x" * 22
+FUT_ID = "UCz_Myes574ihap2wmMDd45Q"
 
 
 def _iso(days_ago):
@@ -163,19 +164,21 @@ def test_seed_profiles_verifies_ids(session, client, fake, tmp_path):
     from backend.app.services.profiles import load_profiles, seed_profiles
     real = load_profiles()
     assert [c["key"] for c in real["channels"]] == ["survivalpulsezone", "thesurvivallegacy", "futurestech"]
-    assert real["channels"][2]["classification"] == "creative_reference"
+    assert all(c["classification"] == "owned" and c["expected_channel_id"] for c in real["channels"])
+    assert {c["key"]: c["niche"] for c in real["channels"]} == {
+        "survivalpulsezone": "firearms-survival", "thesurvivallegacy": "firearms-survival", "futurestech": "technology"}
     fake.add_channel("UC3mTsRpmU2NX3nlN2x1ojSA", "SurvivalPulseZone")
     fake.add_channel("UC" + "q" * 22, "TheSurvivalLegacy")  # wrong ID on purpose
-    fake.add_channel("UC" + "f" * 22, "futurestech")
+    fake.add_channel(FUT_ID, "futurestech")
     r = seed_profiles(session, client)
     st = {o.key: o for o in r.outcomes}
     assert st["survivalpulsezone"].status == "added"
     assert st["thesurvivallegacy"].status == "mismatch" and not r.ok
-    assert st["futurestech"].status == "added" and "confirm this channel ID" in st["futurestech"].detail
-    fut = session.scalar(select(Channel).where(Channel.youtube_channel_id == "UC" + "f" * 22))
-    assert fut.classification == "creative_reference" and not fut.is_owned
+    assert st["futurestech"].status == "added" and st["futurestech"].detail == ""
+    fut = session.scalar(select(Channel).where(Channel.youtube_channel_id == FUT_ID))
+    assert fut.is_owned and fut.classification == "owned" and fut.niche_label == "technology"
     spz = session.scalar(select(Channel).where(Channel.youtube_channel_id == "UC3mTsRpmU2NX3nlN2x1ojSA"))
-    assert spz.is_owned and spz.niche_label == "firearms" and spz.target_markets == "US"
+    assert spz.is_owned and spz.niche_label == "firearms-survival" and spz.target_markets == "US"
     assert session.get(ChannelProfile, spz.id).content_pillars.startswith("DRAFT")
     assert session.scalar(select(Channel).where(Channel.youtube_channel_id == "UC" + "q" * 22)) is None
     from backend.app.models import DiscoveryQuery
@@ -187,15 +190,15 @@ def test_seed_profiles_rerun_keeps_owner_edits(session, client, fake):
     from backend.app.services.profiles import seed_profiles
     fake.add_channel("UC3mTsRpmU2NX3nlN2x1ojSA", "SurvivalPulseZone")
     fake.add_channel("UCjEnj2fYaflPDtcA5ZY-Rew", "TheSurvivalLegacy")
-    fake.add_channel("UC" + "f" * 22, "futurestech")
+    fake.add_channel(FUT_ID, "futurestech")
     assert seed_profiles(session, client).ok
     spz = session.scalar(select(Channel).where(Channel.youtube_channel_id == "UC3mTsRpmU2NX3nlN2x1ojSA"))
-    fut = session.scalar(select(Channel).where(Channel.youtube_channel_id == "UC" + "f" * 22))
+    fut = session.scalar(select(Channel).where(Channel.youtube_channel_id == FUT_ID))
     prof = session.get(ChannelProfile, spz.id)
     prof.content_pillars = "My own pillars"
     prof.target_audience = None  # cleared by the owner: a re-run may fill it again
     spz.niche_label, spz.target_markets = "guns", "US,CA"
-    fut.classification, fut.tracking_status, fut.is_enabled = "inspiration", "reviewed", False
+    fut.niche_label = "tech reviews"
     session.commit()
     assert seed_profiles(session, client).ok
     session.expire_all()
@@ -205,7 +208,7 @@ def test_seed_profiles_rerun_keeps_owner_edits(session, client, fake):
     spz = session.get(Channel, spz.id)
     assert (spz.niche_label, spz.target_markets) == ("guns", "US,CA")
     fut = session.get(Channel, fut.id)
-    assert (fut.classification, fut.tracking_status, fut.is_enabled) == ("inspiration", "reviewed", False)
+    assert fut.is_owned and fut.niche_label == "tech reviews"  # owner's label kept
 
 
 def test_daily_run_steps_and_reports(session, client, fake):

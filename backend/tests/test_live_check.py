@@ -14,7 +14,7 @@ from backend.app.collectors.youtube_client import YouTubeClient
 from backend.app.migrate import upgrade_to_head
 from backend.app.services import live_check as lc
 
-SPZ, TSL, FUT, RIVAL = "UC3mTsRpmU2NX3nlN2x1ojSA", "UCjEnj2fYaflPDtcA5ZY-Rew", "UC" + "f" * 22, "UC" + "r" * 22
+SPZ, TSL, FUT, RIVAL = "UC3mTsRpmU2NX3nlN2x1ojSA", "UCjEnj2fYaflPDtcA5ZY-Rew", "UCz_Myes574ihap2wmMDd45Q", "UC" + "r" * 22
 KEY = "AIzaTESTKEY-live-check-0123456789"
 
 
@@ -82,7 +82,8 @@ def test_two_day_live_check_end_to_end(fake, tmp_path):
     text = "\n".join(d1.lines)
     assert d1.day == 1 and d1.exit_code == lc.EXIT_PASS, text
     assert "[PASS] resolve channel survivalpulsezone: added, channel ID " + SPZ in text
-    assert "confirm this ID is the channel you meant" in text  # FuturesTech has no expected ID
+    assert "[PASS] resolve channel futurestech: added, channel ID " + FUT in text
+    assert "confirm this ID is the channel you meant" not in text  # every channel now has an expected ID
     assert f"[PASS] uploads stored {SPZ}: 60 stored of 60 requested" in text and "second playlist page" in text
     assert "your saved query #1 (text not shown here)" in text
     assert "[PASS] no derived figures in the output" in text

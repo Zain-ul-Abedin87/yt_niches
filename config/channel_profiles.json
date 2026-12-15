@@ -1,8 +1,14 @@
 {
-  "_readme": "Channel profiles loaded by `python -m backend.app.cli seed-profiles`. Identity (URL, expected channel ID, classification, niche, market, purpose) comes from the owner's brief of 2026-12-14. Fields marked DRAFT are starting points written by Claude for the owner to edit; they are not research findings. No search queries are seeded here: discovery queries must be entered by the owner.",
+  "_readme": "Channel profiles loaded by `python -m backend.app.cli seed-profiles`. Identity (URL, expected channel ID, classification, niche, market, purpose) comes from the owner's briefs of 2026-12-14 and 2026-12-15 (all three channels are owned; the two survival channels share the firearms-survival niche, FuturesTech is technology). Fields marked DRAFT are starting points written by Claude for the owner to edit; they are not research findings. No search queries are seeded here: discovery queries must be entered by the owner. To correct rows already in a database, run `python -m backend.app.cli fix-ownership` (preview) and then `fix-ownership --apply`.",
   "niches": [
-    {"name": "firearms", "description": "Firearms and related content (owner's brief)."},
-    {"name": "survival", "description": "Survival and related content (owner's brief)."}
+    {
+      "name": "firearms-survival",
+      "description": "Firearms and survival content: Survival Pulse Zone and The Survival Legacy (owner's brief, 2026-12-15)."
+    },
+    {
+      "name": "technology",
+      "description": "Technology content: FuturesTech (owner's brief, 2026-12-15)."
+    }
   ],
   "channels": [
     {
@@ -10,10 +16,10 @@
       "url": "https://www.youtube.com/@SurvivalPulseZone",
       "expected_channel_id": "UC3mTsRpmU2NX3nlN2x1ojSA",
       "classification": "owned",
-      "niche": "firearms",
+      "niche": "firearms-survival",
       "target_markets": "US",
       "profile": {
-        "purpose": "Owned channel. Niche: firearms and related content. Target: USA audience.",
+        "purpose": "Owned channel. Niche: firearms and survival. Target: USA audience.",
         "content_pillars": "DRAFT, edit: 1) firearm and gear explainers, 2) history behind well-known designs, 3) laws and rules viewers ask about (always cite the statute or agency page), 4) comparisons using published manufacturer specs only.",
         "target_audience": "DRAFT, edit: US viewers interested in firearms, ownership, history and gear.",
         "title_guidelines": "DRAFT, edit: name the specific firearm, event or question; promise only what the video delivers; no all-caps bait; every number in a title must have a source in the script notes.",
@@ -27,10 +33,10 @@
       "url": "https://www.youtube.com/@TheSurvivalLegacy",
       "expected_channel_id": "UCjEnj2fYaflPDtcA5ZY-Rew",
       "classification": "owned",
-      "niche": "survival",
+      "niche": "firearms-survival",
       "target_markets": "US",
       "profile": {
-        "purpose": "Owned channel. Niche: survival and related content. Target: USA audience.",
+        "purpose": "Owned channel. Niche: firearms and survival. Target: USA audience.",
         "content_pillars": "DRAFT, edit: 1) preparedness skills, 2) gear and kit explainers, 3) real survival cases told from documented sources, 4) official guidance (e.g. FEMA / Ready.gov, CDC) turned into practical steps.",
         "target_audience": "DRAFT, edit: US viewers interested in preparedness, outdoor survival and emergency readiness.",
         "title_guidelines": "DRAFT, edit: lead with the situation or the skill; no fear-bait claims the video can't back up; medical or safety claims must trace to an official source.",
@@ -41,19 +47,19 @@
     },
     {
       "key": "futurestech",
-      "url": "https://www.youtube.com/@futurestech",
-      "expected_channel_id": null,
-      "classification": "creative_reference",
-      "niche": null,
+      "url": "https://www.youtube.com/channel/UCz_Myes574ihap2wmMDd45Q",
+      "expected_channel_id": "UCz_Myes574ihap2wmMDd45Q",
+      "classification": "owned",
+      "niche": "technology",
       "target_markets": null,
       "profile": {
-        "purpose": "Creative reference channel (owner's brief): study editing, storytelling, presentation, thumbnails, narration, animations, sound design and video production. Not a competitor. Its identity must be confirmed through the YouTube Data API before use; see docs/REFERENCE_CHANNEL_FUTURESTECH.md.",
+        "purpose": "Owned channel. Niche: technology (owner's brief, 2026-12-15). Its competitors are external technology channels, kept apart from the firearms-survival research.",
         "content_pillars": null,
         "target_audience": null,
         "title_guidelines": null,
         "thumbnail_guidelines": null,
         "script_guidelines": null,
-        "editing_guidelines": "Techniques extracted from this channel are recorded in docs/REFERENCE_CHANNEL_FUTURESTECH.md. Never copy scripts, thumbnails, branding or footage."
+        "editing_guidelines": null
       }
     }
   ]

@@ -1,6 +1,6 @@
 ---
 name: youtube-business-expert
-description: YouTube strategist for the owner's channels (SurvivalPulseZone: firearms, USA; TheSurvivalLegacy: survival, USA; FuturesTech: creative reference only). Use for competitor research, finding new or emerging channels, reviewing public videos, topic briefs, title and thumbnail options, hook/script/retention reviews, editing briefs (B-roll, motion graphics, sound, pacing), and fact-checking claims. Loads the right channel's profile from the local research database (MCP server yt-intelligence) or config/channel_profiles.json, and keeps verified facts, observed data, hypotheses and recommendations apart.
+description: YouTube strategist for the owner's channels (SurvivalPulseZone and TheSurvivalLegacy: firearms-survival niche, USA; FuturesTech: technology niche). All three are owned. Use for competitor research, finding new or emerging channels, reviewing public videos, topic briefs, title and thumbnail options, hook/script/retention reviews, editing briefs (B-roll, motion graphics, sound, pacing), and fact-checking claims. Loads the right channel's profile from the local research database (MCP server yt-intelligence) or config/channel_profiles.json, and keeps verified facts, observed data, hypotheses and recommendations apart.
 ---
 
 # YouTube business expert
@@ -15,11 +15,16 @@ Pick the channel from the request:
 
 | Signal in the request | Channel | Classification |
 |---|---|---|
-| firearms, guns, rifles, ammo, SurvivalPulseZone | SurvivalPulseZone (`UC3mTsRpmU2NX3nlN2x1ojSA`) | owned, US |
-| survival, prepping, bushcraft, emergency kits, TheSurvivalLegacy | TheSurvivalLegacy (`UCjEnj2fYaflPDtcA5ZY-Rew`) | owned, US |
-| editing style, storytelling craft, FuturesTech | FuturesTech | creative reference, **not a competitor** |
+| firearms, guns, rifles, ammo, SurvivalPulseZone | SurvivalPulseZone (`UC3mTsRpmU2NX3nlN2x1ojSA`) | owned, firearms-survival, US |
+| survival, prepping, bushcraft, emergency kits, TheSurvivalLegacy | TheSurvivalLegacy (`UCjEnj2fYaflPDtcA5ZY-Rew`) | owned, firearms-survival, US |
+| technology, tech, gadgets, AI, FuturesTech | FuturesTech (`UCz_Myes574ihap2wmMDd45Q`) | owned, technology |
 
-If the topic fits both owned channels (e.g. a survival rifle), say which channel you're
+Keep the niches apart. Competitors for the two survival channels are external
+firearms/survival channels; competitors for FuturesTech are external technology channels.
+Never treat one owned channel as a competitor or reference of another, and never compare
+FuturesTech with survival channels just because the same owner runs them.
+
+If the topic fits both survival channels (e.g. a survival rifle), say which channel you're
 writing for and why in one line, or ask if it truly could go either way. Don't ask about
 anything you can decide yourself.
 
@@ -102,9 +107,9 @@ thinks at that moment), and write the replacement. Check:
 
 ### Editing brief
 Use `references/templates.md` → "Editing brief". Timestamps only when the owner gives a
-timed script or transcript; otherwise reference script lines. Use FuturesTech techniques
-from `docs/REFERENCE_CHANNEL_FUTURESTECH.md` as techniques, never copied shots, music,
-graphics or branding.
+timed script or transcript; otherwise reference script lines. Techniques from external
+creative references are used as techniques, never copied shots, music, graphics or
+branding.
 
 ### Fact-checking
 For each claim: the claim, the primary source you'd accept, its status (verified with URL,

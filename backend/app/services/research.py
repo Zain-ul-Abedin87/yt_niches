@@ -101,7 +101,10 @@ def add_relationship(session: Session, owned_channel_id: int, other_channel_id: 
         raise ResearchError("the first channel must be one of your owned channels")
     if owned_channel_id == other_channel_id:
         raise ResearchError("a channel can't be related to itself")
-    _channel(session, other_channel_id)
+    other = _channel(session, other_channel_id)
+    if other.is_owned:
+        raise ResearchError(f"{other.title or other.youtube_channel_id} is one of your own channels; "
+                            "it can't be a competitor or reference of another of your channels")
     rel = session.scalar(select(ChannelRelationship).where(
         ChannelRelationship.owned_channel_id == owned_channel_id,
         ChannelRelationship.other_channel_id == other_channel_id,

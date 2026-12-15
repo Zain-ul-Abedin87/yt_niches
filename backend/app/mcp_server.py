@@ -21,7 +21,7 @@ from sqlalchemy import func, or_, select
 
 from . import serializers as ser
 from .collectors.youtube_client import MissingApiKey
-from .config import REPO_ROOT, get_settings
+from .config import get_settings
 from .db import session_scope
 from .services.collection import JobAlreadyRunning
 from .models import (
@@ -137,13 +137,13 @@ def get_channel_profile(channel: str) -> dict:
 
 @tool
 def get_reference_channel_profile() -> dict:
-    """Creative reference channels (e.g. FuturesTech) and the written creative reference analysis."""
-    doc = REPO_ROOT / "docs" / "REFERENCE_CHANNEL_FUTURESTECH.md"
+    """External channels the owner classified as creative, thumbnail or inspiration references.
+    Never the owner's own channels: FuturesTech is owned (technology niche), see get_channel_profile."""
     with session_scope() as s:
         refs = s.scalars(select(Channel).where(Channel.classification.in_(
             ("creative_reference", "thumbnail_reference", "inspiration")))).all()
         out = [get_channel_profile(c.youtube_channel_id) for c in refs]
-    return {"channels": out, "analysis_doc": doc.read_text(encoding="utf-8") if doc.exists() else None}
+    return {"channels": out}
 
 
 @tool

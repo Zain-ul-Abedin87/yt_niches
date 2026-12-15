@@ -1,33 +1,30 @@
-# Creative reference: FuturesTech
+# Owned channel: FuturesTech
 
-**Status (2026-12-14): profile set up, analysis not done yet.** This file doesn't contain
-any observations about FuturesTech's videos, because nobody has studied them yet. Writing
-"their hooks do X" without watching the videos would be invented. The two blockers, and
-how to clear them, are in section 2.
+**Status (2026-12-15): owned channel in the technology niche; review of its videos not done
+yet.** Until 2026-12-15 this file treated FuturesTech as a creative reference. The owner has
+confirmed it is one of his own channels, so it is now stored as owned (`fix-ownership`
+corrects databases that were seeded with the old role). This file still has no
+observations about its videos, because nobody has studied them yet.
 
 ## 1. What this channel is to us
 
-- URL supplied by the owner: https://www.youtube.com/@futurestech
-- Classification: **creative reference**, not a competitor (owner's brief). Purpose: study
-  editing, storytelling, presentation, thumbnails, narration, animation, sound design and
-  production.
-- Channel ID: **not confirmed yet.** A URL alone doesn't prove identity. `seed-profiles`
-  resolves the handle through the YouTube Data API (`channels.list?forHandle=@futurestech`)
-  and prints the channel ID and title it gets back. The owner confirms that this is the
-  channel they meant, and records the ID here:
-  - Resolved channel ID: _pending_
-  - Resolved title: _pending_
-  - Confirmed by owner on: _pending_
-- Rule for everything below: extract **techniques**, then adapt them originally. Never copy
-  scripts, thumbnails, branding, music, graphics or footage.
+- URL: https://www.youtube.com/channel/UCz_Myes574ihap2wmMDd45Q
+- Channel ID: `UCz_Myes574ihap2wmMDd45Q` (owner's brief, 2026-12-15). `seed-profiles`
+  stores nothing if the API answers with a different ID.
+- Classification: **owned**, niche **technology**. It is not a competitor and not a
+  creative reference.
+- Its competitors are external technology channels. They are kept apart from the
+  firearms-survival research for SurvivalPulseZone and TheSurvivalLegacy: don't compare
+  FuturesTech with survival channels, and don't use survival channels as its competitors.
+- Rule for any outside channel studied for it: extract **techniques**, then adapt them
+  originally. Never copy scripts, thumbnails, branding, music, graphics or footage.
 
 ## 2. Blockers
 
 1. **Identity and public metadata need the API key**, which is only on the owner's PC.
-   Run `python -m backend.app.cli seed-profiles`. The channel is added as a tracked creative
-   reference, so the daily collection stores its recent uploads (titles, publish dates,
-   durations, thumbnails, descriptions, raw views). These then show on the dashboard's
-   **Creative References** page as a thumbnail grid.
+   Run `python -m backend.app.cli seed-profiles`. The channel is added as owned, so the
+   daily collection stores its recent uploads (titles, publish dates, durations,
+   thumbnails, descriptions, raw views), shown on its channel page.
 2. **Editing, narration, sound and motion can only be judged by watching the videos.** The
    official API doesn't expose video or audio content, and this project doesn't download
    videos or extract captions (unofficial caption extraction is ruled out). So:
@@ -75,7 +72,7 @@ Thumbnail and title
 - Thumbnail composition (subject, text, colour, focal point):
 - How the title and thumbnail split the information:
 
-One technique we could adapt (originally) for SurvivalPulseZone / TheSurvivalLegacy:
+One thing to keep, and one to change, in FuturesTech's next videos:
 ```
 
 ## 4. Technique library (to be filled from completed worksheets)

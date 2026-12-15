@@ -441,6 +441,10 @@ def _import(session: Session, data: dict, r: ImportResult) -> None:
         if a is None or b is None:
             r.warnings.append("relationship skipped: a channel is missing from the file and the database")
             continue
+        if b.is_owned:
+            r.warnings.append(f"relationship skipped: {b.title or b.youtube_channel_id} is one of your own channels, "
+                              "so it can't be a competitor or reference of another of your channels")
+            continue
         rel = session.scalar(select(ChannelRelationship).where(
             ChannelRelationship.owned_channel_id == a.id, ChannelRelationship.other_channel_id == b.id,
             ChannelRelationship.relationship_type == item.get("relationship_type")))

@@ -1,0 +1,182 @@
+"""One-off fix that brings channel rows already in the database in line with
+config/channel_profiles.json: every channel the file lists as owned becomes owned, with the
+niche the file gives it.
+
+Why it exists: before 2026-12-15 the file listed FuturesTech as a creative reference and put
+the two survival channels in two different niches. Re-running seed-profiles promotes a
+reference row to owned, but it only fills empty labels, so it would leave the old niche
+labels and the old "Creative reference" profile text in place. This fix sets them.
+
+It makes no API calls. It only touches rows whose YouTube channel ID the file names as an
+expected owned ID; every other row is reported, never changed. Run it as a preview first
+(the default); --apply backs the database up before writing anything.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session, aliased
+
+from ..models import Channel, ChannelProfile, ChannelRelationship, Niche
+from .profiles import load_profiles
+
+OLD_REFERENCE_PREFIX = "Creative reference"
+
+
+@dataclass
+class RowChange:
+    key: str
+    youtube_channel_id: str
+    title: str
+    before: dict
+    after: dict
+
+    @property
+    def changed(self) -> bool:
+        return self.before != self.after
+
+
+@dataclass
+class OwnershipPlan:
+    changes: list[RowChange] = field(default_factory=list)
+    missing: list[str] = field(default_factory=list)  # owned entries with no row yet
+    niches_to_create: list[str] = field(default_factory=list)
+    # relationships whose "other" side is (or will be) one of the owner's channels
+    bad_relationships: list[dict] = field(default_factory=list)
+    # rows the file doesn't name but whose handle looks like an owned channel's
+    lookalikes: list[dict] = field(default_factory=list)
+    notes: list[str] = field(default_factory=list)
+
+    @property
+    def has_work(self) -> bool:
+        return bool([c for c in self.changes if c.changed] or self.niches_to_create or self.bad_relationships)
+
+
+def _state(ch: Channel, prof: ChannelProfile | None) -> dict:
+    return {"is_owned": bool(ch.is_owned), "classification": ch.classification,
+            "tracking_status": ch.tracking_status, "niche_label": ch.niche_label,
+            "profile_purpose": prof.purpose if prof is not None else None}
+
+
+def _handle_of(url: str) -> str | None:
+    tail = url.rstrip("/").rsplit("/", 1)[-1]
+    return tail.lower() if tail.startswith("@") else None
+
+
+def plan_ownership_fix(session: Session, path: Path | None = None) -> OwnershipPlan:
+    data = load_profiles(path)
+    plan = OwnershipPlan()
+    for n in data.get("niches", []):
+        if session.scalar(select(Niche).where(Niche.name == n["name"])) is None:
+            plan.niches_to_create.append(n["name"])
+
+    owned_entries = [e for e in data["channels"] if e.get("classification") == "owned"]
+    owned_ids: set[str] = set()
+    owned_handles: dict[str, str] = {}
+    for e in owned_entries:
+        yt = e.get("expected_channel_id")
+        if not yt:
+            plan.notes.append(f"{e['key']}: no expected channel ID in the file, so this fix can't match it; "
+                              "run seed-profiles for it instead.")
+            continue
+        owned_ids.add(yt)
+        h = _handle_of(e.get("url", ""))
+        if h:
+            owned_handles[h] = yt
+        ch = session.scalar(select(Channel).where(Channel.youtube_channel_id == yt))
+        if ch is None:
+            plan.missing.append(e["key"])
+            continue
+        prof = session.get(ChannelProfile, ch.id)
+        before = _state(ch, prof)
+        after = dict(before, is_owned=True, classification="owned", tracking_status="owned")
+        if e.get("niche"):
+            after["niche_label"] = e["niche"]
+        new_purpose = (e.get("profile") or {}).get("purpose")
+        if new_purpose and (not before["profile_purpose"]
+                            or before["profile_purpose"].startswith(OLD_REFERENCE_PREFIX)):
+            after["profile_purpose"] = new_purpose
+        plan.changes.append(RowChange(e["key"], yt, ch.title, before, after))
+
+    owned_rows = session.scalars(select(Channel).where(Channel.youtube_channel_id.in_(owned_ids))).all() \
+        if owned_ids else []
+    owned_db_ids = {c.id for c in owned_rows} | {
+        c.id for c in session.scalars(select(Channel).where(Channel.is_owned.is_(True))).all()}
+    if owned_db_ids:
+        a, b = aliased(Channel), aliased(Channel)
+        rows = session.execute(
+            select(ChannelRelationship, a, b)
+            .join(a, ChannelRelationship.owned_channel_id == a.id)
+            .join(b, ChannelRelationship.other_channel_id == b.id)
+            .where(ChannelRelationship.other_channel_id.in_(owned_db_ids))).all()
+        for rel, own, other in rows:
+            plan.bad_relationships.append({"id": rel.id, "owned": own.title or own.youtube_channel_id,
+                                           "other": other.title or other.youtube_channel_id,
+                                           "type": rel.relationship_type})
+
+    for h, yt in owned_handles.items():
+        for c in session.scalars(select(Channel).where(Channel.handle.is_not(None))).all():
+            if (c.handle or "").lower() == h and c.youtube_channel_id != yt:
+                plan.lookalikes.append({"youtube_channel_id": c.youtube_channel_id, "title": c.title,
+                                        "handle": c.handle, "classification": c.classification,
+                                        "expected": yt})
+    return plan
+
+
+def apply_ownership_fix(session: Session, plan: OwnershipPlan, path: Path | None = None) -> None:
+    """Write the plan. The caller backs the database up first and commits."""
+    from .discovery import get_or_create_niche
+
+    data = load_profiles(path)
+    for n in data.get("niches", []):
+        get_or_create_niche(session, n["name"], n.get("description"))
+    for c in plan.changes:
+        if not c.changed:
+            continue
+        ch = session.scalar(select(Channel).where(Channel.youtube_channel_id == c.youtube_channel_id))
+        ch.is_owned, ch.classification, ch.tracking_status = True, "owned", "owned"
+        ch.is_enabled = True
+        ch.niche_label = c.after["niche_label"]
+        if c.after["profile_purpose"] != c.before["profile_purpose"]:
+            prof = session.get(ChannelProfile, ch.id)
+            if prof is None:
+                prof = ChannelProfile(channel_id=ch.id)
+                session.add(prof)
+            prof.purpose = c.after["profile_purpose"]
+    for r in plan.bad_relationships:
+        rel = session.get(ChannelRelationship, r["id"])
+        if rel is not None:
+            session.delete(rel)
+    session.flush()
+
+
+def format_plan(plan: OwnershipPlan, applied: bool) -> list[str]:
+    verb = "Changed" if applied else "Would change"
+    out: list[str] = []
+    for c in plan.changes:
+        if not c.changed:
+            out.append(f"{c.key} ({c.youtube_channel_id}, {c.title}): already correct")
+            continue
+        out.append(f"{verb} {c.key} ({c.youtube_channel_id}, {c.title}):")
+        for k in c.before:
+            if c.before[k] != c.after[k]:
+                out.append(f"    {k}: {c.before[k]!r} -> {c.after[k]!r}")
+    for k in plan.missing:
+        out.append(f"{k}: not in this database yet; run seed-profiles to add it as owned.")
+    for n in plan.niches_to_create:
+        out.append(f"{'Created' if applied else 'Would create'} niche: {n}")
+    for r in plan.bad_relationships:
+        out.append(f"{'Removed' if applied else 'Would remove'} link #{r['id']}: {r['other']} marked as "
+                   f"{r['type']} of {r['owned']} (both are your own channels)")
+    for la in plan.lookalikes:
+        out.append(f"Not changed, check it yourself: {la['title']} ({la['youtube_channel_id']}, {la['handle']}, "
+                   f"{la['classification']}) has the handle of your channel {la['expected']} but a different ID.")
+    out.extend(plan.notes)
+    if not plan.has_work:
+        out.append("Nothing to fix.")
+    elif not applied:
+        out.append("Preview only: nothing was written. Run again with --apply to make these changes "
+                   "(a backup is made first).")
+    return out
