@@ -158,6 +158,9 @@ def enforce_retention(session: Session, retention_days: int) -> dict[str, int]:
     out["alerts_deleted"] = session.execute(delete(Alert).where(Alert.created_at < cutoff).execution_options(synchronize_session="fetch")).rowcount or 0
     out["reports_deleted"] = session.execute(
         delete(Report).where(Report.created_at < cutoff, Report.contains_api_data.is_(True)).execution_options(synchronize_session="fetch")).rowcount or 0
+    # Audience questions are comment text: same 30-day rule (imported here to avoid a cycle).
+    from .audience import purge_old_comments
+    out["audience_questions_deleted"] = purge_old_comments(session, retention_days)
     # Job records can quote channel titles in error messages.
     out["old_jobs_deleted"] = session.execute(
         delete(ResearchJob).where(ResearchJob.started_at < cutoff, ResearchJob.status != "running").execution_options(synchronize_session="fetch")).rowcount or 0

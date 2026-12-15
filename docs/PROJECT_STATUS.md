@@ -35,7 +35,8 @@ Test suite: 215 tests passing on Python 3.12.3 and 3.13.18 (at commit time).
 | Topic research + research briefs (6 separate sections) | yes | yes | yes (+ browser render) | no | — |
 | Topic searches, pinned evidence and coverage: several typed searches per topic with "Run all", per-search latest results in API order, pin videos/channels with a note (also from Video Research results), your stored uploads containing every word of each search, `/topics/gaps` across open topics; briefs carry all of it; user-data export keeps extra searches and pins | yes | yes | yes (mocked API) | **no**: never run against the live API | Google question 10 for IDs kept in pins |
 | Reports: daily, weekly competitor, discovery, quota; "changes since previous" | yes | yes | yes | no | — |
-| Recurring subjects, audience questions from comments | **no** (Stage B) | — | — | — | owner + Google (rows 37–38) |
+| Recurring subjects across titles | **no** (Stage B) | — | — | — | owner + Google (row 37) |
+| Audience questions on a topic (comments containing a question mark, word for word, 30-day rule; switch `YTI_AUDIENCE_QUESTIONS_ENABLED`) | yes | yes | yes | **no** | Google question 6 still open |
 | Keyword sources review (Google Ads Keyword Planner, Google Trends API, vidIQ): none can be stored in the tool today; third-party estimates stay out of it (`docs/KEYWORD_SOURCES_AND_AUDIENCE_QUESTIONS.md`) | n/a (review) | n/a | official pages read 2026-12-14 | n/a | owner: apply for Google Trends alpha if wanted |
 | Dashboard, 14 sections, responsive | yes | yes | yes; checked in Chromium at 1280 px and 390 px with mock data, no console errors | no | — |
 | Automation: `cli daily`, `run_daily.ps1`, Task Scheduler | yes | yes (`run_daily`) | partly: PowerShell not run (no Windows here) | **no** | — |
@@ -147,7 +148,7 @@ never hit it. On your PC this would have logged "retention failed" on every coll
 | Derived metrics (averages, rates, ratios, scores, growth labels) | Google | POLICY_COMPLIANCE.md, questions 5, 8, 9 |
 | Keeping ignored channel IDs beyond 30 days | Google | question 10 |
 | Sorting by raw views (Phase 1 channel table) | Google | row 8 |
-| Stage B (comment questions, recurring subjects) | owner + Google | TOPIC_CARDS.md |
+| Stage B (recurring subjects) | owner + Google | TOPIC_CARDS.md |
 | Delete historical `is_short_guess` values | owner | POLICY_COMPLIANCE.md, open to-do 0 |
 | FuturesTech analysis method (watch yourself vs. paid connector) | owner | REFERENCE_CHANNEL_FUTURESTECH.md §2 |
 | Turn on MCP write tools | owner | `.env` `YTI_MCP_ALLOW_WRITES` |

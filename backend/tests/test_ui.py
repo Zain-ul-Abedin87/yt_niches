@@ -385,3 +385,90 @@ def test_topic_pages_empty_states(tc, session):
     assert "No searches yet" in page
     assert "no searches" in tc.get("/topics/gaps").text
     assert "has no searches yet" in tc.post(f"/ui/topics/{t.id}/run", follow_redirects=True).text
+
+
+def test_audience_questions_fetch_filter_display_and_retention(tc, fake, session):
+    from datetime import timedelta
+
+    from backend.app.models import AudienceQuestion, CommentFetch, ResearchJob
+    from backend.app.services.collection import enforce_retention
+    _seed(tc, fake, session)
+    fake.add_video(A, "AAAAAAAAAA4", 90, _iso(4))
+    fake.search_results["lever action"] = ["AAAAAAAAAA1", "AAAAAAAAAA4"]
+    tc.post("/ui/topics", data={"title": "Lever guns", "query_text": "lever action"})
+    t = session.scalar(select(ResearchTopic))
+    tc.post(f"/ui/topics/{t.id}/run", data={"force": "1"})
+    fake.comments["AAAAAAAAAA1"] = [
+        ("c1", "Does it feed hollow points reliably?", 12),
+        ("c2", "Great video, thanks", 40),
+        ("c3", "¿Cuánto cuesta en México", 2),
+        ("c4", "watch here https://example.com/x?y=1", 0),  # literal match: kept, as documented
+    ]
+    fake.comments["AAAAAAAAAA4"] = "disabled"
+    n_before = sum(1 for res, _ in fake.calls if res == "commentThreads")
+    page = tc.post(f"/ui/topics/{t.id}/questions", follow_redirects=True).text
+    assert sum(1 for res, _ in fake.calls if res == "commentThreads") == n_before + 2
+    call = [p for res, p in fake.calls if res == "commentThreads"][-1]
+    assert call["order"] == "relevance" and call["textFormat"] == "plainText" and call["maxResults"] == "100"
+    assert "Does it feed hollow points reliably?" in page and "Great video, thanks" not in page
+    assert "¿Cuánto cuesta en México" in page
+    assert 'Comments are disabled on "Video AAAAAAAAAA4"' in page
+    assert "watch?v=AAAAAAAAAA1&amp;lc=c1" in page
+    assert "Someone" not in page  # author names are not stored or shown
+    session.expire_all()
+    assert session.query(AudienceQuestion).count() == 3  # the comment without "?" was never stored
+    job = session.scalar(select(ResearchJob).where(ResearchJob.job_type == "comments"))
+    assert job.status == "succeeded" and job.quota_units_used == 2
+    # a second press inside 20 h spends nothing; force fetches again and replaces the old set
+    tc.post(f"/ui/topics/{t.id}/questions")
+    assert sum(1 for res, _ in fake.calls if res == "commentThreads") == n_before + 2
+    fake.comments["AAAAAAAAAA1"] = [("c9", "Is the 2027 model out yet?", 1)]
+    tc.post(f"/ui/topics/{t.id}/questions", data={"force": "1"})
+    session.expire_all()
+    assert [q.youtube_comment_id for q in session.query(AudienceQuestion)] == ["c9"]
+    assert session.query(CommentFetch).count() == 2  # one per video, newest only
+    # a saved brief doesn't copy comment text
+    tc.post(f"/ui/topics/{t.id}/brief")
+    from backend.app.models import Report
+    session.expire_all()
+    body = session.scalar(select(Report).where(Report.report_type == "topic")).body_markdown
+    assert "Is the 2027 model out yet?" not in body and "Audience questions: shown on the topic page only" in body
+    # 30-day rule
+    for f in session.query(CommentFetch):
+        f.fetched_at = f.fetched_at - timedelta(days=31)
+    session.commit()
+    out = enforce_retention(session, 30)
+    session.commit()
+    assert out["audience_questions_deleted"] == 1
+    assert session.query(CommentFetch).count() == 0 and session.query(AudienceQuestion).count() == 0
+
+
+def test_audience_questions_switch_and_unknown_videos(tc, fake, session, monkeypatch):
+    from backend.app.config import get_settings
+    from backend.app.services.audience import has_question_mark, topic_video_ids
+    assert has_question_mark("why؟") and has_question_mark("なぜ？") and not has_question_mark("no question")
+    _seed(tc, fake, session)
+    tc.post("/ui/topics", data={"title": "Lever guns", "query_text": "lever action"})
+    t = session.scalar(select(ResearchTopic))
+    tc.post(f"/ui/topics/{t.id}/run", data={"force": "1"})
+    # a pinned video whose details were never stored is skipped (it couldn't be shown with its title)
+    tc.post(f"/ui/topics/{t.id}/pin", data={"kind": "video", "youtube_id": "ZZZZZZZZZZ9"})
+    session.expire_all()
+    assert topic_video_ids(session, t)[0] == "ZZZZZZZZZZ9"
+    n_before = sum(1 for res, _ in fake.calls if res == "commentThreads")
+    page = tc.post(f"/ui/topics/{t.id}/questions", follow_redirects=True).text
+    assert "1 skipped (video details not stored" in page
+    assert sum(1 for res, _ in fake.calls if res == "commentThreads") == n_before + 1
+    assert "No audience questions found in the fetched comments." in page
+    # switched off: no button, and a press is refused without spending
+    monkeypatch.setenv("YTI_AUDIENCE_QUESTIONS_ENABLED", "false")
+    get_settings.cache_clear()
+    try:
+        page = tc.get(f"/topics/{t.id}").text
+        assert "Switched off" in page and "/questions" not in page
+        page = tc.post(f"/ui/topics/{t.id}/questions", data={"force": "1"}, follow_redirects=True).text
+        assert "Not started" in page
+        assert sum(1 for res, _ in fake.calls if res == "commentThreads") == n_before + 1
+    finally:
+        monkeypatch.delenv("YTI_AUDIENCE_QUESTIONS_ENABLED")
+        get_settings.cache_clear()

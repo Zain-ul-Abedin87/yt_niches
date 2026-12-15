@@ -32,6 +32,12 @@ class Settings(BaseSettings):
     # Channel avg and age were moved behind this switch on 2026-12-14.
     derived_metrics_approved: bool = False
     recent_uploads_per_channel: int = Field(default=50, ge=1, le=500)
+    # Audience questions (decision 2026-12-15, owner said build now): commentThreads.list on a
+    # topic's videos, keeping only comments whose text contains a question mark, shown word for
+    # word. No NLP, grouping, counting or AI (those need the derived-metrics amendment). Set False
+    # to hide the feature and refuse fetches, e.g. if Google says the filter isn't allowed.
+    audience_questions_enabled: bool = True
+    comments_per_video: int = Field(default=100, ge=1, le=100)  # one call, 1 unit, per video
     # ---- Automation (scripts/run_daily.ps1 -> `cli daily`) -------------------
     automation_discovery_enabled: bool = True
     # Hard cap on scheduled searches per run (each is 1 unit of the 100/day search bucket).

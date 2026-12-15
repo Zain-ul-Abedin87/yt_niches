@@ -49,6 +49,10 @@ from .services.topics import (
 )
 from .services.video_search import DURATION_LABELS, ORDER_LABELS, latest_run_results, live_search, recent_searches
 from .services.runtime import build_client, build_quota
+from .services.collection import JobAlreadyRunning
+from .services.audience import (
+    AudienceQuestionsOff, comment_link, fetch_audience_questions, questions_for_videos, topic_video_ids,
+)
 
 templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
 templates.env.tests["weburl"] = is_web_url  # {% if url is weburl %}: only http(s) becomes a link
@@ -327,9 +331,14 @@ def topic_page(request: Request, topic_id: int, session: Session = Depends(get_s
     briefs = [r for r in session.scalars(select(Report).where(Report.report_type == "topic")
                                          .order_by(Report.created_at.desc())) if f'"topic:{topic_id}"' in (r.params_json or "")]
     coverage = topic_coverage(session, t)
+    vids = topic_video_ids(session, t)
+    audience = [vq for vq in questions_for_videos(session, vids) if vq.fetch is not None]
     return _page(request, "topic.html", {"t": t, "coverage": coverage, "pinned": pinned_items(session, t.id),
                                          "briefs": briefs, "notes": notes_for(session, "topic", topic_id),
-                                         "note_kinds": NOTE_KINDS, "n_searches": len(coverage)}, session)
+                                         "note_kinds": NOTE_KINDS, "n_searches": len(coverage),
+                                         "questions_on": get_settings().audience_questions_enabled,
+                                         "n_question_videos": len(vids), "audience": audience,
+                                         "comment_link": comment_link}, session)
 
 
 @router.get("/keywords", response_class=HTMLResponse)
@@ -747,6 +756,40 @@ def ui_topic_unpin(topic_id: int, evidence_id: int, session: Session = Depends(g
         session.rollback()
         msg = str(exc)
     return _back(f"/topics/{topic_id}", msg)
+
+
+@router.post("/ui/topics/{topic_id}/questions")
+def ui_topic_questions(topic_id: int, force: str = Form(""), session: Session = Depends(get_session)):
+    """Fetch comments (1 unit per video) on the topic's pinned videos and latest search results,
+    keeping only those containing a question mark."""
+    back = f"/topics/{topic_id}"
+    t = session.get(ResearchTopic, topic_id)
+    if t is None:
+        return _back("/topics", "Topic not found")
+    vids = topic_video_ids(session, t)
+    if not vids:
+        return _back(back, "No videos yet: run a search or pin a video first.")
+    try:
+        r = fetch_audience_questions(session, build_client(), vids, force=bool(force))
+    except (AudienceQuestionsOff, JobAlreadyRunning) as exc:
+        session.rollback()
+        return _back(back, f"Not started: {exc}")
+    except Exception as exc:
+        session.rollback()
+        return _back(back, f"Comment fetch failed: {exc}")
+    parts = [f"Comments fetched for {len(r.fetched)} video{'s' if len(r.fetched) != 1 else ''}"]
+    if r.disabled:
+        parts.append(f"comments off on {len(r.disabled)}")
+    if r.skipped_recent:
+        parts.append(f"{len(r.skipped_recent)} skipped (fetched in the last 20 h)")
+    if r.skipped_unknown:
+        parts.append(f"{len(r.skipped_unknown)} skipped (video details not stored, so they can't be shown with "
+                     "their title; collect them first)")
+    if r.not_attempted:
+        parts.append(f"{len(r.not_attempted)} left for the next press (25 per press)")
+    if r.errors:
+        parts.append(f"errors: {r.errors[0]}")
+    return _back(back, "; ".join(parts))
 
 
 @router.post("/ui/topics/{topic_id}/brief")

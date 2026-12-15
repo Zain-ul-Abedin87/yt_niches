@@ -51,6 +51,7 @@ class FakeYouTube:
         self.calls: list[tuple[str, dict]] = []
         self.fail_next: list[tuple[int, str]] = []
         self.search_results: dict[str, list[str]] = {}  # "query text" or "query text|REGION" -> video IDs
+        self.comments: dict[str, list[tuple[str, str, int]] | str] = {}  # video ID -> [(id, text, likes)] or "disabled"
 
     def handler(self, request: httpx.Request) -> httpx.Response:
         resource = request.url.path.rsplit("/", 1)[-1]
@@ -86,6 +87,17 @@ class FakeYouTube:
                 items.append({"id": {"kind": "youtube#video", "videoId": vid},
                               "snippet": {"channelId": sn["channelId"], "title": sn["title"],
                                           "publishedAt": sn["publishedAt"]}})
+            return httpx.Response(200, json={"items": items})
+        if resource == "commentThreads":
+            got = self.comments.get(p["videoId"])
+            if got == "disabled":
+                return httpx.Response(403, json={"error": {"message": "disabled", "errors": [{"reason": "commentsDisabled"}]}})
+            if got is None and p["videoId"] not in self.videos:
+                return httpx.Response(404, json={"error": {"message": "nf", "errors": [{"reason": "videoNotFound"}]}})
+            items = [{"id": f"T{cid}", "snippet": {"videoId": p["videoId"], "topLevelComment": {"id": cid, "snippet": {
+                "textDisplay": text, "authorDisplayName": "Someone", "likeCount": likes,
+                "publishedAt": "2026-12-01T10:00:00Z", "updatedAt": "2026-12-01T10:00:00Z"}}}}
+                     for cid, text, likes in (got or [])][: int(p["maxResults"])]
             return httpx.Response(200, json={"items": items})
         if resource == "videos":
             return httpx.Response(200, json={"items": [self.videos[i] for i in p["id"].split(",") if i in self.videos]})

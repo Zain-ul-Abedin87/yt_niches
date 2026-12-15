@@ -7,6 +7,8 @@
 
 Building it needs your separate approval.
 
+**Update 2026-12-15:** item 4 below (audience questions) is built on your go-ahead, as a section of each topic page rather than a card: comments containing a question mark, word for word, with the video title, channel name and a link; no author name (data minimisation, a change from item 4's wording). The rest of the card is still design only.
+
 Topic cards replace LLM-generated ideas and titles. The local LLM failed 4 benchmarks (`docs/LOCAL_AI_SETUP.md`), is installed but unused, and is switched off with `YTI_LLM_ENABLED=false`.
 
 ## What a card is

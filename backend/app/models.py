@@ -308,6 +308,37 @@ class TopicEvidence(Base):
     added_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
+class CommentFetch(Base):
+    """One commentThreads.list call for one video: when, and what happened. Only the newest fetch
+    per video is kept. API data: deleted after 30 days with its questions."""
+
+    __tablename__ = "comment_fetches"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    youtube_video_id: Mapped[str] = mapped_column(String(32), index=True)
+    fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+    outcome: Mapped[str] = mapped_column(String(16))  # ok | disabled | not_found | error
+    error: Mapped[str | None] = mapped_column(String(512))
+
+
+class AudienceQuestion(Base):
+    """A top-level comment whose text contains a question mark, kept word for word as the API
+    returned it (plain text). No author name, no analysis. API data: 30-day rule."""
+
+    __tablename__ = "audience_questions"
+    __table_args__ = (UniqueConstraint("fetch_id", "youtube_comment_id", name="uq_audience_question"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    fetch_id: Mapped[int] = mapped_column(ForeignKey("comment_fetches.id", ondelete="CASCADE"), index=True)
+    youtube_video_id: Mapped[str] = mapped_column(String(32), index=True)
+    youtube_comment_id: Mapped[str] = mapped_column(String(128))
+    text: Mapped[str] = mapped_column(Text)
+    like_count: Mapped[int | None] = mapped_column(BigInteger)
+    published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    edited_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    position: Mapped[int] = mapped_column(Integer)  # order the API returned (order=relevance)
+
+
 # fact = verified fact with a primary source URL (required); observation = what the user saw;
 # hypothesis / recommendation / question are labelled as such in briefs.
 NOTE_KINDS = ("note", "fact", "observation", "hypothesis", "recommendation", "question")

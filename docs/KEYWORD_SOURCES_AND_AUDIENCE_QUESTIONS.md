@@ -65,3 +65,5 @@ Your master spec keeps Stage B features (this one included) until Day 1, Day 2 a
 2. **Wait** until Day 1 and Day 2 are done, or until Google answers question 6.
 
 Nothing in this part is built until you choose.
+
+**Decision (2026-12-15):** you said to start, so option 1 is built: `backend/app/services/audience.py`, the "Audience questions" section of each topic page. Turn it off with `YTI_AUDIENCE_QUESTIONS_ENABLED=false` if Google answers question 6 with a no. Two choices made while building it: author names aren't stored (they add nothing to the research, so data minimisation wins), and the filter also matches the full-width, Arabic/Urdu and inverted question marks (？ ؟ ¿), still a literal character match. A "?" inside a link counts too; that's the cost of keeping the filter literal.

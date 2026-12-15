@@ -1,0 +1,219 @@
+"""Audience questions: comments on a topic's videos whose text contains a question mark.
+
+What it does (and only this):
+- On the owner's press, one commentThreads.list call per video (1 unit, top-level comments in
+  YouTube's own "relevance" order, plain text).
+- Keeps the comments whose text contains a question-mark character, word for word, with the like
+  count and dates the API returned. Everything else is dropped at once and never stored. No author
+  name or picture is stored: they add nothing to the research.
+- Shows them next to the video's title and channel name with a link to the comment on YouTube
+  (Required Minimum Functionality for comments), in the order the API returned them.
+- Deleted after 30 days (Developer Policies III.E.4.d), like titles.
+
+What it doesn't do: no NLP, sentiment, grouping by subject, counting, ranking or AI summary. Those
+are "NLP on comments" and need the derived-metrics amendment. The question-mark filter is a
+literal character match; Google hasn't confirmed it in writing (POLICY_COMPLIANCE.md, question 6).
+Switch it all off with YTI_AUDIENCE_QUESTIONS_ENABLED=false.
+"""
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta
+
+from sqlalchemy import delete, select
+from sqlalchemy.orm import Session
+
+from ..collectors.quota import QuotaBudgetExceeded, QuotaExhaustedByGoogle
+from ..collectors.youtube_client import YouTubeApiError, YouTubeClient
+from ..models import AudienceQuestion, CommentFetch, ResearchJob, ResearchTopic, TopicEvidence, Video, utcnow
+from .collection import _start_job
+from .parsing import parse_dt, parse_int
+from .topics import topic_searches
+from .video_search import latest_run_results
+
+# The question mark in Latin, full-width (CJK), Arabic/Urdu and inverted Spanish forms.
+QUESTION_MARKS = ("?", "？", "؟", "¿")
+REFETCH_AFTER = timedelta(hours=20)
+MAX_VIDEOS_PER_PRESS = 25
+JOB_TYPE = "comments"
+
+
+class AudienceQuestionsOff(RuntimeError):
+    pass
+
+
+def has_question_mark(text: str | None) -> bool:
+    return bool(text) and any(m in text for m in QUESTION_MARKS)
+
+
+def comment_link(video_id: str, comment_id: str) -> str:
+    return f"https://www.youtube.com/watch?v={video_id}&lc={comment_id}"
+
+
+def topic_video_ids(session: Session, topic: ResearchTopic, per_search: int = 10) -> list[str]:
+    """Pinned videos first, then each search's latest results from other channels, in the API's
+    order, without repeats."""
+    out = [ev.youtube_id for ev in session.scalars(
+        select(TopicEvidence).where(TopicEvidence.topic_id == topic.id, TopicEvidence.kind == "video")
+        .order_by(TopicEvidence.added_at, TopicEvidence.id))]
+    for q in topic_searches(session, topic):
+        res = latest_run_results(session, q.id)
+        if res is None:
+            continue
+        rows = [r for r in res.rows if not (r.channel and r.channel.is_owned)][:per_search]
+        out.extend(r.youtube_video_id for r in rows)
+    return list(dict.fromkeys(out))
+
+
+def _aware(ts: datetime | None, now: datetime) -> datetime | None:
+    if ts is not None and ts.tzinfo is None:
+        return ts.replace(tzinfo=now.tzinfo)
+    return ts
+
+
+def latest_fetch(session: Session, video_id: str) -> CommentFetch | None:
+    return session.scalar(select(CommentFetch).where(CommentFetch.youtube_video_id == video_id)
+                          .order_by(CommentFetch.fetched_at.desc(), CommentFetch.id.desc()).limit(1))
+
+
+@dataclass
+class FetchResult:
+    status: str = "succeeded"  # succeeded | partial | failed
+    fetched: list[str] = field(default_factory=list)
+    disabled: list[str] = field(default_factory=list)
+    skipped_recent: list[str] = field(default_factory=list)
+    skipped_unknown: list[str] = field(default_factory=list)  # title/channel not stored: can't show per RMF
+    not_attempted: list[str] = field(default_factory=list)  # over the per-press limit
+    errors: list[str] = field(default_factory=list)
+    job_id: int | None = None
+
+
+def fetch_audience_questions(session: Session, client: YouTubeClient, video_ids: list[str], *,
+                             settings=None, force: bool = False, now: datetime | None = None) -> FetchResult:
+    """One commentThreads.list call per video, newest fetch replaces the previous one."""
+    from ..config import get_settings
+
+    settings = settings or get_settings()
+    if not settings.audience_questions_enabled:
+        raise AudienceQuestionsOff("Audience questions are switched off (YTI_AUDIENCE_QUESTIONS_ENABLED=false).")
+    now = now or utcnow()
+    result = FetchResult()
+    job = _start_job(session, JOB_TYPE)  # raises JobAlreadyRunning
+    result.job_id = job.id
+    todo: list[str] = []
+    for vid in dict.fromkeys(video_ids):
+        v = session.scalar(select(Video).where(Video.youtube_video_id == vid))
+        if v is None or not v.title or v.channel is None or not v.channel.title:
+            result.skipped_unknown.append(vid)
+            continue
+        last = latest_fetch(session, vid)
+        if not force and last is not None and now - _aware(last.fetched_at, now) < REFETCH_AFTER:
+            result.skipped_recent.append(vid)
+            continue
+        todo.append(vid)
+    result.not_attempted = todo[MAX_VIDEOS_PER_PRESS:]
+    todo = todo[:MAX_VIDEOS_PER_PRESS]
+    units = 0
+    try:
+        for vid in todo:
+            try:
+                items = client.comment_threads(vid, max_results=settings.comments_per_video)
+                units += 1
+                outcome, error = "ok", None
+            except YouTubeApiError as exc:
+                units += 1
+                items = []
+                if exc.reason == "commentsDisabled":
+                    outcome, error = "disabled", None
+                    result.disabled.append(vid)
+                elif exc.reason in ("videoNotFound", "notFound"):
+                    outcome, error = "not_found", str(exc)[:500]
+                    result.errors.append(f"{vid}: video not found")
+                else:
+                    outcome, error = "error", str(exc)[:500]
+                    result.errors.append(f"{vid}: {exc}")
+            _replace_fetch(session, vid, now, outcome, error, items)
+            if outcome == "ok":
+                result.fetched.append(vid)
+            session.commit()
+    except (QuotaBudgetExceeded, QuotaExhaustedByGoogle) as exc:
+        session.rollback()
+        result.errors.append(f"Quota stop: {exc}")
+    except Exception as exc:
+        session.rollback()
+        result.errors.append(repr(exc))
+    finally:
+        if result.errors:
+            result.status = "partial" if result.fetched or result.disabled else "failed"
+        job = session.get(ResearchJob, result.job_id)
+        job.status = result.status
+        job.finished_at = utcnow()
+        job.quota_units_used = units
+        job.items_processed = len(result.fetched)
+        job.error_summary = "\n".join(result.errors) or None
+        job.detail_json = json.dumps({k: v for k, v in result.__dict__.items() if k != "errors"})
+        session.commit()
+    return result
+
+
+def _replace_fetch(session: Session, vid: str, now: datetime, outcome: str, error: str | None,
+                   items: list[dict]) -> CommentFetch:
+    old = list(session.scalars(select(CommentFetch.id).where(CommentFetch.youtube_video_id == vid)))
+    if old:
+        session.execute(delete(AudienceQuestion).where(AudienceQuestion.fetch_id.in_(old))
+                        .execution_options(synchronize_session="fetch"))
+        session.execute(delete(CommentFetch).where(CommentFetch.id.in_(old))
+                        .execution_options(synchronize_session="fetch"))
+    f = CommentFetch(youtube_video_id=vid, fetched_at=now, outcome=outcome, error=error)
+    session.add(f)
+    session.flush()
+    seen = set()
+    for pos, item in enumerate(items, start=1):
+        top = ((item.get("snippet") or {}).get("topLevelComment") or {})
+        sn = top.get("snippet") or {}
+        text = sn.get("textDisplay")
+        cid = top.get("id") or item.get("id")
+        if not cid or cid in seen or not has_question_mark(text):
+            continue  # not kept: never stored
+        seen.add(cid)
+        published, updated = parse_dt(sn.get("publishedAt")), parse_dt(sn.get("updatedAt"))
+        session.add(AudienceQuestion(
+            fetch_id=f.id, youtube_video_id=vid, youtube_comment_id=cid[:128], text=text,
+            like_count=parse_int(sn.get("likeCount")), published_at=published,
+            edited_at=updated if updated and published and updated != published else None, position=pos))
+    session.flush()
+    return f
+
+
+@dataclass
+class VideoQuestions:
+    youtube_video_id: str
+    video: Video | None
+    fetch: CommentFetch | None
+    questions: list[AudienceQuestion] = field(default_factory=list)
+
+
+def questions_for_videos(session: Session, video_ids: list[str]) -> list[VideoQuestions]:
+    out = []
+    for vid in dict.fromkeys(video_ids):
+        f = latest_fetch(session, vid)
+        qs = list(session.scalars(select(AudienceQuestion).where(AudienceQuestion.fetch_id == f.id)
+                                  .order_by(AudienceQuestion.position))) if f else []
+        out.append(VideoQuestions(vid, session.scalar(select(Video).where(Video.youtube_video_id == vid)), f, qs))
+    return out
+
+
+def purge_old_comments(session: Session, retention_days: int) -> int:
+    cutoff = utcnow() - timedelta(days=retention_days)
+    ids = list(session.scalars(select(CommentFetch.id).where(CommentFetch.fetched_at < cutoff)))
+    if not ids:
+        return 0
+    n = 0
+    for i in range(0, len(ids), 500):
+        chunk = ids[i:i + 500]
+        n += session.execute(delete(AudienceQuestion).where(AudienceQuestion.fetch_id.in_(chunk))
+                             .execution_options(synchronize_session="fetch")).rowcount or 0
+        session.execute(delete(CommentFetch).where(CommentFetch.id.in_(chunk))
+                        .execution_options(synchronize_session="fetch"))
+    return n

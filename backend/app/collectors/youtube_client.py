@@ -131,6 +131,17 @@ class YouTubeClient:
         })
         return [i for i in data.get("items") or [] if (i.get("id") or {}).get("videoId")]
 
+    # ---- comments -----------------------------------------------------------
+    def comment_threads(self, video_id: str, *, max_results: int = 100) -> list[dict[str, Any]]:
+        """One commentThreads.list call (1 unit): a video's top-level comments in YouTube's own
+        "relevance" order, as plain text. Raises YouTubeApiError (403 commentsDisabled, 404
+        videoNotFound) like every other call."""
+        data = self._get("commentThreads", "commentThreads.list", {
+            "part": "snippet", "videoId": video_id, "maxResults": max(1, min(100, max_results)),
+            "order": "relevance", "textFormat": "plainText",
+        })
+        return data.get("items") or []
+
     def playlist_video_ids(self, playlist_id: str, limit: int) -> list[str]:
         """Most-recent-first video IDs from an uploads playlist, at 1 unit per 50."""
         ids: list[str] = []

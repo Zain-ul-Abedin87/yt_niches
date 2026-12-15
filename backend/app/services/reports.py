@@ -296,7 +296,7 @@ def topic_brief(session: Session, topic_id: int) -> Report:
               "", "## Recommendations", *note_lines("recommendation", "None recorded."),
               "", "## Open questions", *note_lines("question", "None recorded.")]
     extra = ["Recurring subjects across titles: not extracted (Stage B, awaiting policy approval).",
-             "Audience questions from comments: not collected (Stage B, awaiting policy approval)."]
+             "Audience questions: shown on the topic page only. Comment text isn't copied into saved briefs, so it's deleted on its own 30-day schedule."]
     if not by_kind.get("fact"):
         extra.insert(0, "No verified facts with primary sources yet.")
     lines += _missing(extra)
