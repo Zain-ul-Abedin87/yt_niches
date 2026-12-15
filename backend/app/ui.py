@@ -30,11 +30,12 @@ from .models import (
     QuotaUsage, Report, ResearchJob, ResearchNote, ResearchTopic, Video, VideoSnapshot, utcnow,
 )
 from .services.discovery import (
-    SCHEDULES, add_query, check_featured_channels, evidence_statement, featured_by, featured_rows,
+    SCHEDULES, InvalidQuery, add_query, check_featured_channels, evidence_statement, featured_by, featured_rows,
     hits_for_query, latest_featured_check, list_emerging, niche_names, run_discovery, search_stored_videos,
 )
 from .services.markets import (
-    ENGLISH_MARKETS, add_market_queries, compare_markets, market_name, market_search_texts, search_cost,
+    MARKET_GROUPS, add_market_queries, compare_markets, compare_queries, describe_query, market_name,
+    market_search_texts, search_cost,
 )
 from .services.reports import REPORT_TYPES, build_report
 from .services.research import (
@@ -357,7 +358,7 @@ def topic_page(request: Request, topic_id: int, session: Session = Depends(get_s
 def keywords(request: Request, session: Session = Depends(get_session)):
     return _page(request, "keywords.html", {
         "queries": session.scalars(select(DiscoveryQuery).order_by(DiscoveryQuery.created_at.desc())).all(),
-        "niches": niche_names(session), "schedules": SCHEDULES, "markets": ENGLISH_MARKETS,
+        "niches": niche_names(session), "schedules": SCHEDULES, "market_groups": MARKET_GROUPS,
         "market_searches": market_search_texts(session)}, session)
 
 
@@ -370,6 +371,22 @@ def markets_page(request: Request, text: str = "", lang: str = "en", session: Se
         return _back("/keywords", f"No stored search \"{text}\" ({lang or 'any language'})")
     return _page(request, "markets.html", {"cmp": cmp, "market_name": market_name,
                                            "cost": search_cost(len(cmp.markets))}, session)
+
+
+def _sbs_url(ids) -> str:
+    return "/keywords/side-by-side?" + "&".join(f"ids={i}" for i in ids)
+
+
+@router.get("/keywords/side-by-side", response_class=HTMLResponse)
+def side_by_side_page(request: Request, ids: list[str] = Query([]), session: Session = Depends(get_session)):
+    try:
+        sbs = compare_queries(session, ids)
+    except InvalidQuery as exc:
+        return _back("/keywords", str(exc))
+    if len(sbs.columns) < 2:
+        return _back("/keywords", "Those searches no longer exist")
+    return _page(request, "side_by_side.html", {"sbs": sbs, "describe": describe_query,
+                                                "ids": [m.query.id for m in sbs.columns]}, session)
 
 
 @router.get("/keywords/{query_id}", response_class=HTMLResponse)
@@ -650,6 +667,18 @@ def ui_run_market_queries(text: str = Form(...), lang: str = Form("en"), force: 
     if not cmp.markets:
         return _back("/keywords", "No stored search to run")
     return _run_queries(session, [m.query.id for m in cmp.markets], back, force=bool(force))
+
+
+@router.post("/ui/queries/side-by-side/run")
+def ui_run_side_by_side(ids: list[str] = Form([]), force: str = Form(""), session: Session = Depends(get_session)):
+    try:
+        sbs = compare_queries(session, ids)
+    except InvalidQuery as exc:
+        return _back("/keywords", str(exc))
+    qids = [m.query.id for m in sbs.columns]
+    if not qids:
+        return _back("/keywords", "No stored search to run")
+    return _run_queries(session, qids, _sbs_url(qids), force=bool(force))
 
 
 def _run_queries(session: Session, ids: list[int], back: str, force: bool = False) -> RedirectResponse:

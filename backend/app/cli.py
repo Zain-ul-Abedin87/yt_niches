@@ -8,6 +8,7 @@
     python -m backend.app.cli add-query "ar-15 build" --niche firearms --schedule daily
     python -m backend.app.cli add-query "bug out bag" --markets US,GB,CA,AU   # one search, several markets
     python -m backend.app.cli compare-markets "bug out bag"   # latest results per market, no quota
+    python -m backend.app.cli compare-queries 3 7 9           # 2 to 5 saved searches side by side, no quota
     python -m backend.app.cli discover               # run due scheduled queries (quota-aware)
     python -m backend.app.cli search "lever action rifle" --length long   # search YouTube now, print results
     python -m backend.app.cli refresh-observed       # daily raw observation of discovered channels
@@ -100,6 +101,8 @@ def _main(argv: list[str] | None) -> int:
     cm = sub.add_parser("compare-markets", help="Latest stored results of one search in each market it was saved for")
     cm.add_argument("text")
     cm.add_argument("--language", default="en")
+    cq = sub.add_parser("compare-queries", help="Latest stored results of 2 to 5 saved searches side by side")
+    cq.add_argument("ids", nargs="+", help="search numbers from list-queries, e.g. 3 7 9")
     d = sub.add_parser("discover", help="Run due scheduled discovery queries (or --query ID ...)")
     d.add_argument("--query", type=int, nargs="*")
     d.add_argument("--force", action="store_true", help="run even if it ran in the last 20 hours")
@@ -221,7 +224,7 @@ def _main(argv: list[str] | None) -> int:
             print(f"{b}: {q.used_today(b)}/{q.budgets[b]} units used today (Pacific day)")
         return 0
 
-    if args.cmd in ("add-query", "list-queries", "compare-markets", "report"):
+    if args.cmd in ("add-query", "list-queries", "compare-markets", "compare-queries", "report"):
         return _offline(args)
 
     if args.cmd == "daily":
@@ -425,6 +428,27 @@ def _offline(args) -> int:
                 print(f"\n{market_name(m.market)} ({m.market}), query #{m.query.id}, latest run {when}")
                 for h in m.hits:
                     ch = cmp.channels.get(h.youtube_channel_id)
+                    print(f"  {h.result_position:>2}. {h.video_title}  [{ch.title if ch else h.youtube_channel_id}]")
+        return 0
+    if args.cmd == "compare-queries":
+        from .services.discovery import InvalidQuery
+        from .services.markets import compare_queries, describe_query
+        with session_scope() as s:
+            try:
+                sbs = compare_queries(s, args.ids)
+            except InvalidQuery as exc:
+                print(exc, file=sys.stderr)
+                return 2
+            if sbs.missing:
+                print(f"Search not found: {', '.join(f'#{i}' for i in sbs.missing)}", file=sys.stderr)
+                return 1
+            print("Saved searches side by side. Positions are YouTube's order for that run, not a ranking, "
+                  "and not search volume or audience location.")
+            for m in sbs.columns:
+                when = f"{m.observed_at:%Y-%m-%d %H:%M} UTC" if m.observed_at else "never run"
+                print(f"\n{m.market} {describe_query(m.query)}, latest run {when}")
+                for h in m.hits:
+                    ch = sbs.channels.get(h.youtube_channel_id)
                     print(f"  {h.result_position:>2}. {h.video_title}  [{ch.title if ch else h.youtube_channel_id}]")
         return 0
     if args.cmd == "add-query":

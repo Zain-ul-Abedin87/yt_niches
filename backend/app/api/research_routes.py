@@ -25,7 +25,7 @@ from ..services.discovery import (
     InvalidQuery, add_query, hits_for_query, list_emerging, run_discovery,
 )
 from ..services.collection import JobAlreadyRunning
-from ..services.markets import add_market_queries, compare_markets
+from ..services.markets import add_market_queries, compare_markets, compare_queries
 from ..services.reports import REPORT_TYPES, build_report
 from ..services.research import (
     NOTE_KINDS, REVIEW_ACTIONS, SUBJECT_TYPES, ResearchError, add_note, classify_channel, create_topic,
@@ -134,6 +134,18 @@ def market_comparison(query_text: str, language: str | None = "en", session: Ses
     if not cmp.markets:
         raise HTTPException(404, "no stored search with that text and language")
     return ser.market_comparison(cmp)
+
+
+@router.get("/discovery/side-by-side")
+def side_by_side(ids: list[int] = Query(...), session: Session = Depends(get_session)):
+    """Latest stored run of 2 to 5 saved searches. Reads stored data only (no quota)."""
+    try:
+        sbs = compare_queries(session, ids)
+    except InvalidQuery as exc:
+        raise _bad(exc) from exc
+    if sbs.missing:
+        raise HTTPException(404, f"query not found: {sbs.missing}")
+    return ser.side_by_side(sbs)
 
 
 @router.post("/discovery/run")

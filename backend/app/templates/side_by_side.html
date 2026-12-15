@@ -1,0 +1,27 @@
+{% extends "base.html" %}{% from "_macros.html" import dt %}{% block title %}Searches side by side{% endblock %}{% block body %}
+<p><a href="/keywords">← Keyword Research</a></p>
+<h1>{{ sbs.columns|length }} searches side by side</h1>
+<p class="msg">This page shows what YouTube's search returned for each saved search on its latest run, in the order the API returned it. It is not a ranking, a demand estimate or search volume. Searches in different languages or regions can return different videos for the same idea; that difference is what you are looking at.</p>
+<div class="tbl"><table><tr><th>Column</th><th>Search</th><th>Latest run (UTC)</th></tr>
+{% for m in sbs.columns %}<tr><td>{{ m.market }}</td><td><a href="/keywords/{{ m.query.id }}">{{ describe(m.query) }}</a></td><td>{{ dt(m.observed_at) if m.observed_at else "never" }}</td></tr>{% endfor %}</table></div>
+{% if sbs.missing %}<p class="muted">Not found (deleted?): {% for i in sbs.missing %}#{{ i }}{% if not loop.last %}, {% endif %}{% endfor %}</p>{% endif %}
+<form method="post" action="/ui/queries/side-by-side/run" class="row">{% for i in ids %}<input type="hidden" name="ids" value="{{ i }}">{% endfor %}
+<button>Run searches not run in the last 20 h</button><button name="force" value="1">Run all {{ ids|length }} now ({{ ids|length }} search units)</button></form>
+
+<h2>Channels returned, by search</h2>
+<p class="muted">Sorted by channel name. A cell shows the position in that search's latest run; blank means the channel was not in those results (or the search has not run).</p>
+<div class="tbl"><table><tr><th>Channel</th>{% for m in sbs.columns %}<th class="num" title="{{ describe(m.query) }}">{{ m.market }}</th>{% endfor %}</tr>
+{% for cid, c, where in sbs.presence_rows() %}<tr><td>{% if c %}<a href="/channels/{{ c.id }}">{{ c.title }}</a> <span class="tag">{{ c.tracking_status }}</span>{% else %}{{ cid }}{% endif %}</td>
+{% for m in sbs.columns %}<td class="num">{{ where.get(m.market, "") }}</td>{% endfor %}</tr>
+{% else %}<tr><td colspan="{{ sbs.columns|length + 1 }}" class="muted">No results yet. Run the searches above.</td></tr>{% endfor %}</table></div>
+
+<div class="cols">{% for m in sbs.columns %}
+<section><h2>{{ m.market }}: {{ describe(m.query) }}</h2>
+<p class="muted">Latest run {{ dt(m.observed_at) ~ " UTC" if m.observed_at else "never" }}</p>
+<div class="tbl"><table><tr><th class="num">Pos.</th><th>Video</th><th>Channel</th><th>Published (UTC)</th></tr>
+{% for h in m.hits %}{% set c = sbs.channels.get(h.youtube_channel_id) %}<tr><td class="num">{{ h.result_position }}</td>
+<td><a href="https://www.youtube.com/watch?v={{ h.youtube_video_id }}" rel="noopener">{{ h.video_title }}</a></td>
+<td>{% if c %}<a href="/channels/{{ c.id }}">{{ c.title }}</a>{% else %}{{ h.youtube_channel_id }}{% endif %}</td><td>{{ dt(h.video_published_at) }}</td></tr>
+{% else %}<tr><td colspan="4" class="muted">No results recorded (not run yet, or older than 30 days and deleted).</td></tr>{% endfor %}</table></div></section>
+{% endfor %}</div>
+{% endblock %}

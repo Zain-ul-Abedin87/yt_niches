@@ -100,3 +100,14 @@ def market_comparison(cmp) -> dict:
                          "results": [hit(h) for h in m.hits]} for m in cmp.markets],
             "channels_by_market": [{"channel_id": cid, "title": c.title if c else None,
                                     "positions": where} for cid, c, where in cmp.presence_rows()]}
+
+
+def side_by_side(sbs) -> dict:
+    """2 to 5 saved searches, latest run each. Positions are the API's order, not a ranking."""
+    return {"note": ("What YouTube search returned for each saved search on its latest run. "
+                     "Not search volume, demand or audience location."),
+            "searches": [{"column": m.market, "query": query(m.query), "latest_run_observed_at": iso(m.observed_at),
+                          "results": [hit(h) for h in m.hits]} for m in sbs.columns],
+            "missing_query_ids": sbs.missing,
+            "channels_by_search": [{"channel_id": cid, "title": c.title if c else None,
+                                    "positions": where} for cid, c, where in sbs.presence_rows()]}
