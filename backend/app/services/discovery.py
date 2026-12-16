@@ -472,7 +472,8 @@ def list_emerging(
     discovered_on_or_after: date | None = None, discovered_on_or_before: date | None = None,
     subscribers_min: int | None = None, subscribers_max: int | None = None, history: str | None = None,
     limit: int | None = None, offset: int = 0, videos_min: int | None = None, videos_max: int | None = None,
-    hidden_subscribers: str | None = None, sort: str = "found",
+    hidden_subscribers: str | None = None, sort: str = "found", language: str | None = None,
+    created_on_or_before: date | None = None,
 ) -> list[EmergingView]:
     """Channels that came from discovery. Filters use values the user picks; no thresholds of our own.
     Order: newest discovery first (our own record), then title.
@@ -486,6 +487,9 @@ def list_emerging(
     subscriber range is set (they can't be compared, and are never treated as 0); "exclude" leaves them out;
     "only" shows just them. None: the old rule (a subscriber range leaves them out, no range keeps them).
     videos_min/max: the user's own range, compared with the latest raw videoCount (unknown never matches).
+    language: the relevanceLanguage the owner set on the search that found the channel (e.g. "de"). It says
+    which language the search asked for, not the channel's language, which YouTube does not report.
+    created_on_or_before: with created_on_or_after, YouTube's own channel creation date range.
     sort: one of EMERGING_SORTS: "found" (our own discovery date, newest first, the default), "title",
     or "created" (YouTube's own channel creation date, newest first). Never by a YouTube count."""
     from .groups import labels_of, links_of, market_context, resolve_scope, review_stage, shown_labels
@@ -505,15 +509,20 @@ def list_emerging(
     if created_on_or_after:
         stmt = stmt.where(Channel.channel_created_at >= datetime.combine(
             created_on_or_after, datetime.min.time(), tzinfo=timezone.utc))
+    if created_on_or_before:
+        stmt = stmt.where(Channel.channel_created_at < datetime.combine(
+            created_on_or_before + timedelta(days=1), datetime.min.time(), tzinfo=timezone.utc))
     if grp is not None:
         from sqlalchemy import and_, exists
         linked_here = exists().where(and_(ChannelGroupLink.channel_id == Channel.id, ChannelGroupLink.group_id == grp.id))
         linked_any = exists().where(ChannelGroupLink.channel_id == Channel.id)
         found_here = exists().where(and_(DiscoveryEvent.channel_id == Channel.id, DiscoveryEvent.group_id == grp.id))
         stmt = stmt.where(or_(linked_here, and_(found_here, ~linked_any)))
-    if method or region or discovered_on_or_after or discovered_on_or_before:
+    if method or region or language or discovered_on_or_after or discovered_on_or_before:
         from sqlalchemy import and_, exists
         cond = [DiscoveryEvent.channel_id == Channel.id]
+        if language:
+            cond.append(func.lower(DiscoveryEvent.relevance_language) == language.strip().lower())
         if method:
             cond.append(DiscoveryEvent.method == method)
         if region:

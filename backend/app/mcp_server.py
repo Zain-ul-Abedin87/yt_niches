@@ -268,18 +268,50 @@ def get_channel_observations(channel: str) -> list[dict]:
 @tool
 def list_emerging_channels(niche: str | None = None, status: str | None = None, group: str | None = "all",
                            label: str | None = None, method: str | None = None, region: str | None = None,
-                           limit: int = 50, offset: int = 0) -> dict:
+                           limit: int = 50, offset: int = 0, language: str | None = None,
+                           created_on_or_after: str | None = None, created_on_or_before: str | None = None,
+                           subscribers_min: int | None = None, subscribers_max: int | None = None,
+                           videos_min: int | None = None, videos_max: int | None = None,
+                           hidden_subscribers: str | None = None, history: str | None = None,
+                           candidate_niche: str | None = None, sort: str = "found") -> dict:
     """Channels found by discovery, with evidence (query, position, date), the first and latest discovery
     date, review stage, labels, research groups, market context and the fixed evidence statement.
     group: a research group slug or 'all'. A group shows channels linked to it plus channels its own
     searches found that the owner hasn't put in any group. status: discovered | reviewed | tracked | ignored.
     method: search | featured | suggestion | manual | legacy. region: a search regionCode such as US or GB.
-    Growth is never known from this data: 'Growth Status Unknown' applies to every row."""
+    language: the relevanceLanguage of the search that found it (e.g. de), not the channel's own language.
+    created_on_or_after / created_on_or_before: YYYY-MM-DD, YouTube's channel creation date.
+    subscribers_min/max, videos_min/max: ranges on the latest stored raw values (the owner's choice, no
+    thresholds of ours). hidden_subscribers: include | exclude | only. history: none | single | multiple
+    (how many dated observations exist; no number is derived from them). sort: found | title | created.
+    Growth is never known from this data: 'Growth Status Unknown' applies to every row. A newly discovered
+    channel is NOT a growing channel: growth needs derived metrics, which stay off until Google approves them."""
+    from datetime import date as _date
+
     from .services.discovery import list_emerging
     lim, off = _page(limit, offset)
+
+    def _d(x, name):
+        if not x:
+            return None
+        try:
+            return _date.fromisoformat(str(x))
+        except ValueError as exc:
+            raise ValueError(f"{name} must be YYYY-MM-DD") from exc
+    if hidden_subscribers not in (None, "include", "exclude", "only"):
+        raise ValueError("hidden_subscribers must be include, exclude or only")
+    if history not in (None, "none", "single", "multiple"):
+        raise ValueError("history must be none, single or multiple")
+    if sort not in ("found", "title", "created"):
+        raise ValueError("sort must be found, title or created")
     with session_scope() as s:
         grp = _scope(s, group)
-        kw = dict(niche=niche, status=status, group=grp, label=label, method=method, region=region)
+        kw = dict(niche=niche, status=status, group=grp, label=label, method=method, region=region,
+                  language=language, created_on_or_after=_d(created_on_or_after, "created_on_or_after"),
+                  created_on_or_before=_d(created_on_or_before, "created_on_or_before"),
+                  subscribers_min=subscribers_min, subscribers_max=subscribers_max, videos_min=videos_min,
+                  videos_max=videos_max, hidden_subscribers=hidden_subscribers, history=history,
+                  candidate_niche=candidate_niche, sort=sort)
         total = len(list_emerging(s, **kw))
         out = []
         for v in list_emerging(s, **kw, limit=lim, offset=off):
@@ -294,6 +326,9 @@ def list_emerging_channels(niche: str | None = None, status: str | None = None, 
             d["candidate_subniche"] = v.channel.candidate_subniche
             d["groups"] = _groups_of(v.links) or None
             d["market"] = v.market
+            d["growth_status"] = "unknown: growth needs derived metrics, which stay off until Google approves them"
+            d["observation_history"] = ("none stored" if not v.observations else "one dated observation"
+                                        if len(v.observations) == 1 else "more than one dated observation")
             d["search_hits"] = [{"query": h.query.query_text, "position": h.result_position,
                                  "observed_at": _iso(h.observed_at), "video_id": h.youtube_video_id,
                                  "video_title": h.video_title, "video_published_at": _iso(h.video_published_at)}

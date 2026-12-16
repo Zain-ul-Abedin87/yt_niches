@@ -646,6 +646,7 @@ def emerging(request: Request, niche: str = "", status: str = "", created_after:
              classification: str = "", candidate: str = "", found_after: str = "", found_before: str = "",
              subs_min: str = "", subs_max: str = "", history: str = "", page: int = 1,
              videos_min: str = "", videos_max: str = "", hidden: str = "", sort: str = "",
+             language: str = "", created_before: str = "",
              session: Session = Depends(get_session)):
     grp = _scope(request, session)
     per_page = 50
@@ -667,6 +668,7 @@ def emerging(request: Request, niche: str = "", status: str = "", created_after:
                           discovered_on_or_after=found_on_or_after, discovered_on_or_before=found_on_or_before,
                           subscribers_min=smin, subscribers_max=smax, history=history or None,
                           videos_min=vmin, videos_max=vmax, hidden_subscribers=hidden or None, sort=sort or "found",
+                          language=language.strip() or None, created_on_or_before=_date(created_before),
                           limit=per_page + 1, offset=(page - 1) * per_page)
     has_more = len(views) > per_page
     views = views[:per_page]
@@ -681,7 +683,8 @@ def emerging(request: Request, niche: str = "", status: str = "", created_after:
         "created_after": created_after, "uploaded_after": uploaded_after, "method": method, "region": region,
         "label": label, "classification": classification, "candidate": candidate, "found_after": found_after,
         "found_before": found_before, "subs_min": subs_min, "subs_max": subs_max, "history": history,
-        "videos_min": videos_min, "videos_max": videos_max, "hidden": hidden, "sort": sort},
+        "videos_min": videos_min, "videos_max": videos_max, "hidden": hidden, "sort": sort,
+        "language": language, "created_before": created_before},
         "filter_errors": filter_errors, "sorts": EMERGING_SORTS, "hidden_choices": HIDDEN_CHOICES,
         "page": page, "has_more": has_more, "page_url": lambda n: "/emerging?" + urlencode(
             [(k, v) for k, v in request.query_params.multi_items() if k != "page"] + [("page", n)]), "methods": G_METHODS, "review_labels": G_LABELS,

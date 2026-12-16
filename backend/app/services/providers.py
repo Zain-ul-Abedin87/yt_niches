@@ -65,9 +65,11 @@ PROVIDERS: tuple[ProviderInfo, ...] = (
         demand_type=SEARCH + "; not YouTube search volume",
         official_docs="https://developers.google.com/google-ads/api/docs/keyword-planning/overview",
         access="not_connected",
-        how_to_get_access="Needs a Google Ads manager account, a developer token with Basic access (Explorer "
-                          "access refuses planning), and OAuth. Steps in docs/RESEARCH_PROVIDERS.md.",
-        cost="API is free; a Google Ads account is needed (an active campaign may be needed for full ranges).",
+        how_to_get_access="Sign up on the Google Ads API Overview page in Google Cloud (the old API Center "
+                          "developer tokens were sunset on 9 Sep 2026), complete brand verification, then "
+                          "apply for Basic access (Explorer access refuses keyword planning). Steps in "
+                          "docs/RESEARCH_PROVIDERS.md.",
+        cost="Google charges nothing for the API; a Google Ads account is needed.",
         used_by_app="No."),
     ProviderInfo(
         key="vidiq", name="vidIQ (Claude connector)",

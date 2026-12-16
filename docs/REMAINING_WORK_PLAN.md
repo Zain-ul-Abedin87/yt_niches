@@ -17,7 +17,7 @@ No merges. Policy flags: `derived_metrics_approved=false`, `llm_enabled=false`, 
 
 **Phase C (research intelligence):** already built: emerging discovery with your own filters (created date, subscriber range, video-count range, hidden counts, region, group), 6 English + 3 German markets side by side, competitor linking per group, compare, audience questions, content-gap word match, upload calendar, topics and pins. Missing:
 - Google Trends: official Trends API is an **alpha with an application form** (Google, July 2025). Not connected. Needs your application. Unofficial scrapers are not used.
-- Keyword volume: Google Ads Keyword Planner via the Google Ads API needs a developer token at **Basic access or higher** (Explorer access refuses planning services; Basic needs brand verification). Not connected.
+- Keyword volume: Google Ads Keyword Planner via the Google Ads API needs **Basic access or higher**, applied for on the Google Ads API Overview page in Google Cloud (API Center developer tokens were sunset on 9 Sep 2026) (Explorer access refuses planning services; Basic needs brand verification). Not connected.
 - vidIQ: paid credits, waits on your yes.
 - Growth vs newly discovered: the code already keeps them apart; real "fast-growing" figures need Google's derived-metrics approval (Phase D).
 
@@ -34,7 +34,7 @@ No merges. Policy flags: `derived_metrics_approved=false`, `llm_enabled=false`, 
 All of Phase B, plus the own-analytics sign-in for each of the 3 channels (separate Google accounts / Brand Accounts each sign in once).
 
 ## 5. Needs Google or other external access
-Derived-metrics approval; Trends API alpha acceptance; Google Ads developer token (Basic); a public host for the privacy page; vidIQ credits (your call).
+Derived-metrics approval; Trends API alpha acceptance; Google Ads API Basic access; a public host for the privacy page; vidIQ credits (your call).
 
 ## 6. Dependencies
 pytest on PC → Day 2 → manual daily run → Task Scheduler. Live data (Day 2 + a few daily runs) → meaningful research briefs → Phase E validation. Privacy URL + screenshots → Google application → derived metrics/growth. Own-analytics sign-in → Reporting API job → impressions/CTR ~48 h later.
@@ -61,4 +61,4 @@ pytest on PC → Day 2 → manual daily run → Task Scheduler. Live data (Day 2
 2. A real research brief + 7 titles from live data, reviewed by you (validates Phase E).
 3. Own analytics sign-in for the 3 channels.
 4. Privacy page hosting + screenshots → you decide on submitting the Google application.
-5. Apply for Trends API alpha and decide on Google Ads developer token; connectors are built after access exists.
+5. Apply for Trends API alpha and decide on Google Ads API Basic access; connectors are built after access exists.

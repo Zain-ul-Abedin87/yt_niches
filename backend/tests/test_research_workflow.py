@@ -262,3 +262,26 @@ def test_cli_research_and_providers(session, client, fake, capsys):
     assert main(["research", "channel", "futurestech"]) == 0
     assert "Drones" in capsys.readouterr().out
     assert main(["research", "briefs"]) == 0
+
+
+def test_discovery_language_and_creation_range_filters(session, client, fake):
+    from datetime import date
+
+    from backend.app.services.discovery import list_emerging
+    from backend.tests.test_groups_phase2 import NEWB, _world
+    _world(session, client, fake)
+    ids = lambda **kw: {v.channel.youtube_channel_id for v in list_emerging(session, **kw)}  # noqa: E731
+    assert NEWB in ids(language="en") and NEWB in ids(language="EN")
+    assert ids(language="de") == set()
+    assert NEWB not in ids(created_on_or_before=date(1990, 1, 1))
+
+
+def test_mcp_emerging_says_new_is_not_growing(session, client, fake):
+    from backend.tests.test_groups_phase2 import _world
+    _world(session, client, fake)
+    out = _payload(_call("list_emerging_channels", {"group": "firearms-survival", "language": "en",
+                                                    "history": "single", "sort": "created"}))
+    assert out["items"] and all(i["growth_status"].startswith("unknown") for i in out["items"])
+    assert all(i["observation_history"] == "one dated observation" for i in out["items"])
+    bad = _call("list_emerging_channels", {"created_on_or_after": "16/12/2026"})
+    assert bad.is_error and "YYYY-MM-DD" in str(bad.content)
