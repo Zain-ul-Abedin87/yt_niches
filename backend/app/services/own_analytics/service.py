@@ -25,14 +25,26 @@ VIDEOS_ENDPOINT = "https://www.googleapis.com/youtube/v3/videos"
 CORE = "views,estimatedMinutesWatched,averageViewDuration,averageViewPercentage,subscribersGained,subscribersLost"
 
 # Checked against Google's documentation on 2026-12-16 (docs/OWN_ANALYTICS_SETUP.md, "Metrics").
-UNAVAILABLE = {
-    "impressions_and_ctr": (
-        "Thumbnail impressions and impressions click-through rate are not metrics of the YouTube Analytics API "
-        "(https://developers.google.com/youtube/analytics/metrics lists only adImpressions, which counts ad "
-        "impressions). They exist only in YouTube Reporting API bulk reports (channel_reach_basic_a1: "
-        "video_thumbnail_impressions, video_thumbnail_impressions_ctr), which need a reporting job and daily CSV "
-        "downloads; not implemented in this version. Shown as 'not available', never 0."),
-}
+# Thumbnail impressions and impressions CTR are not Analytics API metrics; they come only from the
+# YouTube Reporting API bulk report channel_reach_basic_a1 (dimensions date, channel_id, video_id;
+# metrics video_thumbnail_impressions, video_thumbnail_impressions_ctr), per
+# https://developers.google.com/youtube/reporting/v1/reports/channel_reports. That needs a reporting job,
+# created once per channel by `own-analytics reach-setup --channel KEY --apply`. Until a job exists, or
+# until Google has made its first daily report (about 48 hours after the job), the metric is shown as
+# not available, never 0.
+UNAVAILABLE_NO_JOB = (
+    "Thumbnail impressions and click-through rate are not in the YouTube Analytics API. They come from the "
+    "YouTube Reporting API report channel_reach_basic_a1, which needs a reporting job for this channel. Run "
+    "`own-analytics reach-setup --channel KEY` (preview), then add --apply. Shown as 'not available', never 0.")
+UNAVAILABLE_PENDING = (
+    "The reporting job exists, but Google has not made a report for this period yet (the first one is ready "
+    "about 48 hours after the job was created). Shown as 'not available', never 0.")
+UNAVAILABLE = {"impressions_and_ctr": UNAVAILABLE_NO_JOB}  # kept for the status line and older callers
+
+REPORTING_BASE = "https://youtubereporting.googleapis.com/v1"
+REACH_REPORT_TYPE = "channel_reach_basic_a1"
+REACH_JOB_NAME = "yt_niches reach (impressions, CTR)"
+REACH_METRICS = ["video_thumbnail_impressions", "video_thumbnail_impressions_ctr"]
 
 
 def report_specs(settings) -> dict[str, dict]:
@@ -270,8 +282,12 @@ def fetch_channel(session: Session, settings, channel: str, deps: Deps, *, days:
         session.rollback()
         _lose(session, deps, cid, "lost", str(exc))
         raise
-    for k, reason in UNAVAILABLE.items():
-        meta[k] = {"status": "unavailable", "metrics": [], "reason": reason}
+    try:
+        _fetch_reach(session, deps, token, cid, run, start, end, meta)
+    except O.AuthorizationLost as exc:
+        session.rollback()
+        _lose(session, deps, cid, "lost", str(exc))
+        raise
     fetched = [m for k, m in meta.items() if m["status"] != "unavailable"]
     if all(m["status"] == "ok" for m in fetched):
         run.status = "succeeded"
@@ -283,6 +299,153 @@ def fetch_channel(session: Session, settings, channel: str, deps: Deps, *, days:
     run.finished_at = datetime.now(timezone.utc)
     session.commit()
     return run
+
+
+# ---- impressions and CTR: YouTube Reporting API -------------------------------------------------
+def _reporting(http: httpx.Client, token: str, method: str, path: str, **kw) -> dict:
+    r = http.request(method, REPORTING_BASE + path, headers={"Authorization": f"Bearer {token}"}, **kw)
+    if r.status_code == 401:
+        raise O.AuthorizationLost(f"Google rejected the access token: {O._google_error(r)}")
+    if r.status_code not in (200, 201):
+        raise OwnAnalyticsError(f"YouTube Reporting API: {O._google_error(r)}")
+    return r.json() if r.content else {}
+
+
+def _find_reach_job(http: httpx.Client, token: str) -> dict | None:
+    page = None
+    while True:
+        body = _reporting(http, token, "GET", "/jobs", params={"pageToken": page} if page else None)
+        for j in body.get("jobs", []):
+            if j.get("reportTypeId") == REACH_REPORT_TYPE:
+                return j
+        page = body.get("nextPageToken")
+        if not page:
+            return None
+
+
+def reach_setup(session: Session, settings, channel: str, deps: Deps, *, apply: bool = False,
+                now: datetime | None = None) -> dict:
+    """Preview (default) or create the Reporting API job for channel_reach_basic_a1.
+
+    Read-only scope (yt-analytics.readonly). Creating a job changes nothing on the channel itself:
+    it only asks Google to start making a daily CSV report of impressions and CTR for this app. An
+    existing job of that type is reused, never duplicated. Remove it with `reach-remove`."""
+    require_enabled(settings)
+    target = resolve_owned(channel)
+    cid = target.channel_id
+    t = _now(now)
+    verify_channel(session, settings, cid, deps, now=t)
+    token = access_token(session, settings, cid, deps, now=t)
+    job = _find_reach_job(deps.http, token)
+    out = {"channel_id": cid, "key": target.key, "existing_job": job.get("id") if job else None, "created": False}
+    if job is None and apply:
+        job = _reporting(deps.http, token, "POST", "/jobs",
+                         json={"reportTypeId": REACH_REPORT_TYPE, "name": REACH_JOB_NAME})
+        out["created"] = True
+    if job is not None and (apply or S.get_auth(session, cid).reach_job_id):
+        S.upsert_auth(session, cid, reach_job_id=job["id"],
+                      reach_job_created_at=_parse_time(job.get("createTime")) or t)
+        session.commit()
+    out["job_id"] = job.get("id") if job else None
+    return out
+
+
+def reach_remove(session: Session, settings, channel: str, deps: Deps) -> dict:
+    """Delete this app's reach job at Google and all stored reach rows."""
+    require_enabled(settings)
+    cid = resolve_owned(channel).channel_id
+    a = S.get_auth(session, cid)
+    token = access_token(session, settings, cid, deps)
+    job = _find_reach_job(deps.http, token)
+    if job is not None:
+        _reporting(deps.http, token, "DELETE", f"/jobs/{job['id']}")
+    from sqlalchemy import delete
+    n = session.execute(delete(OwnAnalyticsRow).where(OwnAnalyticsRow.youtube_channel_id == cid,
+                                                      OwnAnalyticsRow.report == "reach")
+                        .execution_options(synchronize_session="fetch")).rowcount or 0
+    if a is not None:
+        a.reach_job_id, a.reach_job_created_at = None, None
+    session.commit()
+    return {"channel_id": cid, "job_deleted": job.get("id") if job else None, "rows_deleted": n}
+
+
+def _parse_time(v: str | None) -> datetime | None:
+    if not v:
+        return None
+    try:
+        return datetime.fromisoformat(v.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+
+
+def parse_reach_csv(text: str, channel_id: str, start: date, end: date) -> list[dict]:
+    """Rows of a channel_reach_basic_a1 CSV, raw. An empty cell stays None (not available)."""
+    import csv
+    import io
+    out = []
+    for rec in csv.DictReader(io.StringIO(text)):
+        if rec.get("channel_id") and rec["channel_id"] != channel_id:
+            continue  # never store another channel's data
+        raw = (rec.get("date") or "").strip()
+        try:
+            d = datetime.strptime(raw, "%Y%m%d").date()
+        except ValueError:
+            continue
+        if not (start <= d <= end):
+            continue
+        row = {"dim_value": rec.get("video_id") or None, "dim2_value": d.isoformat()}
+        for m in REACH_METRICS:
+            v = (rec.get(m) or "").strip()
+            row[m] = float(v) if v else None
+        out.append(row)
+    return out
+
+
+def _fetch_reach(session: Session, deps: Deps, token: str, cid: str, run: OwnAnalyticsRun, start: date,
+                 end: date, meta: dict) -> None:
+    a = S.get_auth(session, cid)
+    if a is None or not a.reach_job_id:
+        meta["impressions_and_ctr"] = {"status": "unavailable", "metrics": [], "reason": UNAVAILABLE_NO_JOB}
+        return
+    m = meta["reach"] = {"status": "ok", "metrics": list(REACH_METRICS), "rows": 0}
+    try:
+        reports, page = [], None
+        start_iso = datetime(start.year, start.month, start.day, tzinfo=timezone.utc).isoformat().replace("+00:00", "Z")
+        while True:
+            params = {"startTimeAtOrAfter": start_iso}
+            if page:
+                params["pageToken"] = page
+            body = _reporting(deps.http, token, "GET", f"/jobs/{a.reach_job_id}/reports", params=params)
+            reports += body.get("reports", [])
+            page = body.get("nextPageToken")
+            if not page:
+                break
+        # Backfill: a newer report for the same day replaces the older one (Google's guidance).
+        newest: dict[str, dict] = {}
+        for r in reports:
+            k = r.get("startTime", "")
+            if k not in newest or r.get("createTime", "") > newest[k].get("createTime", ""):
+                newest[k] = r
+        rows: list[dict] = []
+        for r in newest.values():
+            resp = deps.http.get(r["downloadUrl"], headers={"Authorization": f"Bearer {token}"})
+            if resp.status_code == 401:
+                raise O.AuthorizationLost(f"Google rejected the access token: {O._google_error(resp)}")
+            if resp.status_code != 200:
+                raise OwnAnalyticsError(f"report download failed: {O._google_error(resp)}")
+            rows += parse_reach_csv(resp.text, cid, start, end)
+    except O.AuthorizationLost:
+        raise
+    except (OwnAnalyticsError, httpx.HTTPError, KeyError) as exc:
+        m["status"], m["errors"] = "failed", [str(exc)[:300]]
+        return
+    if not rows:
+        del meta["reach"]
+        meta["impressions_and_ctr"] = {"status": "unavailable", "metrics": [], "reason": UNAVAILABLE_PENDING}
+        return
+    for r in rows:
+        session.add(OwnAnalyticsRow(run_id=run.id, youtube_channel_id=cid, report="reach", **r))
+    m["rows"] = len(rows)
 
 
 # ---- status (local only, no network) -----------------------------------------------------------

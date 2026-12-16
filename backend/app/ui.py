@@ -1559,5 +1559,7 @@ OWN_METRIC_LABELS = {
     "averageViewPercentage": "Avg % viewed", "subscribersGained": "Subscribers gained",
     "subscribersLost": "Subscribers lost", "audienceWatchRatio": "Audience watch ratio",
     "relativeRetentionPerformance": "Relative retention",
+    "video_thumbnail_impressions": "Thumbnail impressions",
+    "video_thumbnail_impressions_ctr": "Impressions CTR (as Google reports it)",
 }
 # --- end own analytics ---

@@ -34,7 +34,11 @@ METRIC_COLUMNS = {  # Analytics API metric name -> column
     "averageViewDuration": "average_view_duration", "averageViewPercentage": "average_view_percentage",
     "subscribersGained": "subscribers_gained", "subscribersLost": "subscribers_lost",
     "audienceWatchRatio": "audience_watch_ratio", "relativeRetentionPerformance": "relative_retention_performance",
+    # YouTube Reporting API, report channel_reach_basic_a1 (column names as in Google's CSV)
+    "video_thumbnail_impressions": "video_thumbnail_impressions",
+    "video_thumbnail_impressions_ctr": "video_thumbnail_impressions_ctr",
 }
+VIDEO_REPORTS = ("top_videos", "retention", "reach")  # reports whose dim_value is a video ID
 NOT_AVAILABLE = "not available"
 
 
@@ -96,14 +100,14 @@ def delete_rows_for_videos(session: Session, channel_id: str, video_ids: list[st
         return 0
     return session.execute(delete(OwnAnalyticsRow).where(
         OwnAnalyticsRow.youtube_channel_id == channel_id,
-        OwnAnalyticsRow.report.in_(("top_videos", "retention")),
+        OwnAnalyticsRow.report.in_(VIDEO_REPORTS),
         OwnAnalyticsRow.dim_value.in_(video_ids)).execution_options(synchronize_session="fetch")).rowcount or 0
 
 
 def stored_video_ids(session: Session, channel_id: str) -> list[str]:
     return sorted(session.scalars(select(OwnAnalyticsRow.dim_value).where(
         OwnAnalyticsRow.youtube_channel_id == channel_id,
-        OwnAnalyticsRow.report.in_(("top_videos", "retention")),
+        OwnAnalyticsRow.report.in_(VIDEO_REPORTS),
         OwnAnalyticsRow.dim_value.is_not(None)).distinct()))
 
 
@@ -126,7 +130,7 @@ def show(value: float | None) -> str:
 def _row_dict(r: OwnAnalyticsRow, metrics: list[str]) -> dict:
     d = {"dimension": r.dim_value}
     if r.dim2_value is not None:
-        d["elapsed_ratio"] = r.dim2_value
+        d["date" if r.report == "reach" else "elapsed_ratio"] = r.dim2_value
     for api_name in metrics:
         d[api_name] = getattr(r, METRIC_COLUMNS[api_name])  # None stays None ("not available")
     return d

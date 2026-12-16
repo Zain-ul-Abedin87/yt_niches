@@ -1,6 +1,6 @@
 # Phase B: validation on your Windows PC
 
-Branch: `claude/phase-a`. Everything on it has passed mocked tests here: 391 passed and 1 skipped (the optional browser test), on Python 3.13 and 3.12. **None of it has run on your PC yet.** Each step below says what "pass" means. Paste the output back so it can be marked as validated.
+Branch: `claude/phase-a`. Everything on it has passed mocked tests here: 407 passed and 1 skipped (the optional browser test), on Python 3.13 and 3.12. **None of it has run on your PC yet.** Each step below says what "pass" means. Paste the output back so it can be marked as validated.
 
 Run everything from the repo folder in PowerShell.
 
@@ -8,9 +8,11 @@ Run everything from the repo folder in PowerShell.
 ```
 git fetch origin
 git checkout claude/phase-a
+git pull origin claude/phase-a
+git log -1 --oneline
 .venv\Scripts\python -m pip install -r requirements.txt
 ```
-The first command that opens the database migrates it to the new schema (`a8c0e2f4b6d8`, three new private analytics tables). It **makes a backup first** and stops if that backup fails.
+The first command that opens the database migrates it to the new schema (`a8c0e2f4b6d8`, three new private analytics tables, then `b9d1f3a5c7e9`, four empty columns for impressions/CTR). It **makes a backup first** and stops if that backup fails.
 
 ## B1. Setup and tests
 ```
@@ -19,7 +21,7 @@ The first command that opens the database migrates it to the new schema (`a8c0e2
 ```
 Pass:
 - `doctor` shows every package as installed at the pinned version (this includes `mcp`).
-- pytest shows `391 passed, 1 skipped`.
+- pytest shows `407 passed, 1 skipped`.
 
 ## B2. Backup and restore, non-destructive (do this before anything else writes data)
 ```
@@ -81,6 +83,20 @@ Copy the new file. In the copy, change one competitor's `"is_owned": false` to `
 ```
 Pass: a `warning: skipped:` line names that channel, and nothing becomes owned.
 
+## B7b. Ownership protection on add-channel and the dashboard form
+Pick any channel URL that is **not** one of your three channels:
+```
+.venv\Scripts\python -m backend.app.cli add-channel https://www.youtube.com/@SOME_OTHER_CHANNEL
+echo $LASTEXITCODE
+```
+Pass:
+- It prints `Refused: ...` naming `config/channel_profiles.json` and `register-owned-channel`, and the exit code is `2`.
+- Nothing is written and no API call is made for that channel.
+- On My channels (`/ui/channels`), the add form refuses the same URL with the same message.
+- Re-running `add-channel` for one of your three channel URLs still works (it only refreshes it).
+
+The only way to make a new channel owned is to add it to `config/channel_profiles.json` with its `expected_channel_id`, then `register-owned-channel --profile KEY` (preview), then `--apply`. The JSON API answers 403.
+
 ## B8. Comparisons
 In Compare, pick 2–3 survival competitors, then try one technology and one survival channel together.
 
@@ -139,6 +155,17 @@ Use the profile keys that `own-analytics status` prints.
 Pass:
 - Each channel shows `authorized`.
 - http://127.0.0.1:8000/my-channels/private shows views, watch time, retention, traffic sources, search terms and countries.
-- Impressions and CTR say "not available" (the Analytics API doesn't have them).
+- Impressions and CTR say "not available" until the next step is done.
+
+Impressions and click-through rate (YouTube Reporting API, report `channel_reach_basic_a1`). In Google Cloud, also enable **YouTube Reporting API** for the same project. Then, per channel:
+```
+.venv\Scripts\python -m backend.app.cli own-analytics reach-setup --channel survivalpulsezone
+.venv\Scripts\python -m backend.app.cli own-analytics reach-setup --channel survivalpulsezone --apply
+```
+The first command is a preview and creates nothing. `--apply` creates one reporting job (or reuses an existing one). Google makes the first daily report **about 48 hours later**. After that:
+```
+.venv\Scripts\python -m backend.app.cli own-analytics fetch --channel survivalpulsezone
+```
+Pass: the fetch prints `reach: ok (N rows)`, and the private page shows a Reach table with Video, Date, Thumbnail impressions and Impressions CTR. Before 48 hours it says `not available` with the reason, never 0. To undo: `own-analytics reach-remove --channel survivalpulsezone`.
 
 If your OAuth app is in Testing mode, Google ends the approval after 7 days. The doc explains the options.

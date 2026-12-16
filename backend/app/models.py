@@ -561,6 +561,10 @@ class OwnChannelAuthorization(Base):
     last_verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_attempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_error: Mapped[str | None] = mapped_column(Text)
+    # YouTube Reporting API job for channel_reach_basic_a1 (impressions, CTR); created only by
+    # `own-analytics reach-setup --apply`.
+    reach_job_id: Mapped[str | None] = mapped_column(String(128))
+    reach_job_created_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
 
 
@@ -580,8 +584,8 @@ class OwnAnalyticsRun(Base):
 
 class OwnAnalyticsRow(Base):
     """One row of one Analytics API report, raw. report: channel_daily | top_videos | traffic_sources |
-    search_terms | geography | retention. dim_value: the day, video ID, source type, search term or
-    country; dim2_value: retention's elapsedVideoTimeRatio."""
+    search_terms | geography | retention | reach. dim_value: the day, video ID, source type, search term
+    or country; dim2_value: retention's elapsedVideoTimeRatio, or reach's date (YYYY-MM-DD)."""
 
     __tablename__ = "own_analytics_rows"
     __table_args__ = (Index("ix_own_rows_run_report", "run_id", "report"),)
@@ -600,3 +604,5 @@ class OwnAnalyticsRow(Base):
     subscribers_lost: Mapped[float | None] = mapped_column(Float)
     audience_watch_ratio: Mapped[float | None] = mapped_column(Float)
     relative_retention_performance: Mapped[float | None] = mapped_column(Float)
+    video_thumbnail_impressions: Mapped[float | None] = mapped_column(Float)      # Reporting API (reach)
+    video_thumbnail_impressions_ctr: Mapped[float | None] = mapped_column(Float)  # Reporting API (reach)

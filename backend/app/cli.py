@@ -179,6 +179,13 @@ def _own_analytics_parser(sub) -> None:
     v.add_argument("--channel", action="append")
     r = osub.add_parser("revoke", help="Revoke at Google (flag on), delete the local token and all stored analytics")
     r.add_argument("--channel", required=True)
+    rs = osub.add_parser("reach-setup", help="Thumbnail impressions and CTR: preview, or with --apply create, the "
+                                             "YouTube Reporting API job (channel_reach_basic_a1) for ONE owned channel. "
+                                             "The first report is ready about 48 hours later.")
+    rs.add_argument("--channel", required=True)
+    rs.add_argument("--apply", action="store_true", help="create the job (without it: preview only, nothing created)")
+    rr = osub.add_parser("reach-remove", help="Delete this app's reach job at Google and the stored impressions/CTR rows")
+    rr.add_argument("--channel", required=True)
 
 
 def _own_analytics(args, settings) -> int:
@@ -234,6 +241,24 @@ def _own_analytics(args, settings) -> int:
             if args.oa_cmd == "authorize":
                 r = OS.authorize_channel(s, settings, args.channel, deps)
                 print(f"Authorized {r['key']} ({r['channel_id']}). Token stored with {r['token_protection']} protection.")
+                return 0
+            if args.oa_cmd == "reach-setup":
+                r = OS.reach_setup(s, settings, args.channel, deps, apply=args.apply)
+                if r["job_id"] and r["created"]:
+                    print(f"{r['key']} ({r['channel_id']}): reporting job created ({r['job_id']}). Google makes the "
+                          "first daily report in about 48 hours; then own-analytics fetch adds impressions and CTR.")
+                elif r["job_id"]:
+                    print(f"{r['key']} ({r['channel_id']}): a reach reporting job already exists ({r['job_id']}); "
+                          f"{'saved for fetch' if args.apply else 'nothing changed (add --apply to use it)'}.")
+                else:
+                    print(f"{r['key']} ({r['channel_id']}): PREVIEW. No reach job exists. With --apply this creates "
+                          "one Reporting API job (channel_reach_basic_a1: impressions and impressions CTR per video "
+                          "per day). Read-only for your channel; remove it any time with own-analytics reach-remove.")
+                return 0
+            if args.oa_cmd == "reach-remove":
+                r = OS.reach_remove(s, settings, args.channel, deps)
+                print(f"{r['channel_id']}: job deleted at Google: {r['job_deleted'] or 'none found'}; "
+                      f"stored reach rows deleted: {r['rows_deleted']}")
                 return 0
             targets = args.channel or [st.channel_id for st in OS.status(s, settings, store) if st.token_file]
             if not targets:
