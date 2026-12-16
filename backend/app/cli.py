@@ -15,7 +15,7 @@
     python -m backend.app.cli report emerging_discovery
     python -m backend.app.cli daily                  # everything the scheduled task runs
     python -m backend.app.cli mcp                    # local MCP server for Claude Code (stdio)
-    python -m backend.app.cli export-user-data       # your profiles, notes, queries -> database/exports/*.json
+    python -m backend.app.cli export-user-data       # your profiles, notes, queries, saved briefs, keyword evidence, opportunities -> database/exports/*.json
     python -m backend.app.cli import-user-data FILE --dry-run   # show what a restore would add, change nothing
     python -m backend.app.cli db-info                # which database file is in use, and what it holds
     python -m backend.app.cli doctor                 # check the setup (read-only), with the fix for each problem

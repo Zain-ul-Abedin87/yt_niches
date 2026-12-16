@@ -64,7 +64,7 @@ def _wipe(s):
 def test_export_contains_user_data_and_no_api_data(session):
     _seed(session)
     doc = export_user_data(session)
-    assert doc["format"] == FORMAT and doc["version"] == 1 and doc["contains_youtube_api_data"] is False
+    assert doc["format"] == FORMAT and doc["version"] == 2 and doc["contains_youtube_api_data"] is False
     text = json.dumps(doc)
     for api_text in ("API-TITLE", "@apihandle", "API-DESCRIPTION", "API-VIDEO-TITLE", "API-HIT-TITLE",
                      "API-ALERT", "API-REPORT-BODY", "987654321", SEEN):
