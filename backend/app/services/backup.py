@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import os
 import sqlite3
+import time
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -249,6 +250,19 @@ def _integrity(path: Path) -> None:
         raise SafePruneError(f"integrity check failed on the cleaned copy: {res[:3]}")
 
 
+def _replace_retry(src: Path, dst: Path, attempts: int = 10, delay: float = 0.2) -> None:
+    """os.replace, retried briefly on PermissionError: on Windows the antivirus or the search indexer
+    can hold a just-written file for a moment (WinError 32). Every connection here is already closed."""
+    for attempt in range(attempts):
+        try:
+            os.replace(src, dst)
+            return
+        except PermissionError:
+            if attempt == attempts - 1:
+                raise
+            time.sleep(delay)
+
+
 def _remove_quietly(path: Path) -> None:
     for p in (path, Path(str(path) + "-journal"), Path(str(path) + "-wal"), Path(str(path) + "-shm")):
         try:
@@ -302,7 +316,7 @@ def safe_prune_file(path: Path, retention_days: int = 30, *, live_db: Path | Non
             _remove_quietly(tmp)
             return {"rewritten": False, **removed}
         os.utime(tmp, ns=(st.st_atime_ns, st.st_mtime_ns))  # keep the backup's own date (ordering, doctor)
-        os.replace(tmp, path)
+        _replace_retry(tmp, path)
         return {"rewritten": True, **removed}
     except SafePruneError:
         _remove_quietly(tmp)

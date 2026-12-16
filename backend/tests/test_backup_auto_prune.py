@@ -196,3 +196,25 @@ def test_doctor_reports_automatic_cleanup(tmp_path):
     assert c["Backup clean-up"].status == "WARN" and "yti-20261002-010000.db" in c["Backup clean-up"].detail
     c = by(check_backups(tmp_path, now, bdir, auto_prune=False))
     assert c["Old backups"].status == "WARN" and "YTI_AUTO_PRUNE_BACKUPS=false" in c["Old backups"].detail
+
+
+def test_replace_retries_a_briefly_locked_file(tmp_path, monkeypatch):
+    """Windows can hold a just-written file for a moment (WinError 32); the swap retries."""
+    import os as _os
+
+    src, dst = tmp_path / "a.tmp", tmp_path / "a.db"
+    src.write_bytes(b"new")
+    dst.write_bytes(b"old")
+    calls = {"n": 0}
+    real = _os.replace
+
+    def flaky(a, b):
+        calls["n"] += 1
+        if calls["n"] <= 2:
+            raise PermissionError(32, "The process cannot access the file")
+        return real(a, b)
+
+    monkeypatch.setattr(B.os, "replace", flaky)
+    monkeypatch.setattr(B.time, "sleep", lambda s: None)
+    B._replace_retry(src, dst)
+    assert dst.read_bytes() == b"new" and not src.exists() and calls["n"] == 3

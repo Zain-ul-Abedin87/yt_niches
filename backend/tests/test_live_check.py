@@ -164,3 +164,111 @@ def test_purge_old_files(tmp_path):
     (folder / "day1_summary.txt").write_text("fresh")
     assert lc.purge_old_files(folder) == 3
     assert [p.name for p in folder.iterdir()] == ["day1_summary.txt"]
+
+
+def _track_engines(monkeypatch):
+    """Record every engine the live check opens and whether it was disposed. On Windows an engine
+    that is never disposed keeps validation.db (or the owner's yti.db) open, so a later delete fails
+    with WinError 32. Linux lets you delete an open file, so the test checks dispose() directly."""
+    from backend.app import db
+
+    made: list[dict] = []
+    real_make = db.make_engine
+
+    def make(url):
+        engine = real_make(url)
+        entry = {"url": str(url), "disposed": False}
+        original = engine.dispose
+
+        def dispose(*a, **k):
+            entry["disposed"] = True
+            return original(*a, **k)
+
+        engine.dispose = dispose
+        made.append(entry)
+        return engine
+
+    monkeypatch.setattr(db, "make_engine", make)
+    return made
+
+
+def _assert_all_released(made):
+    assert made, "the live check opened no engine through make_engine"
+    open_ones = [m["url"] for m in made if not m["disposed"]]
+    assert not open_ones, f"engines left open (file stays locked on Windows): {open_ones}"
+
+
+def test_live_check_releases_every_database_handle(fake, tmp_path, monkeypatch):
+    from backend.app import db
+
+    made = _track_engines(monkeypatch)
+    _world(fake)
+    real = _real_db(tmp_path)
+    folder = tmp_path / "live_check"
+    before = db.get_engine()
+    t0 = datetime.now(timezone.utc)
+    kw = dict(key=KEY, key_source=".env file", real_db_url=real, folder=folder, client_factory=_factory(fake),
+              repo=tmp_path)
+
+    d1 = lc.run_live_check(now=t0, **kw)
+    assert d1.exit_code == lc.EXIT_PASS
+    _assert_all_released(made)
+    assert any("yti.db" in m["url"] for m in made)  # the seed into the owner's database was released too
+    assert db.get_engine() is before
+    # the file can be renamed and put back straight away (this is what failed on Windows)
+    (folder / "validation.db").rename(folder / "moved.db")
+    (folder / "moved.db").rename(folder / "validation.db")
+
+    made.clear()
+    again = lc.run_live_check(now=t0 + timedelta(hours=30), restart=True, **kw)
+    assert again.day == 1 and again.exit_code == lc.EXIT_PASS
+    _assert_all_released(made)
+
+
+def test_failed_day1_retry_releases_handles(fake, tmp_path, monkeypatch):
+    made = _track_engines(monkeypatch)
+    _world(fake)
+    fake.channels.pop(TSL)
+    fake.handles.pop("thesurvivallegacy")
+    real = _real_db(tmp_path)
+    kw = dict(key=KEY, key_source="environment variable", real_db_url=real, folder=tmp_path / "live_check",
+              client_factory=_factory(fake), repo=tmp_path)
+    assert lc.run_live_check(**kw).exit_code == lc.EXIT_FAIL
+    _assert_all_released(made)
+    assert lc.run_live_check(**kw).day == 1
+    _assert_all_released(made)
+
+
+def test_remove_db_files_retries_a_briefly_locked_file(tmp_path, monkeypatch):
+    from pathlib import Path
+
+    (tmp_path / "validation.db").write_bytes(b"x")
+    (tmp_path / "validation.db-wal").write_bytes(b"x")
+    calls = {"n": 0}
+    real_unlink = Path.unlink
+
+    def flaky(self, missing_ok=False):
+        calls["n"] += 1
+        if calls["n"] <= 2:  # Windows: antivirus or the indexer still holds the file for a moment
+            raise PermissionError(32, "The process cannot access the file")
+        return real_unlink(self, missing_ok=missing_ok)
+
+    monkeypatch.setattr(Path, "unlink", flaky)
+    monkeypatch.setattr(lc.time, "sleep", lambda s: None)
+    lc._remove_db_files(tmp_path)
+    assert not list(tmp_path.glob("validation.db*"))
+
+
+def test_remove_db_files_gives_up_on_a_file_that_stays_locked(tmp_path, monkeypatch):
+    import pytest
+    from pathlib import Path
+
+    (tmp_path / "validation.db").write_bytes(b"x")
+
+    def locked(self, missing_ok=False):
+        raise PermissionError(32, "The process cannot access the file")
+
+    monkeypatch.setattr(Path, "unlink", locked)
+    monkeypatch.setattr(lc.time, "sleep", lambda s: None)
+    with pytest.raises(PermissionError):
+        lc._remove_db_files(tmp_path)

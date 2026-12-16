@@ -54,9 +54,8 @@ def purge_old_files(folder: Path = STATE_DIR, days: int = RETENTION_DAYS, now: f
         except (ValueError, KeyError, TypeError):
             started = state.stat().st_mtime
         if started < cutoff:
-            for p in folder.glob("validation.db*"):
-                p.unlink(missing_ok=True)
-                removed += 1
+            removed += len(list(folder.glob("validation.db*")))
+            _remove_db_files(folder)
             state.unlink(missing_ok=True)
             removed += 1
     for p in folder.iterdir():
@@ -125,6 +124,29 @@ def _fmt_local(ts: datetime, offset_hours: float) -> str:
     return (ts + timedelta(hours=offset_hours)).strftime("%Y-%m-%d %H:%M") + f" (UTC{offset_hours:+g})"
 
 
+def _remove_db_files(folder: Path, pattern: str = "validation.db*") -> None:
+    """Delete the check database and its -journal/-wal/-shm files. On Windows a file that was open a
+    moment ago can stay locked briefly (antivirus, indexer), so retry a few times before giving up."""
+    for p in folder.glob(pattern):
+        for attempt in range(10):
+            try:
+                p.unlink(missing_ok=True)
+                break
+            except PermissionError:
+                if attempt == 9:
+                    raise
+                time.sleep(0.2)
+
+
+def _dispose(engine) -> None:
+    """Close every pooled connection, so no handle to the SQLite file stays open (Windows locks
+    open files, and a later delete or replace of the file would fail with WinError 32)."""
+    try:
+        engine.dispose()
+    except Exception:  # pragma: no cover - best effort
+        pass
+
+
 def run_live_check(
     *,
     key: str,
@@ -154,8 +176,7 @@ def run_live_check(
     state_path = folder / "state.json"
     db_file = folder / "validation.db"
     if restart:
-        for p in folder.glob("validation.db*"):
-            p.unlink(missing_ok=True)
+        _remove_db_files(folder)
         state_path.unlink(missing_ok=True)
     state = json.loads(state_path.read_text(encoding="utf-8")) if state_path.exists() else {}
 
@@ -178,20 +199,21 @@ def run_live_check(
         day = 2
     else:
         if state:  # a Day 1 that failed: start it again on a fresh database
-            for p in folder.glob("validation.db*"):
-                p.unlink(missing_ok=True)
+            _remove_db_files(folder)
             state = {}
         day = 1
 
     real_db = database_path(real_db_url)
     url = f"sqlite:///{db_file.resolve().as_posix()}"
     previous_engine = get_engine()
+    check_engine = None
     run = _Run()
     report: dict = {"day": day, "run_at_utc": now.isoformat(timespec="seconds")}
     try:
         from ..migrate import upgrade_to_head
         upgrade_to_head(url)
-        set_engine(make_engine(url))
+        check_engine = make_engine(url)
+        set_engine(check_engine)
         client = (client_factory or _real_client)(key)
         run.add("environment", "INFO",
                 f"branch {git_head(repo) or 'unknown'}; your database {real_db or real_db_url}; "
@@ -209,6 +231,8 @@ def run_live_check(
     finally:
         titles = _titles()
         set_engine(previous_engine)
+        if check_engine is not None:
+            _dispose(check_engine)
 
     if run.failed == 0:
         state.update({"day1_at": now.isoformat(), "day1_passed": True} if day == 1 else {"day2_passed": True,
@@ -524,8 +548,10 @@ def _seed_real(client_factory, key: str, real_db_url: str) -> list[str]:
     from .profiles import seed_profiles
     previous = get_engine()
     out: list[str] = []
+    real_engine = None
     try:
-        set_engine(make_engine(real_db_url))
+        real_engine = make_engine(real_db_url)
+        set_engine(real_engine)
         client = client_factory(key)
         with session_scope() as s:
             r = seed_profiles(s, client)
@@ -538,4 +564,6 @@ def _seed_real(client_factory, key: str, real_db_url: str) -> list[str]:
         out.append(f"could not add your channels to your database: {type(exc).__name__}")
     finally:
         set_engine(previous)
+        if real_engine is not None:
+            _dispose(real_engine)
     return out
