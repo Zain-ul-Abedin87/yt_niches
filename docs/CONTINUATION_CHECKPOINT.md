@@ -5,8 +5,8 @@ For a new session picking this work up. Updated 16 Dec 2026, after milestone 3.
 - Branch: `claude/phase-a`. Never merge, never force-push. Migration head: `f1b3d5e7a9c2`.
 - The assignment: `docs/MASTER_EXECUTION_PROMPT_2026-12-16.md` (P0-P14). Status per requirement:
   `docs/MASTER_EXECUTION_TRACKER.md`. Milestone notes: `docs/DEVELOPMENT_PROGRESS_REPORT.md`.
-- Owner's PC: last proven commit is 5dcf255 (503 passed, 1 failed, fixed in fef8e6a). His next step
-  is the targeted check, then `validate.ps1`, then `-Migrate` (see `docs/WINDOWS_PROCEDURE.md`).
+- Owner's PC: targeted check on 61b654f passed (29 passed, 16 Dec). Last full run was 5dcf255 (503
+  passed, 1 failed, fixed in fef8e6a). His next step is `validate.ps1`, then `-Migrate` (see `docs/WINDOWS_PROCEDURE.md`).
   Don't mark anything verified on his PC without his output.
 - Flags stay off: derived metrics, own analytics, local AI, MCP writes, comment sharing. No task
   scheduler registration, no quota or paid credits, no local AI work.

@@ -62,7 +62,7 @@ Every row below counts once. No weights, no estimates.
 | 35 | Backup/export/import completeness (P12) | export v3: briefs + title reviews, keyword evidence, opportunities + history, keyword lists | BUILT | dry-run import of v3 on your PC |
 | 36 | Acceptance scenarios A–H (P13) | `scripts/acceptance.py` prints A–H with the kind of proof each needs; F and H are never passed by the script | BUILT | your run; results go in `FINAL_ACCEPTANCE_REPORT.md` |
 | 37 | Docs and handover (P14) | section 15 files plus USER_GUIDE, DAILY_AUTOMATION_GUIDE, BACKUP_GUIDE, SECURITY, KNOWN_LIMITATIONS, EXTERNAL_APPROVALS_CHECKLIST, TROUBLESHOOTING, WINDOWS_PROCEDURE | BUILT | you read them; correct anything that doesn't match your PC |
-| 38 | Windows validation with zero failures | `validate.ps1` | OWNER | targeted check on fef8e6a, then full run |
+| 38 | Windows validation with zero failures | `validate.ps1` | OWNER | targeted check passed on your PC (61b654f, 29 passed); full `validate.ps1` next |
 | 39 | Local LLM (section 17) | exists, off | DEFERRED | — |
 | 40 | RPM, revenue, demographics of other channels | refused, no public source | DEFERRED | — |
 

@@ -17,7 +17,8 @@ older stage commands (PHASE_B_VALIDATION.md and the "Stage 3" / "Stage 5" lists 
 | 6830138 | 461 passed, 22 failed | 21 own-analytics fixtures saved plain-text tokens; 1 encoding mismatch |
 | 0294bbe | 494 passed, 1 failed | own-analytics fixed; `test_side_by_side_cli` read UTF-8 output as cp1252 |
 | 5dcf255 | 503 passed, 1 failed | new test: Windows decoded child output in a reader thread, so the error never reached the test |
-| current | not run yet | the test helper now captures bytes and decodes in the calling thread |
+| 61b654f | targeted: 29 passed, no thread warning | the two files that failed before (test_subprocess_encoding, test_markets), run with `-W error::pytest.PytestUnhandledThreadExceptionWarning` on 16 Dec |
+| 61b654f | full suite: not run yet | next: `.\scripts\validate.ps1` (read-only) |
 
 Already PASS on your PC in the read-only run: setup and flags, restore-test, migration rehearsal on a copy,
 export v2, dry-run import, 24 pages, database unchanged. Tests run in the cloud (Linux, including a
