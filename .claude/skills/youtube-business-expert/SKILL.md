@@ -139,6 +139,17 @@ Use this when the owner asks for a brief, video ideas or titles on a topic.
    - never mix the two in one table, and never compare groups (firearms-survival vs technology).
 6. Firearms-survival group: every title, thumbnail idea and script note follows the firearms
    rules below. Technology group: the firearms rules don't apply, but the evidence rules do.
+7. Write the answer as the 10-section research report in `references/templates.md` →
+   "Research report (Phase E)", in the order the brief's `report_sections` gives. For each of the
+   7 titles add a hook (the first line the viewer hears) and the video angle, both resting on the
+   cited evidence. Start "Evidence limitations" from the brief's `missing_evidence` and
+   `limitations`, and say how much evidence you looked at from `evidence_inventory` (these are
+   counts of items, not scores). If `missing_evidence` says the searches haven't run or no
+   questions are stored, say the recommendation is weak and make running that research the
+   first next step. Never promise views or virality.
+8. When the owner asks which owned channel a topic suits, use only `your_channels_in_group`:
+   the group decides it. Never suggest a technology topic for a firearms-survival channel or the
+   reverse unless the owner explicitly asks for a cross-niche analysis.
 
 ### YouTube firearms policy (summary, checked 2026-12-16)
 Source: YouTube Help, "Firearms policy", https://support.google.com/youtube/answer/7667605.

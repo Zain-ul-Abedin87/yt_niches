@@ -11,7 +11,8 @@
 
 <h2>What it accesses, collects and stores</h2>
 <ul>
-<li><strong>Public YouTube data</strong>, through an API key and no Google login: titles, descriptions, IDs, publish dates, durations, thumbnail URLs, public subscriber, view and video counts of channels and videos, and the results of searches you enter. It does not access YouTube Analytics, private videos or any user's account (no OAuth, so no "Authorized Data").</li>
+<li><strong>Public YouTube data</strong>, through an API key and no Google login: titles, descriptions, IDs, publish dates, durations, thumbnail URLs, public subscriber, view and video counts of channels and videos, and the results of searches you enter. With the default settings it does not access YouTube Analytics, private videos or any account (no Google login).</li>
+<li><strong>Your own channels' analytics, only if you switch it on</strong> (<code>YTI_OWN_ANALYTICS_ENABLED</code>, off by default): after you sign in with Google for one of your own channels, it reads that channel's analytics and reports read-only (scopes <code>yt-analytics.readonly</code> and <code>youtube.readonly</code>; YouTube Analytics API and YouTube Reporting API). The sign-in token is kept per channel outside the database, encrypted with Windows DPAPI for your Windows account. This data is shown only to you, never mixed with other channels' public data, and deleted when you remove the channel's access. You can also revoke access any time at <a href="https://myaccount.google.com/permissions" rel="noopener">Google Account permissions</a>.</li>
 <li><strong>What you enter</strong>: channel profiles, classifications, research notes, saved searches and topics.</li>
 <li><strong>The tool's own records</strong>: job history, API quota usage and log files (<code>logs\</code>, deleted after 30 days).</li>
 <li><strong>Your API key</strong>, in the <code>.env</code> file on this computer. It is never shown in the dashboard, logs or tool outputs.</li>

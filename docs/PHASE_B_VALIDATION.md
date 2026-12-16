@@ -1,6 +1,6 @@
 # Phase B: validation on your Windows PC
 
-Branch: `claude/phase-a`. Everything on it has passed mocked tests here: 412 passed and 1 skipped (the optional browser test), on Python 3.13 and 3.12. On 16 Dec your PC confirmed install, doctor, pytest (before the Windows file-lock fix), backup with migration and restore-test; the rest below still needs your output. Each step says what "pass" means.
+Branch: `claude/phase-a`. Everything on it has passed mocked tests here: 414 passed and 1 skipped (the optional browser test), on Python 3.13 and 3.12. On 16 Dec your PC confirmed install, doctor, pytest (before the Windows file-lock fix), backup with migration and restore-test; the rest below still needs your output. Each step says what "pass" means.
 
 Run everything from the repo folder in PowerShell.
 
@@ -21,7 +21,7 @@ The first command that opens the database migrates it to the new schema (`a8c0e2
 ```
 Pass:
 - `doctor` shows every package as installed at the pinned version (this includes `mcp`).
-- pytest shows `412 passed, 1 skipped`.
+- pytest shows `414 passed, 1 skipped`.
 
 ## B2. Backup and restore, non-destructive (do this before anything else writes data)
 ```

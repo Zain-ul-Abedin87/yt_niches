@@ -25,6 +25,45 @@ Evidence looked at: <n> stored videos from search "<query>" (collected <date>), 
 - <what wasn't available, e.g. search volume (no official source), comments (not collected)>
 ```
 
+## Research report (Phase E)
+
+```
+# <topic>: research report for <owned channel(s) from your_channels_in_group>
+Evidence looked at: <evidence_inventory in words>, collected <dates>
+
+## 1. Research summary
+<2-4 sentences: what the stored evidence shows, and how strong it is>
+
+## 2. Audience problem or interest
+- <problem, in viewers' words> (Q3, Q7)  or  "Hypothesis: no audience questions stored"
+
+## 3. Supporting evidence
+- V2: <title> (<channel>), <views> views, collected <date>, <url>
+- Q3: "<question>", <url>, collected <date>
+- External: <claim> — <primary source URL>, read <date>
+
+## 4. Competitor content coverage
+<what the stored competitor videos cover (counts of items you can see), C1..., V...>
+
+## 5. Market context
+<the search's market (regionCode/language) and what that does NOT prove: market targeting is not
+verified audience geography; no search volume or trend data unless a source is connected>
+
+## 6. Content opportunity
+<the gap, with G-IDs; a word-match gap is a hypothesis until a human checks it>
+
+## 7–8. Seven title ideas, each with hook and angle
+| # | Title | Hook (first line) | Angle | Evidence | Claims to verify |
+|---|---|---|---|---|---|
+
+## 9. Evidence limitations and uncertainty
+- <from missing_evidence and limitations that bear on the conclusion>
+
+## 10. Actionable next steps
+1. <research to run first if evidence is weak, then production steps>
+```
+No view promises, no virality claims, no search volume, CTR, RPM or growth figures.
+
 ## Title options
 
 ```

@@ -43,6 +43,51 @@ LIMITATIONS = (
 )
 
 
+# The order of the Phase E research report the skill writes from a brief. The brief supplies the
+# evidence; the model writes the sections and must say "not enough evidence" where a section has none.
+REPORT_SECTIONS = (
+    "Research summary",
+    "Audience problem or interest",
+    "Supporting evidence (with URLs and dates)",
+    "Competitor content coverage",
+    "Market context",
+    "Content opportunity",
+    "Seven distinct video title ideas",
+    "Hook and video angle for each title",
+    "Evidence limitations and uncertainty",
+    "Actionable next steps",
+)
+
+
+def evidence_inventory(searches: list, videos: list, pinned: list, competitors: list, questions: list,
+                       gaps: list) -> tuple[dict, list[str]]:
+    """Counts of the evidence items in the brief (what was looked at, not a score) and the research
+    still missing before a recommendation can rest on evidence. Nothing here ranks or weights."""
+    run = [s for s in searches if s.get("collected_at")]
+    checked = [g for g in gaps if g.get("checked")]
+    inventory = {"saved_searches": len(searches), "searches_with_stored_results": len(run),
+                 "stored_videos": len(videos), "pinned_items": len(pinned), "competitors_in_group": len(competitors),
+                 "audience_questions": len(questions), "gap_checks": len(checked),
+                 "searches_with_no_upload_of_yours": sum(1 for g in checked if g.get("gap"))}
+    missing = []
+    if not searches:
+        missing.append("No saved search on this topic: add one on Topic Research so YouTube results can be stored.")
+    elif not run:
+        missing.append("The topic's searches have not run yet: run them (Run now, 100 units each) before judging "
+                       "competitor coverage.")
+    if not videos:
+        missing.append("No stored competitor videos: competitor coverage cannot be described yet.")
+    if not questions:
+        missing.append("No audience questions stored: the audience problem section can only be a hypothesis.")
+    if not competitors:
+        missing.append("No competitors or references linked to this research group.")
+    if searches and not checked:
+        missing.append("No content-gap check yet: it needs a stored search run and your channels' uploads.")
+    missing.append("No keyword search volume or trend data: the YouTube Data API does not provide it, and no "
+                   "Google Trends or Keyword Planner access is connected.")
+    return inventory, missing
+
+
 class BriefError(ValueError):
     pass
 
@@ -229,6 +274,7 @@ def build_research_brief(session: Session, group_ref, topic_ref, *, videos_per_s
                                                 "published_at": iso(v.published_at)} for v in cov.your_uploads],
                      "source_url": cov.search_url, "collected_at": iso(cov.run_at)})
 
+    inventory, missing = evidence_inventory(searches, videos, pinned, competitors, questions, gaps)
     owned = [{"title": c.title, "youtube_channel_id": c.youtube_channel_id,
               "source_url": _channel_url(c.youtube_channel_id)} for c in G.owned_channels(session, grp)]
     return {
@@ -245,5 +291,8 @@ def build_research_brief(session: Session, group_ref, topic_ref, *, videos_per_s
         "policy": {"derived_metrics_approved": derived_metrics_approved,
                    "derived_metrics_in_this_brief": False, "data": "public YouTube Data API values only",
                    "retention_days": 30},
+        "evidence_inventory": inventory,
+        "missing_evidence": missing,
+        "report_sections": list(REPORT_SECTIONS),
         "limitations": limitations,
     }

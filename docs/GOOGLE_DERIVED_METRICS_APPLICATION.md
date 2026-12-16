@@ -136,9 +136,11 @@ once you're signed in or choose options; I did not see those and have not guesse
 - "Use Case Category (or Categories)": **Analytics & Reporting**. (Do not also pick Internal Company
   Tool: there is no company.)
 - "Does this API Client require users to sign in with their Google Account (OAuth 2.0)?":
-  **No** today (API key only). **[uncertain / decide at submission]** If by then the own-channel
-  YouTube Analytics integration is switched on in the same Cloud project, answer **Yes** and say it
-  is read-only access to my own channels' analytics.
+  **No** while own-channel analytics stays off (API key only). **[decide at submission]** The own-channel
+  integration is built on claude/phase-a (off by default, read-only scopes `yt-analytics.readonly` and
+  `youtube.readonly`, YouTube Analytics API plus Reporting API `channel_reach_basic_a1` for impressions/CTR,
+  tokens DPAPI-encrypted outside the database). If you switch it on in the same Cloud project before you
+  submit, answer **Yes** and say it is read-only access to your own three channels only.
 - Required agreement and acknowledgement: two checkboxes (text in section 2). Tick only if you
   accept them.
 - "Expected API Usage Volume": **Fewer than 1,000 requests per day** (the app's own budgets cap it
@@ -236,7 +238,7 @@ viewers' protected attributes, CTR/impression estimates, search-volume estimates
 | Titles, descriptions, channel names, thumbnails URLs, comment text, search result titles | 30 days | 30 days (unchanged) | amendment keeps III.E.4 30-day rule (F, D) |
 | Owner's own notes, profiles, topics, groups | kept | kept (not API data) | |
 | Backups | follow the same rules; old backups are cleaned of expired API data | same, by category | P III.E.4 (backups are storage) |
-| Own-channel analytics (OAuth, YouTube Analytics API, future) | not collected | stored while needed; re-check authorization at least every 30 days; delete on revocation | P III.E.4.b ("Analytics, Reporting, and statistics data", authorized) |
+| Own-channel analytics (OAuth, YouTube Analytics + Reporting API; built, off by default) | not collected unless switched on | stored while needed; re-check authorization at least every 30 days; delete on revocation | P III.E.4.b ("Analytics, Reporting, and statistics data", authorized) |
 
 Code work needed after approval (not done): split the 30-day job so that statistic rows survive
 while titles/names are blanked; separate tables or columns for derived metrics with a source label.
