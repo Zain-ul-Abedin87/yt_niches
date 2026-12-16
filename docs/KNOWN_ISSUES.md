@@ -21,3 +21,9 @@ and was not due again) and "daily report says what changed" (report #5 was still
 just after local midnight and Day 2 fell on the same local date, when the daily job builds no second report). Fix: Day 2
 now waits for 20+ hours and a later local day, and both checks are judged against Day 1 instead of against the current
 try. New tests reproduce both cases and one shows the checks still fail when nothing ran after Day 1.
+
+Closed 16 Dec (mocked tests only): Bugs A, B and C from the audit of 61b654f. Invented evidence such as Q999999 was
+labelled "supported"; an opportunity could link a topic, note or evidence from the other research group; and
+`audience_problem` skipped the figure check on create and import. Evidence now has to resolve to a stored record of
+the same group, refs that stop resolving drop the label to "hypothesis", and imports skip figures and drop
+other-group note links. Details: `docs/AUDIT_BUGS_ABC_2026-12-16.md`.

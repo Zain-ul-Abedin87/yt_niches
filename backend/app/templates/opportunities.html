@@ -5,7 +5,7 @@
 <p class="muted">Facts come from your stored records. The hypothesis and the recommendation are ideas to check, not findings. A topic missing from your channels is not proof that people want it.</p>
 {% for o in items %}<div class="card">
 <h3>#{{ o.id }} {{ o.title }} <span class="muted">({{ o.group }}, {{ o.status }}, proposed by {{ o.created_by }})</span></h3>
-<p><b>Support:</b> {{ o.support.label }} <span class="muted">({{ o.support.reason }})</span>{% if o.support.missing_fields %}<br><span class="muted">Still empty: {{ o.support.missing_fields|join(", ") }}</span>{% endif %}</p>
+<p><b>Support:</b> {{ o.support.label }} <span class="muted">({{ o.support.reason }})</span>{% if o.support.missing_fields %}<br><span class="muted">Still empty: {{ o.support.missing_fields|join(", ") }}</span>{% endif %}{% for u in o.support.unresolved_evidence %}<br><span class="muted">{{ u.kind }} {{ u.ref }} {{ u.reason }}</span>{% endfor %}</p>
 {% if o.target_audience %}<p><b>Target audience:</b> {{ o.target_audience }}</p>{% endif %}
 {% if o.audience_problem %}<p><b>Audience problem:</b> {{ o.audience_problem }}</p>{% endif %}
 {% if o.search_intent %}<p><b>Search intent (your label):</b> {{ o.search_intent }}</p>{% endif %}

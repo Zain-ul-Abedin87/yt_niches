@@ -932,7 +932,8 @@ def _phase_a_add_parsers(sub) -> None:
     oa.add_argument("--topic", type=int)
     oa.add_argument("--problem-note", type=int, help="id of an audience problem you recorded")
     oa.add_argument("--evidence", action="append", required=True,
-                    help="kind:ref[:url], e.g. audience_question:Q1 or keyword_evidence:4 (repeatable)")
+                    help="kind:ref[:url], e.g. audience_question:12 or keyword_evidence:4; brief IDs like Q1 need --brief "
+                         "(repeatable). Refs must name stored records of the same group")
     oa.add_argument("--competitor-coverage")
     oa.add_argument("--owned-coverage")
     oa.add_argument("--hypothesis")

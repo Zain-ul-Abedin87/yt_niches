@@ -34,7 +34,7 @@ Every row below counts once. No weights, no estimates.
 | 7 | Growth figures / "fast-growing" (P2) | refused by design | EXTERNAL | Google derived-metrics approval |
 | 8 | Competitor research per group: compare, uploads, review history (P3) | compare within group, uploads collected | BUILT | — |
 | 9 | Competitor notes, tags, profile, history (P3) | notes, profile, classification history (existing), your tags per group with filter, logged in history, exported; owned channels refused | BUILT | your use on real competitors |
-| 10 | "Competitor not covering a topic is not proof of demand" (P3) | opportunity support label returns "hypothesis" for coverage-only evidence | BUILT | — |
+| 10 | "Competitor not covering a topic is not proof of demand" (P3) | opportunity support label returns "hypothesis" for coverage-only evidence; since the Bug A fix, evidence must resolve to stored records of the group, or it counts for nothing | BUILT | — |
 | 11 | Keyword workspace: seeds, related, long-tail, clusters, intent, saved lists, compare lists (P4) | keyword lists (milestone 1): kinds, cluster, intent, compare, CLI, page, MCP read | BUILT | — |
 | 12 | Keyword search results per market, dated (P4) | YouTube search runs per market | VERIFIED (Day 1 only) | Day 2 |
 | 13 | Markets US, UK, CA, AU, NZ, IE, DE, AT, CH (P4) | market list | BUILT | — |

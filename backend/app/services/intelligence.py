@@ -271,6 +271,166 @@ def _evidence_refs(items) -> list[dict]:
     return out
 
 
+# ---- evidence resolution (Bugs A and B of the 16 Dec audit) -------------------------------------------------
+# An evidence reference counts only when it names a record this database holds, of the right kind, inside the
+# opportunity's research group and still within the 30-day rule for YouTube API data. Brief-local IDs (Q1, V2...)
+# only mean something inside one saved brief, so they resolve through the opportunity's saved brief.
+CONTEXT_ONLY_KINDS = ("gap", "word_match_gap", "search")
+BRIEF_PREFIX_KINDS = {
+    "Q": ("audience_question", "question", "comment"), "A": ("audience_problem", "problem"),
+    "V": ("video",), "C": ("competitor", "channel"), "P": ("video", "channel", "competitor", "pinned"),
+    "G": CONTEXT_ONLY_KINDS, "S": CONTEXT_ONLY_KINDS, "N": ("note",),
+}
+QUESTION_KINDS = ("audience_question", "question", "comment")
+PROBLEM_KINDS = ("audience_problem", "problem")
+KEYWORD_KINDS_EV = ("keyword", "keyword_evidence")
+KNOWN_EVIDENCE_KINDS = tuple(sorted({k for ks in BRIEF_PREFIX_KINDS.values() for k in ks}
+                                    | {"keyword", "keyword_evidence", "own_analytics"}))
+
+
+def _brief_token(ref: str) -> bool:
+    return len(ref) >= 2 and ref[0].isalpha() and ref[0].isupper() and ref[1:].isdigit()
+
+
+def _group_slugs(session: Session, ids) -> str:
+    from ..models import ResearchGroup
+    return ", ".join(sorted(g.slug for g in (session.get(ResearchGroup, i) for i in ids) if g)) or "another group"
+
+
+def _channel_group_ids(session: Session, channel_id: int) -> set[int]:
+    from ..models import ChannelGroupLink
+    return set(session.scalars(select(ChannelGroupLink.group_id).where(ChannelGroupLink.channel_id == channel_id)))
+
+
+def _video_group_ids(session: Session, youtube_video_id: str) -> set[int]:
+    """Groups a video belongs to: its channel's group links, plus the groups of the saved searches that found it."""
+    out: set[int] = set()
+    v = session.scalar(select(Video).where(Video.youtube_video_id == youtube_video_id))
+    if v is not None:
+        out |= _channel_group_ids(session, v.channel_id)
+    out |= {g for g in session.scalars(select(DiscoveryQuery.group_id).join(
+        DiscoveryHit, DiscoveryHit.query_id == DiscoveryQuery.id).where(
+        DiscoveryHit.youtube_video_id == youtube_video_id)) if g is not None}
+    return out
+
+
+def _outside(session: Session, record_groups: set[int], group_id: int | None) -> str | None:
+    """Why a record is outside the opportunity's group, or None. Ungrouped records fit every group; a global
+    (ungrouped) opportunity is ungrouped research and may cite any record."""
+    record_groups = {g for g in record_groups if g is not None}
+    if group_id is None or not record_groups or group_id in record_groups:
+        return None
+    return f"it belongs to the {_group_slugs(session, record_groups)} group, not this opportunity's group"
+
+
+def _topic_group(session: Session, note: ResearchNote) -> int | None:
+    if note.subject_type == "topic" and note.subject_id:
+        t = session.get(ResearchTopic, note.subject_id)
+        return t.group_id if t else None
+    return None
+
+
+def _find_channel(session: Session, ref: str) -> Channel | None:
+    r = ref.strip()
+    if r.isdigit():
+        return session.get(Channel, int(r))
+    return session.scalar(select(Channel).where(
+        (Channel.youtube_channel_id == r) | (Channel.handle == r) | (Channel.handle == r.lstrip("@"))
+        | (Channel.handle == "@" + r.lstrip("@"))))
+
+
+def resolve_evidence_ref(session: Session, e: dict, group_id: int | None, brief: SavedBrief | None,
+                         now: datetime | None = None) -> str | None:
+    """None when the reference resolves; otherwise the reason it doesn't, in plain words."""
+    from ..models import AudienceQuestion, OwnAnalyticsRow
+    from .research_workflow import API_PREFIXES, STALE_DAYS
+    kind, ref = e.get("kind"), str(e.get("ref") or "").strip()
+    now = now or datetime.now(timezone.utc)
+    if kind not in KNOWN_EVIDENCE_KINDS:
+        return f"unknown evidence kind {kind!r}; use one of {', '.join(KNOWN_EVIDENCE_KINDS)}"
+    if _brief_token(ref):
+        allowed = BRIEF_PREFIX_KINDS.get(ref[0])
+        if allowed is None:
+            return f"{ref} is not a research-brief evidence ID"
+        if kind not in allowed:
+            return f"{ref} is a brief ID of another type, not {kind}; it can stand for {', '.join(allowed)}"
+        if brief is None:
+            return (f"{ref} is a research-brief ID; it only names something inside a saved brief, and this "
+                    f"opportunity links none (set saved_brief_id) - or cite the stored record's own ID")
+        item = json.loads(brief.evidence_json or "{}").get(ref)
+        if item is None:
+            return f"{ref} is not among the evidence saved brief {brief.id} cites"
+        if ref[0] in API_PREFIXES:
+            collected = item.get("collected_at")
+            old = False
+            if collected:
+                ts = datetime.fromisoformat(str(collected).replace("Z", "+00:00"))
+                ts = ts if ts.tzinfo else ts.replace(tzinfo=timezone.utc)
+                old = (now - ts) > timedelta(days=STALE_DAYS)
+            if item.get("expired") or old:
+                return (f"{ref} was YouTube API data and is past the 30 days it may be kept; it no longer "
+                        "supports anything (the link stays as a pointer)")
+        return None
+    if kind in CONTEXT_ONLY_KINDS or kind == "note":
+        return None
+    if e.get("imported") and ref.isdigit():
+        return (f"{ref} is a record number from the database this was exported from; record numbers don't "
+                "carry over, so it was not matched here")
+    if kind in QUESTION_KINDS:
+        q = session.get(AudienceQuestion, int(ref)) if ref.isdigit() else None
+        if q is None:
+            return (f"audience question {ref} is not stored (never collected, or deleted after 30 days as "
+                    "YouTube API data)")
+        return _outside(session, _video_group_ids(session, q.youtube_video_id), group_id)
+    if kind in PROBLEM_KINDS:
+        n = session.get(ResearchNote, int(ref)) if ref.isdigit() else None
+        if n is None or n.kind != "audience_problem":
+            return f"note {ref} is not a recorded audience problem"
+        return _outside(session, {_topic_group(session, n)}, group_id)
+    if kind in KEYWORD_KINDS_EV:
+        k = session.get(KeywordEvidence, int(ref)) if ref.isdigit() else None
+        if k is None:
+            return f"keyword evidence {ref} is not stored"
+        return _outside(session, {k.group_id}, group_id)
+    if kind == "own_analytics":
+        row = session.get(OwnAnalyticsRow, int(ref)) if ref.isdigit() else None
+        if row is None:
+            return f"own-analytics row {ref} is not stored"
+        ch = session.scalar(select(Channel).where(Channel.youtube_channel_id == row.youtube_channel_id))
+        if ch is None or not ch.is_owned:
+            return f"own-analytics row {ref} is not from one of your channels"
+        return _outside(session, _channel_group_ids(session, ch.id), group_id)
+    if kind == "video":
+        v = session.get(Video, int(ref)) if ref.isdigit() else session.scalar(
+            select(Video).where(Video.youtube_video_id == ref))
+        if v is None:
+            return f"video {ref} is not stored"
+        return _outside(session, _video_group_ids(session, v.youtube_video_id), group_id)
+    if kind in ("competitor", "channel", "pinned"):
+        ch = _find_channel(session, ref)
+        if ch is None:
+            return f"channel {ref} is not stored"
+        if kind == "competitor" and ch.is_owned:
+            return f"{ch.title} is your own channel; your channels are never competitors"
+        return _outside(session, _channel_group_ids(session, ch.id), group_id)
+    return f"unknown evidence kind {kind!r}"
+
+
+def _check_refs(session: Session, refs: list[dict], group_id: int | None, brief_id: int | None) -> None:
+    brief = session.get(SavedBrief, brief_id) if brief_id else None
+    bad = [(r["ref"], why) for r in refs
+           if (why := resolve_evidence_ref(session, r, group_id, brief)) is not None]
+    if bad:
+        raise IntelligenceError("evidence that doesn't resolve to a stored record of this group: "
+                                + "; ".join(f"{ref}: {why}" for ref, why in bad))
+
+
+def _check_link_group(session: Session, what: str, record_group: int | None, grp) -> None:
+    why = _outside(session, {record_group}, grp.id if grp else None)
+    if why:
+        raise IntelligenceError(f"{what}: {why}; research groups stay separate")
+
+
 def create_opportunity(session: Session, *, title: str, group=None, topic_id: int | None = None,
                        problem_note_id: int | None = None, audience_problem: str | None = None,
                        evidence: list[dict] | None = None, competitor_coverage: str | None = None,
@@ -296,10 +456,16 @@ def create_opportunity(session: Session, *, title: str, group=None, topic_id: in
                                 "question, audience problem, video, competitor or keyword evidence reference")
     grp = _group(session, group)
     problem_text = _clean(audience_problem)
+    if topic_id is not None:
+        topic = session.get(ResearchTopic, topic_id)
+        if topic is None:
+            raise IntelligenceError(f"topic {topic_id} not found")
+        _check_link_group(session, f"topic {topic_id} ({topic.title})", topic.group_id, grp)
     if problem_note_id is not None:
         note = session.get(ResearchNote, problem_note_id)
         if note is None or note.kind != "audience_problem":
             raise IntelligenceError(f"note {problem_note_id} is not a recorded audience problem")
+        _check_link_group(session, f"audience problem note {problem_note_id}", _topic_group(session, note), grp)
         problem_text = problem_text or note.body
     target = None
     if target_channel:
@@ -313,13 +479,14 @@ def create_opportunity(session: Session, *, title: str, group=None, topic_id: in
     from .research_workflow import raw_figures
     extra = {"target_audience": target_audience, "content_gap": content_gap, "content_angle": content_angle,
              "market_relevance": market_relevance, "evidence_limitations": evidence_limitations}
-    figs = raw_figures(" ".join(filter(None, [title, competitor_coverage, owned_coverage, hypothesis,
-                                              recommendation, *extra.values()])))
+    figs = raw_figures(" ".join(filter(None, [title, problem_text, competitor_coverage, owned_coverage,
+                                              hypothesis, recommendation, *extra.values()])))
     if figs:
         raise IntelligenceError(f"opportunities are kept beyond 30 days, so they can't quote YouTube figures "
                                 f"({figs[0]}); cite the evidence instead")
     intent = _intent(search_intent)
     brief_id = _brief_in_group(session, saved_brief_id, grp)
+    _check_refs(session, refs, grp.id if grp else None, brief_id)
     opp = Opportunity(group_id=grp.id if grp else None, topic_id=topic_id, problem_note_id=problem_note_id,
                       title=title, audience_problem=problem_text, evidence_json=json.dumps(refs),
                       competitor_coverage=_clean(competitor_coverage), owned_coverage=_clean(owned_coverage),
@@ -409,6 +576,7 @@ def update_opportunity(session: Session, opp_id: int, *, changed_by: str = "user
             raise IntelligenceError("an opportunity needs at least one evidence reference")
         if all(r["kind"] in ("gap", "word_match_gap", "search") for r in refs):
             raise IntelligenceError("gap checks and search definitions alone don't show demand")
+        _check_refs(session, refs, opp.group_id, opp.saved_brief_id)
         new = json.dumps(refs)
         if new != opp.evidence_json:
             _event(session, opp, "evidence", len(json.loads(opp.evidence_json or "[]")), len(refs), changed_by,
@@ -434,8 +602,20 @@ INDEPENDENT_EVIDENCE_KINDS = ("audience_question", "audience_problem", "question
 def opportunity_support(o: Opportunity) -> dict:
     """How well the opportunity is supported, from what it cites. Not a score: a label and the reasons.
     Competitor coverage (or its absence) alone never makes an opportunity strongly supported."""
+    from sqlalchemy.orm import object_session
     refs = json.loads(o.evidence_json or "[]")
-    independent = [r for r in refs if r.get("kind") in INDEPENDENT_EVIDENCE_KINDS]
+    session = object_session(o)
+    brief = session.get(SavedBrief, o.saved_brief_id) if session is not None and o.saved_brief_id else None
+    unresolved = []
+    for r in refs:
+        why = (resolve_evidence_ref(session, r, o.group_id, brief) if session is not None
+               else "not checked: the record is not attached to a database session")
+        if why is not None:
+            unresolved.append({"kind": r.get("kind"), "ref": r.get("ref"),
+                               "reason": "does not resolve: " + why})
+    bad = {(u["kind"], u["ref"]) for u in unresolved}
+    independent = [r for r in refs if r.get("kind") in INDEPENDENT_EVIDENCE_KINDS
+                   and (r.get("kind"), r.get("ref")) not in bad]
     missing = [label for label, value in (
         ("target audience", o.target_audience), ("audience problem", o.audience_problem),
         ("search intent", o.search_intent), ("competitor coverage", o.competitor_coverage),
@@ -453,8 +633,10 @@ def opportunity_support(o: Opportunity) -> dict:
         label = "hypothesis"
         reason = ("cites no audience evidence; what competitors cover or skip does not show that viewers want "
                   "it")
+    if unresolved and label != "supported":
+        reason += f"; {len(unresolved)} cited reference(s) don't resolve and count for nothing"
     return {"label": label, "reason": reason, "independent_evidence": len(independent),
-            "missing_fields": missing}
+            "missing_fields": missing, "unresolved_evidence": unresolved}
 
 
 def set_opportunity_status(session: Session, opp_id: int, status: str, note: str | None = None,

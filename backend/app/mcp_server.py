@@ -803,8 +803,11 @@ def propose_opportunity(title: str, evidence: list[dict], group: str | None = No
                         evidence_limitations: str | None = None, saved_brief_id: int | None = None) -> dict:
     """WRITE. Propose one content opportunity for the owner to review (saved as 'proposed'; only the owner
     approves). evidence: [{"kind": "audience_question"|"audience_problem"|"video"|"competitor"|"keyword_evidence"|
-    "gap", "ref": "Q1" or an id, "source_url", "date"}]. Gap checks alone are refused: a missing word match is not
-    proof of demand. Put facts in competitor_coverage / owned_coverage, unproven ideas in hypothesis and the
+    "gap", "ref", "source_url", "date"}]. Every ref must name a stored record of this group: a brief ID such as Q1
+    or V2 only with saved_brief_id set to the saved brief that cites it, otherwise the stored record's own ID (an
+    audience question or note number, a keyword evidence number, a YouTube video or channel ID). Invented or other-
+    group refs are refused; refs that stop resolving later (30-day rule) are listed as unresolved and the label
+    drops to hypothesis. Gap checks alone are refused: a missing word match is not proof of demand. Put facts in competitor_coverage / owned_coverage, unproven ideas in hypothesis and the
     proposed video in recommendation. No YouTube figures (kept beyond 30 days). target_channel must be an owned
     channel of the same group. Fill all 12 parts where the evidence allows: title (topic), target_audience,
     audience_problem, search_intent (unknown|learn|how_to|compare|buy|news|entertainment|problem_solving),

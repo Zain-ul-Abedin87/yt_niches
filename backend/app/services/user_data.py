@@ -476,6 +476,19 @@ def import_user_data(session: Session, doc: dict, *, dry_run: bool = False) -> I
     return r
 
 
+def _imported_refs(items) -> list:
+    """Evidence as exported, with record numbers marked: an id from another database names some other record
+    here (or none), so it is kept as a pointer and never counts as support. YouTube IDs and brief IDs carry over."""
+    out = []
+    for e in items or []:
+        if isinstance(e, dict):
+            e = dict(e)
+            if str(e.get("ref") or "").strip().isdigit():
+                e["imported"] = True
+        out.append(e)
+    return out
+
+
 def _import(session: Session, data: dict, r: ImportResult) -> None:
     # niches
     niches: dict[str, Niche] = {n.name: n for n in session.scalars(select(Niche))}
@@ -917,7 +930,18 @@ def _import(session: Session, data: dict, r: ImportResult) -> None:
         if topic is not None and g is not None and topic.group_id not in (None, g.id):
             r.warnings.append(f"{what}: its topic belongs to another group here; imported without the topic link")
             topic = None
+        from .intelligence import OPPORTUNITY_TEXT_FIELDS, _outside, _topic_group
+        from .research_workflow import raw_figures
+        figs = raw_figures(" ".join(str(item.get(f) or "") for f in OPPORTUNITY_TEXT_FIELDS))
+        if figs:
+            r.warnings.append(f"{what}: not imported; it quotes YouTube figures ({figs[0]}), and opportunities are "
+                              "kept beyond 30 days")
+            continue
         note = find_note(item.get("problem_note"))
+        if note is not None and _outside(session, {_topic_group(session, note)}, g.id if g else None):
+            r.warnings.append(f"{what}: its audience problem note belongs to another group here; imported without "
+                              "the note link")
+            note = None
         brief = None
         bk = item.get("saved_brief")
         if bk:
@@ -933,7 +957,7 @@ def _import(session: Session, data: dict, r: ImportResult) -> None:
             saved_brief_id=brief.id if brief else None,
             group_id=g.id if g else None, topic_id=topic.id if topic else None,
             problem_note_id=note.id if note else None, title=item["title"],
-            audience_problem=item.get("audience_problem"), evidence_json=json.dumps(item.get("evidence") or []),
+            audience_problem=item.get("audience_problem"), evidence_json=json.dumps(_imported_refs(item.get("evidence"))),
             competitor_coverage=item.get("competitor_coverage"), owned_coverage=item.get("owned_coverage"),
             hypothesis=item.get("hypothesis"), recommendation=item.get("recommendation"),
             target_channel_id=target(item.get("target_youtube_channel_id"), g, what),

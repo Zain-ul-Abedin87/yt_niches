@@ -108,14 +108,14 @@ def test_opportunity_needs_real_evidence_and_keeps_facts_apart(session, client, 
                              evidence=[{"kind": "gap", "ref": "G1"}])
     with pytest.raises(I.IntelligenceError, match="not in the firearms-survival group"):
         I.create_opportunity(session, title="Budget lever scopes", group="firearms-survival",
-                             evidence=[{"kind": "audience_question", "ref": "Q1"}], target_channel="futurestech")
+                             evidence=[{"kind": "audience_question", "ref": "1"}], target_channel="futurestech")
     with pytest.raises(I.IntelligenceError, match="figures"):
         I.create_opportunity(session, title="Budget lever scopes", group="firearms-survival",
-                             evidence=[{"kind": "audience_question", "ref": "Q1"}],
+                             evidence=[{"kind": "audience_question", "ref": "1"}],
                              competitor_coverage="Their scope video got 40 views")
     o = I.create_opportunity(session, title="Budget lever scopes", group="firearms-survival", topic_id=t.id,
                              problem_note_id=note.id,
-                             evidence=[{"kind": "audience_question", "ref": "Q1",
+                             evidence=[{"kind": "audience_question", "ref": "1",
                                         "source_url": "https://www.youtube.com/watch?v=NNNNNNNNNN1&lc=cq1"}],
                              competitor_coverage="One competitor covers scope mounting, not budget picks",
                              owned_coverage="No upload of yours matches 'lever scope'",
@@ -124,7 +124,7 @@ def test_opportunity_needs_real_evidence_and_keeps_facts_apart(session, client, 
     session.commit()
     d = I.opportunity_dict(o)
     assert d["status"] == "proposed" and d["audience_problem"] == "Which scope fits a lever gun"
-    assert d["facts"]["evidence"][0]["ref"] == "Q1" and d["hypothesis"] and d["recommendation"]
+    assert d["facts"]["evidence"][0]["ref"] == "1" and d["hypothesis"] and d["recommendation"]
     assert d["target_channel_id"] == SPZ
     I.set_opportunity_status(session, o.id, "approved", "go")
     assert [x.id for x in I.list_opportunities(session, group="firearms-survival", status="approved")] == [o.id]
@@ -134,7 +134,7 @@ def test_opportunity_needs_real_evidence_and_keeps_facts_apart(session, client, 
 def test_mcp_propose_opportunity_needs_write_flag_and_stays_proposed(session, client, fake, writes):
     w, t = _setup(session, client, fake)
     res = _payload(_call("propose_opportunity", {"title": "Budget lever scopes", "group": "firearms-survival",
-                                                  "evidence": [{"kind": "audience_question", "ref": "Q1"}],
+                                                  "evidence": [{"kind": "audience_question", "ref": "1"}],
                                                   "hypothesis": "Budget buyers are underserved"}))
     assert res["status"] == "proposed" and res["created_by"] == "mcp"
     lst = _payload(_call("list_opportunities", {"group": "firearms-survival"}))

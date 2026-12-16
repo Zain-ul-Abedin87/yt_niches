@@ -13,7 +13,7 @@ from backend.app.models import OpportunityEvent, SavedTitleReview
 from backend.app.services import intelligence as I
 from backend.app.services import research_workflow as W
 from backend.app.services.user_data import export_user_data, import_user_data
-from backend.tests.test_groups_phase2 import SPZ
+from backend.tests.test_groups_phase2 import GUN, SPZ
 from backend.tests.test_research_workflow import _call, _fp, _payload, _setup, _titles, writes  # noqa: F401
 from backend.tests.test_user_data_v2 import _fresh
 
@@ -28,7 +28,7 @@ FULL = dict(target_audience="New lever gun owners on a budget", search_intent="c
 
 def _opp(session, t, **kw):
     args = dict(title="Budget lever scopes", group="firearms-survival", topic_id=t.id,
-                evidence=[{"kind": "audience_question", "ref": "Q1"}], audience_problem="Which scope fits")
+                evidence=[{"kind": "audience_question", "ref": "1"}], audience_problem="Which scope fits")
     args.update(kw)
     return I.create_opportunity(session, **args)
 
@@ -42,7 +42,7 @@ def test_twelve_part_opportunity_support_label_and_history(session, client, fake
               "evidence_limitations"):
         assert d[k]
     # competitor coverage alone is never support
-    thin = _opp(session, t, title="Copy what rivals skip", evidence=[{"kind": "competitor", "ref": "C1"}],
+    thin = _opp(session, t, title="Copy what rivals skip", evidence=[{"kind": "competitor", "ref": GUN}],
                 audience_problem=None)
     sup = I.opportunity_dict(thin)["support"]
     assert sup["label"] == "hypothesis" and "does not show that viewers want it" in sup["reason"]
@@ -50,8 +50,11 @@ def test_twelve_part_opportunity_support_label_and_history(session, client, fake
     # history: created, status, edits, evidence
     I.set_opportunity_status(session, full.id, "approved", "go")
     I.update_opportunity(session, full.id, content_angle="Two price tiers", note="cheaper test")
-    I.update_opportunity(session, full.id, evidence=[{"kind": "audience_question", "ref": "Q1"},
-                                                     {"kind": "keyword_evidence", "ref": "3"}])
+    kw = I.record_keyword_evidence(session, "lever scope", source_type="google_trends_relative",
+                                   observation="Peaks in November", value_text="100 (relative)",
+                                   group="firearms-survival", source_url="https://trends.google.com/trends/explore")
+    I.update_opportunity(session, full.id, evidence=[{"kind": "audience_question", "ref": "1"},
+                                                     {"kind": "keyword_evidence", "ref": str(kw.id)}])
     I.set_opportunity_status(session, full.id, "used")
     fields = [h["field"] for h in I.opportunity_history(session, full.id)]
     assert fields == ["created", "status", "content_angle", "evidence", "status"]
@@ -78,7 +81,7 @@ def test_opportunity_rules_figures_intent_brief_group_and_mcp_edit_limits(sessio
     sb = W.save_brief(session, "firearms-survival", "Lever guns", evidence_fingerprint=_fp(session),
                       report_markdown="See V1.", titles=_titles(["V1"]))
     tech = I.create_opportunity(session, title="Drone picks", group="technology",
-                                evidence=[{"kind": "audience_question", "ref": "Q9"}])
+                                evidence=[{"kind": "video", "ref": "FFFFFFFFFF1"}])
     with pytest.raises(I.IntelligenceError, match="another research group"):
         I.update_opportunity(session, tech.id, saved_brief_id=sb.id)
     I.update_opportunity(session, o.id, saved_brief_id=sb.id)
@@ -93,7 +96,7 @@ def test_opportunity_rules_figures_intent_brief_group_and_mcp_edit_limits(sessio
 def test_mcp_update_and_get_opportunity(session, client, fake, writes):
     _setup(session, client, fake)
     res = _payload(_call("propose_opportunity", {"title": "Budget lever scopes", "group": "firearms-survival",
-                                                  "evidence": [{"kind": "audience_question", "ref": "Q1"}],
+                                                  "evidence": [{"kind": "audience_question", "ref": "1"}],
                                                   **FULL, "audience_problem": "Which scope fits"}))
     assert res["support"]["label"] == "supported"
     upd = _payload(_call("update_proposed_opportunity", {"opportunity_id": res["id"], "note": "narrowed",
@@ -242,7 +245,7 @@ def test_cli_and_pages_for_milestone1(session, client, fake, capsys, monkeypatch
     w, t = _setup(session, client, fake)
     session.commit()
     assert cli.main(["research", "opportunity-add", "--title", "MOCK opp", "--group", "firearms-survival",
-                     "--evidence", "audience_question:Q1", "--audience", "new owners", "--intent", "compare",
+                     "--evidence", "audience_question:1", "--audience", "new owners", "--intent", "compare",
                      "--gap", "MOCK gap", "--angle", "MOCK angle"]) == 0
     assert "partly supported" in capsys.readouterr().out
     assert cli.main(["research", "opportunity-update", "1", "--angle", "MOCK angle 2", "--note", "why"]) == 0
