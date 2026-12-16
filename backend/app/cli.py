@@ -394,6 +394,9 @@ def _main(argv: list[str] | None) -> int:
                     help="do nothing if a run already succeeded today (or one is in progress, or 3 ran today)")
     dl.add_argument("--check", action="store_true",
                     help="only say whether a run is needed: exit 0 = needed, 3 = not needed; nothing runs")
+    dl.add_argument("--record-skip", action="store_true",
+                    help="with --check: when no run is needed, record a 'skipped' run with the reason (used by "
+                         "the scheduled task, so a skipped try shows on the Automation page)")
     sub.add_parser("mcp", help="Run the local MCP server over stdio (for Claude Code)")
     sub.add_parser("quota", help="Show today's quota usage")
     bk = sub.add_parser("backup", help="Make one new, independent database backup (existing backups are never "
@@ -579,6 +582,10 @@ def _main(argv: list[str] | None) -> int:
                 needed, reason = daily_status(s, settings)
             print(f"daily run {'needed' if needed else 'not needed'}: {reason}")
             if args.check:
+                if not needed and args.record_skip:
+                    from .services.automation import record_skipped_run
+                    with session_scope() as s:
+                        record_skipped_run(s, reason)
                 return 0 if needed else 3
             if not needed:
                 from .services.automation import record_skipped_run

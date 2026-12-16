@@ -14,6 +14,14 @@ tests never count here.
 | G: Security and policy | not run | — |
 | H: Browser and MCP | not run | — |
 
+How each scenario is checked on your PC:
+- A, B, C, D, E, G: `scripts\acceptance.py` (also run inside `validate.ps1`) reads a copy of your database and
+  prints PASS, NOT YET or FAIL per scenario. G there covers only flags and stored data; token protection is
+  proven by the test run on your PC.
+- F: `validate.ps1` (restore-test, migration rehearsal, export, dry-run import).
+- H: you, opening the pages in a browser and asking Claude Desktop one research question through MCP.
+  The script prints NOT CHECKED HERE for F and H; it never passes them.
+
 Each result names its kind of proof: mocked test, simulated Windows, real Windows, browser, real API or
 owner-reviewed research. One kind never stands in for another.
 

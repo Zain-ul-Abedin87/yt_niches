@@ -13,7 +13,8 @@ if (-not (Test-Path $Python)) { throw "Virtualenv not found at $Python. See READ
 
 if ($IfNeeded) {
     $ErrorActionPreference = "Continue"
-    & $Python -m backend.app.cli daily --check
+    # --record-skip: when no run is needed, the skipped try is recorded with its reason (no backup, no API call)
+    & $Python -m backend.app.cli daily --check --record-skip
     $CheckExit = $LASTEXITCODE
     $ErrorActionPreference = "Stop"
     if ($CheckExit -eq 3) { exit 0 }

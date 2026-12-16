@@ -246,3 +246,86 @@ def test_migration_f1b3_channel_tags_up_and_down(tmp_path):
     assert "channel_tags" not in inspect(create_engine(url)).get_table_names()
     command.upgrade(cfg, "head")
     assert "channel_tags" in inspect(create_engine(url)).get_table_names()
+
+
+# ---- acceptance scenarios A-H ---------------------------------------------------------------------------
+def _acc():
+    import importlib.util
+    from pathlib import Path
+    path = Path(__file__).resolve().parents[2] / "scripts" / "acceptance.py"
+    spec = importlib.util.spec_from_file_location("acceptance_m2", path)
+    acc = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(acc)
+    return acc
+
+
+def test_acceptance_scenarios_a_to_h_say_what_they_prove(session, client, fake):
+    from backend.app.config import get_settings
+    from backend.tests.test_research_workflow import _fp, _setup, _titles
+    from backend.app.services import research_workflow as W
+    acc = _acc()
+    w, t = _setup(session, client, fake)
+    sc = {r[0]: r for r in acc.scenarios(session, get_settings())}
+    assert list(sc) == list("ABCDEFGH")
+    assert sc["A"][2] == "NOT YET" and sc["D"][2] == "NOT YET" and sc["E"][2] == "NOT YET"
+    assert sc["F"][2] == sc["H"][2] == "NOT CHECKED HERE"  # never a pass from this script
+    assert sc["G"][2] == "PASS" and "not here" in sc["G"][4]
+    assert sc["B"][2] == "NOT YET" and "stages pass" in sc["B"][4]
+    W.save_brief(session, "firearms-survival", "Lever guns", evidence_fingerprint=_fp(session),
+                 report_markdown="See V1.", titles=_titles(["V1"]))
+    session.commit()
+    assert {r[0]: r for r in acc.scenarios(session, get_settings())}["A"][2] == "PASS"
+    # a tag forced onto an owned channel (bypassing the service) is a policy FAIL
+    fs = G.get_group(session, "firearms-survival")
+    session.add(ChannelTag(channel_id=w["spz"].id, group_id=fs.id, tag="mine"))
+    session.commit()
+    g = {r[0]: r for r in acc.scenarios(session, get_settings())}["G"]
+    assert g[2] == "FAIL" and "your channels" in g[4]
+
+
+def test_scheduled_check_records_skip_only_when_asked(session, monkeypatch, capsys):
+    from pathlib import Path
+
+    from backend.app import cli
+    from backend.app.services import automation as A
+    monkeypatch.setattr(A, "daily_status", lambda *a, **k: (False, "today's run #1 succeeded"))
+    assert cli.main(["daily", "--check"]) == 3
+    assert not list(session.scalars(select(ResearchJob)))  # plain --check stays read-only
+    assert cli.main(["daily", "--check", "--record-skip"]) == 3
+    capsys.readouterr()
+    jobs = list(session.scalars(select(ResearchJob)))
+    assert [j.status for j in jobs] == ["skipped"] and "succeeded" in jobs[0].error_summary
+    ps1 = (Path(__file__).resolve().parents[2] / "scripts" / "run_daily.ps1").read_text(encoding="utf-8")
+    assert "daily --check --record-skip" in ps1
+
+
+def test_doctor_and_start_page_ignore_skipped_tries(tmp_path, session):
+    import sqlite3
+
+    from backend.app.config import REPO_ROOT, Settings, get_settings
+    from backend.app.migrate import upgrade_to_head
+    from backend.app.services.automation import record_skipped_run
+    from backend.app.services.doctor import check_database
+    from backend.app.services.setup_status import setup_steps
+    now = datetime(2026, 12, 15, 12, 0, tzinfo=timezone.utc)
+    db = tmp_path / "d.db"
+    url = f"sqlite:///{db}"
+    upgrade_to_head(url)
+    con = sqlite3.connect(db)
+    con.execute("INSERT INTO research_jobs (job_type, status, started_at, quota_units_used, items_processed) "
+                "VALUES ('daily', 'succeeded', ?, 0, 0)", ((now - timedelta(hours=3)).isoformat(),))
+    con.execute("INSERT INTO research_jobs (job_type, status, started_at, quota_units_used, items_processed) "
+                "VALUES ('daily', 'skipped', ?, 0, 0)", ((now - timedelta(hours=1)).isoformat(),))
+    con.commit()
+    con.close()
+    st = Settings(_env_file=None, youtube_api_key="AIza" + "x" * 35, local_utc_offset_hours=5, database_url=url)
+    c = {x.name: x for x in check_database(st, REPO_ROOT, now)}
+    assert c["Last daily run"].status == "PASS" and c["Last daily run"].detail.startswith("succeeded")
+    # the Start page's "daily run" step reads the last real run too, not a skip
+    from backend.app.models import ResearchJob as RJ
+    session.add(RJ(job_type="daily", status="succeeded", started_at=datetime.now(timezone.utc)))
+    session.commit()
+    record_skipped_run(session, "today's run already succeeded")
+    session.commit()
+    daily = [s_ for s_ in setup_steps(session, get_settings()) if "daily" in s_.title.lower()]
+    assert daily and all("skipped" not in s_.detail for s_ in daily)

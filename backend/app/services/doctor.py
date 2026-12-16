@@ -265,8 +265,9 @@ def check_database(settings: Settings, repo: Path = REPO_ROOT,
         else:
             out.append(Check("Migrations", "PASS", f"at {rev}"))
         try:
+            # a skipped try is not a run: the last real run decides
             row = con.execute("SELECT status, started_at FROM research_jobs WHERE job_type = 'daily' "
-                              "ORDER BY id DESC LIMIT 1").fetchone()
+                              "AND status != 'skipped' ORDER BY id DESC LIMIT 1").fetchone()
         except sqlite3.Error:
             row = None
         if row is None:

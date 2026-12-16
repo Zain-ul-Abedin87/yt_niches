@@ -70,7 +70,7 @@ Limitation: database backups made before a deletion still hold the old rows unti
   database, so never in database backups or user-data exports. `data/` is git-ignored.
 - On Windows the token is encrypted with **DPAPI** (your Windows user, this PC). Honest limits: DPAPI stops
   someone who copies the file to another PC or account; it does **not** stop a program running as your own
-  Windows user. On other systems (or if DPAPI fails) the token is plain JSON with owner-only file permissions.
+  Windows user. If DPAPI fails on Windows, the app refuses to save the token (`TokenProtectionError`); there is no plain-text fallback. On Linux or macOS the token is JSON with owner-only file permissions.
 - The client file is not secret in Google's model for Desktop apps ("Desktop apps are public clients"),
   but keep it out of git and don't share it.
 
@@ -98,29 +98,70 @@ You can use the same Google Cloud project as your API key, or a new one.
 5. **Download JSON** and save it as `data\oauth\client_secret.json` in this folder (it must start with
    `{"installed":`). No redirect URI needs to be added: Desktop clients accept `http://127.0.0.1:<port>`.
 
-## Windows commands
+## One step list for all three channels (Windows)
+
+Run in `D:\!Zain\yt_niches`. Each step says what kind of step it is. Send me the output of each stage before
+the next one; nothing here is done for you.
+
+**Stage 1. Database (writes your database, backup first).** Only if `validate.ps1` hasn't migrated it yet:
 
 ```powershell
-cd D:\YouTubeIntelligence
-.venv\Scripts\python -m backend.app.cli init-db                    # adds the 3 private tables (backup first)
-mkdir data\oauth                                                    # then put client_secret.json there
-notepad .env                                                        # add: YTI_OWN_ANALYTICS_ENABLED=true
+cd D:\!Zain\yt_niches
+.\scripts\validate.ps1 -SkipTests -Migrate        # backup first, then migration to the newest version
+```
+
+**Stage 2. Google Cloud (one time, in your browser, your decision).** Follow "Google Cloud steps" above:
+enable the two APIs, set up the consent screen, add each Google account that owns or manages one of your
+channels as a test user, create a Desktop client and save it as `data\oauth\client_secret.json`.
+
+**Stage 3. Switch the feature on (changes your configuration, your decision).** Add one line to your
+existing `.env`. Don't replace the file or any other line in it:
+
+```text
+YTI_OWN_ANALYTICS_ENABLED=true
+```
+
+Then check (read-only, no network call):
+
+```powershell
 .venv\Scripts\python -m backend.app.cli own-analytics status
+```
+
+**Stage 4. Authorize each channel (you sign in; one browser window per channel).** Pick the right channel
+in Google's chooser each time, not your personal profile:
+
+```powershell
 .venv\Scripts\python -m backend.app.cli own-analytics authorize --channel survivalpulsezone
 .venv\Scripts\python -m backend.app.cli own-analytics authorize --channel thesurvivallegacy
 .venv\Scripts\python -m backend.app.cli own-analytics authorize --channel futurestech
-.venv\Scripts\python -m backend.app.cli own-analytics fetch                     # all authorized channels, 28 days
-.venv\Scripts\python -m backend.app.cli own-analytics fetch --channel futurestech --days 90
-.venv\Scripts\python -m backend.app.cli own-analytics verify                    # re-check (III.E.4.b), no report calls
-.venv\Scripts\python -m backend.app.cli own-analytics revoke --channel futurestech
+.venv\Scripts\python -m backend.app.cli own-analytics status        # all three should show authorized
 ```
 
-`authorize` opens your browser. Sign in with the Google account that owns or manages that channel. If the
-channel is a **Brand Account**, Google shows a chooser: **pick that channel**, not your personal profile.
-If you pick the wrong one, the app says which channel it got, stores nothing, and you can try again.
+If you pick the wrong channel, the app says which channel it got, stores nothing, and you can try again.
+Survival Pulse Zone and The Survival Legacy stay in the firearms-survival group; FuturesTech stays in
+technology. Their analytics are never shown together unless you ask for a cross-niche view.
 
-Then open http://127.0.0.1:8000/my-channels/private (linked from Owned Channels). Claude Code can read the
-same stored data with the MCP tool `get_own_channel_analytics` (only when the flag is on; no network call).
+**Stage 5. First fetch (uses API quota, writes your database).**
+
+```powershell
+.venv\Scripts\python -m backend.app.cli own-analytics fetch          # all authorized channels, 28 days
+```
+
+Then open http://127.0.0.1:8000/my-channels/private. Claude can read the same stored data with the MCP tool
+`get_own_channel_analytics` (only while the flag is on; no network call).
+
+**Optional, later (creates a job at Google, your decision).** Thumbnail impressions and CTR come from the
+YouTube Reporting API. Preview first; `--apply` creates the job for one channel; the first data arrives about
+48 hours later:
+
+```powershell
+.venv\Scripts\python -m backend.app.cli own-analytics reach-setup --channel futurestech
+.venv\Scripts\python -m backend.app.cli own-analytics reach-setup --channel futurestech --apply
+```
+
+**Upkeep.** `own-analytics verify` re-checks authorization without fetching reports. `own-analytics revoke
+--channel <name>` revokes at Google and deletes the token and that channel's stored analytics. While the
+consent screen is in Testing, Google ends authorizations after 7 days; authorize again (Stage 4).
 
 ## Quota
 

@@ -9,7 +9,8 @@ What it does:
 - Walks the research pipeline for each research group, separately:
   niche → channel discovery → competitors → audience problems → content opportunities → evidence brief →
   7 titles with hooks and angles → saved research.
-- Prints PASS / NOT YET / FAIL per stage, then deletes the copy.
+- Prints PASS / NOT YET / FAIL per stage, then scenarios A-H of the master prompt with the kind of proof each
+  needs (NOT CHECKED HERE when only validate.ps1, a browser or an MCP session can prove it), then deletes the copy.
 
 It makes no YouTube API call and spends no quota. It checks that the workflow has real evidence to work
 with; it does NOT judge research quality. Quality is judged by you reading a saved brief.
@@ -110,6 +111,98 @@ def check_group(s, grp) -> list[tuple[str, str, str]]:
     return rows
 
 
+NOT_HERE = "NOT CHECKED HERE"
+# What this script can prove: your own stored data, read from a temporary copy. It cannot prove a browser
+# check, an MCP session, a restore, Task Scheduler or a live API call; those scenarios say where their proof
+# comes from instead of passing.
+PROOF_HERE = "your stored data (read-only copy)"
+
+
+def _stages_status(rows) -> tuple[str, str]:
+    st = [r[1] for r in rows]
+    if FAIL in st:
+        return FAIL, "a stage failed: " + "; ".join(f"{r[0]}" for r in rows if r[1] == FAIL)
+    missing = [r[0] for r in rows if r[1] != PASS]
+    if missing:
+        return NOT_YET, f"{len(rows) - len(missing)} of {len(rows)} stages pass; next: {missing[0]}"
+    return PASS, f"all {len(rows)} stages pass"
+
+
+def scenarios(s, settings) -> list[tuple[str, str, str, str, str]]:
+    """Master prompt P13, scenarios A-H: (letter, name, status, proof kind, why). Read-only."""
+    from datetime import timezone
+
+    from sqlalchemy import select
+
+    from backend.app.models import Channel, ChannelTag, OwnAnalyticsRun, Report, ResearchJob, SavedBrief
+    from backend.app.services import groups as G
+    out = []
+    indep = s.scalar(select(SavedBrief.id).where(SavedBrief.target_channel_id.is_(None)).limit(1))
+    out.append(("A", "Independent niche research", PASS if indep else NOT_YET, PROOF_HERE,
+                "A saved brief exists that is not written for one of your channels." if indep else
+                "No saved brief without a target channel yet (Research workflow page, then save a brief)."))
+    groups = {g.slug: g for g in G.list_groups(s)}
+    for letter, slug, name in (("B", "firearms-survival", "Firearms / survival research"),
+                               ("C", "technology", "Technology research (FuturesTech), kept separate")):
+        g = groups.get(slug)
+        if g is None:
+            out.append((letter, name, NOT_YET, PROOF_HERE, f"research group {slug!r} does not exist yet"))
+            continue
+        status, why = _stages_status(check_group(s, g))
+        if letter == "C":
+            other = groups.get("firearms-survival")
+            crossed = [c.title for c in G.owned_channels(s, g)
+                       if other is not None and c.id in {o.id for o in G.owned_channels(s, other)}]
+            if crossed:
+                status, why = FAIL, "an owned channel is in both groups: " + ", ".join(crossed)
+        out.append((letter, name, status, PROOF_HERE, why))
+    runs = list(s.scalars(select(OwnAnalyticsRun).where(OwnAnalyticsRun.status.in_(("succeeded", "partial")))))
+    if runs:
+        chans = sorted({r.youtube_channel_id for r in runs})
+        out.append(("D", "Own-channel analytics", PASS, PROOF_HERE,
+                    f"a successful own-analytics fetch is stored for {len(chans)} of your channel(s)"))
+    else:
+        out.append(("D", "Own-channel analytics", NOT_YET, PROOF_HERE,
+                    "switched off; it needs your own sign-in first (OWN_ANALYTICS_SETUP.md)" if not settings.own_analytics_enabled else
+                    "switched on, but no successful fetch is stored yet (your sign-in, then a fetch)"))
+    ok_days = sorted({j.started_at.astimezone(timezone.utc).date() if j.started_at.tzinfo else j.started_at.date()
+                      for j in s.scalars(select(ResearchJob).where(ResearchJob.job_type == "daily",
+                                                                   ResearchJob.status == "succeeded"))})
+    rep = s.scalar(select(Report.id).where(Report.report_type == "daily_run").limit(1))
+    if not ok_days:
+        why, st = "no daily run has succeeded yet (validate.ps1 -DailyRun)", NOT_YET
+    elif not rep:
+        why, st = "a daily run succeeded, but no daily run report is stored (runs before milestone 2 made none)", NOT_YET
+    elif len(ok_days) < 2:
+        why, st = "one day of successful runs; the next-day run is still to come", NOT_YET
+    else:
+        why, st = f"successful daily runs on {len(ok_days)} days and a daily run report", PASS
+    out.append(("E", "Daily automation", st, PROOF_HERE,
+                why + ". Backups and Task Scheduler are checked by validate.ps1, not here."))
+    out.append(("F", "Recovery (backup, restore, import)", NOT_HERE, "validate.ps1 on your PC",
+                "restore-test, migration rehearsal and dry-run import run in validate.ps1"))
+    problems = []
+    if settings.derived_metrics_approved:
+        problems.append("derived metrics flag is on")
+    if settings.llm_enabled:
+        problems.append("local LLM flag is on")
+    for g in groups.values():
+        bad = [c.title for c in G.competitor_channels(s, g) if G.is_owners_channel(c)]
+        if bad:
+            problems.append(f"your channel listed as competitor in {g.slug}: " + ", ".join(bad))
+    tagged = [c for c in s.scalars(select(Channel).join(ChannelTag, ChannelTag.channel_id == Channel.id))
+              if G.is_owners_channel(c)]
+    if tagged:
+        problems.append("a tag sits on one of your channels")
+    out.append(("G", "Security and policy (data and flags only)", FAIL if problems else PASS, PROOF_HERE,
+                "; ".join(problems) if problems else
+                "flags off, none of your channels is a competitor. Token protection is proven by the tests "
+                "on your PC, not here."))
+    out.append(("H", "Browser and MCP", NOT_HERE, "you, in a browser and in Claude Desktop",
+                "pages and MCP tools are tested with mocks; a look in your browser and one MCP session prove them"))
+    return out
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--db", help="database file (default: data/yti.db)")
@@ -142,6 +235,12 @@ def main() -> int:
                         failed |= status == FAIL
                         print(f"  [{status:7}] {stage}: {why}")
                     print()
+                from backend.app.config import get_settings as _gs
+                print("== Acceptance scenarios A-H (master prompt P13) ==")
+                for letter, name, status, proof, why in scenarios(s, _gs()):
+                    failed |= status == FAIL
+                    print(f"  {letter}. [{status:16}] {name}: {why} (proof: {proof})")
+                print()
                 s.rollback()
         finally:
             engine.dispose()

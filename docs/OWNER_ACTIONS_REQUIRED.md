@@ -1,7 +1,8 @@
 # What only you can do
 
-Updated 16 Dec 2026. Claude doesn't do any of these for you. Exact Windows commands are in
-`REMAINING_WORK_PLAN.md` section 3; run them in that order and send the output.
+Updated 16 Dec 2026. Claude doesn't do any of these for you. Exact Windows commands, each marked
+read-only, writes the database, uses quota, sign-in or automation, are in `WINDOWS_PROCEDURE.md`.
+Run them in that order and send the output. Outside approvals: `EXTERNAL_APPROVALS_CHECKLIST.md`.
 
 ## On your PC (in order)
 1. `git pull origin claude/phase-a`, then the targeted encoding check (seconds, read-only).

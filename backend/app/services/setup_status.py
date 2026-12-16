@@ -38,7 +38,8 @@ def setup_steps(session: Session, settings: Settings, *, platform: str = sys.pla
                             .where(Channel.classification.in_(COMPETITOR_CLASSES))) or 0
     searches = session.scalar(select(func.count()).select_from(DiscoveryQuery)) or 0
     snaps = session.scalar(select(func.count()).select_from(ChannelSnapshot)) or 0
-    last_daily = session.scalar(select(ResearchJob).where(ResearchJob.job_type == "daily")
+    last_daily = session.scalar(select(ResearchJob).where(ResearchJob.job_type == "daily",
+                                                          ResearchJob.status != "skipped")  # a skip is not a run
                                 .order_by(ResearchJob.id.desc()))
 
     steps = [

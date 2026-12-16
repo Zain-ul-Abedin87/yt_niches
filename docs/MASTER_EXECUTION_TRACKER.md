@@ -49,7 +49,7 @@ Every row below counts once. No weights, no estimates.
 | 22 | 7 titles each with hook, angle, problem, audience, evidence, reason, differentiation, structure, limitations; fewer than 7 = incomplete (P7) | milestone 1 adds the detail fields and a missing-detail list | BUILT | — |
 | 23 | Saved research: review, approve/reject, mark titles used, feedback, published-video link, export (P7) | milestone 1 per-title review (owner only) + export v3 | BUILT | — |
 | 24 | Own analytics via OAuth, DPAPI, off by default (P8) | Reporting API behind flag, DPAPI fail-closed | BUILT | your sign-in per channel |
-| 25 | One owner setup guide for the three channels (P8) | `OWN_ANALYTICS_SETUP.md` | PARTIAL | single step list covering all three channels |
+| 25 | One owner setup guide for the three channels (P8) | `OWN_ANALYTICS_SETUP.md`: one staged list for all three channels, each step marked by kind (database write, your browser, your configuration, sign-in, quota) | BUILT | you follow it |
 | 26 | Daily automation with retries (P9) | `run_daily`, retries 13:30 / 19:00 | BUILT | your manual daily run |
 | 27 | Job statuses success / partial / failed / skipped (P9) | succeeded / partial / failed / skipped (skipped runs recorded with the reason, never counted toward the 3-a-day limit) | BUILT | your manual daily run |
 | 28 | Daily report (P9) | "Daily run report" with all 12 sections, saved with each run, shown on Research Reports; next actions only from failures and missing evidence | BUILT | your manual daily run |
@@ -60,13 +60,23 @@ Every row below counts once. No weights, no estimates.
 | 33 | Google derived-metrics application prepared, never submitted (P11) | `GOOGLE_DERIVED_METRICS_APPLICATION.md` | OWNER | you fill blanks and submit |
 | 34 | Public privacy page (P11) | `public_site/` | OWNER | you publish it |
 | 35 | Backup/export/import completeness (P12) | export v3: briefs + title reviews, keyword evidence, opportunities + history, keyword lists | BUILT | dry-run import of v3 on your PC |
-| 36 | Acceptance scenarios A–H (P13) | `scripts/acceptance.py` stages | PARTIAL | map stages to A–H |
-| 37 | Docs and handover (P14) | this tracker and section 15 files | PARTIAL | user guide per page |
+| 36 | Acceptance scenarios A–H (P13) | `scripts/acceptance.py` prints A–H with the kind of proof each needs; F and H are never passed by the script | BUILT | your run; results go in `FINAL_ACCEPTANCE_REPORT.md` |
+| 37 | Docs and handover (P14) | section 15 files plus USER_GUIDE, DAILY_AUTOMATION_GUIDE, BACKUP_GUIDE, SECURITY, KNOWN_LIMITATIONS, EXTERNAL_APPROVALS_CHECKLIST, TROUBLESHOOTING, WINDOWS_PROCEDURE | BUILT | you read them; correct anything that doesn't match your PC |
 | 38 | Windows validation with zero failures | `validate.ps1` | OWNER | targeted check on fef8e6a, then full run |
 | 39 | Local LLM (section 17) | exists, off | DEFERRED | — |
 | 40 | RPM, revenue, demographics of other channels | refused, no public source | DEFERRED | — |
 
-## Counts after milestone 2
+## Counts after milestone 3
+VERIFIED 3, BUILT 29, MANUAL 2, PARTIAL 2, EXTERNAL 2, OWNER 4 (incl. row 38), DEFERRED 2. Total 40.
+
+- Built share = (3 + 29 + 2 + 2×0.5) ÷ 38 = 35 ÷ 38 = 92%.
+- Live share = 3 ÷ 36 = 8% (unchanged: nothing new has run on your PC or against a real API).
+
+Rows 25, 36 and 37 became BUILT. Writing docs moves only the built share; it proves nothing about
+research quality. The remaining PARTIAL rows are 3 (migration on your PC) and 31 (browser tests,
+which can't run here).
+
+## Counts after milestone 2 (history)
 VERIFIED 3, BUILT 26, MANUAL 2, PARTIAL 5, EXTERNAL 2, OWNER 4 (incl. row 38), DEFERRED 2. Total 40.
 
 - Built share = (3 + 26 + 2 + 5×0.5) ÷ 38 = 33.5 ÷ 38 = 88%.

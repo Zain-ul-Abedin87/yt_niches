@@ -53,3 +53,25 @@ tests in `test_master_milestone2.py`. Migration up and down on a test database.
 **Not verified**: anything on your PC; the pages in a browser; a real daily run report.
 
 **Scores**: built share 88% (was 82%), live share 8% (unchanged). Method in `MASTER_EXECUTION_TRACKER.md`.
+
+## Milestone 3 (16 Dec 2026): acceptance A-H, own analytics steps, handover docs
+**Built**
+- `scripts/acceptance.py` now checks scenarios A-H on a temporary copy of the database and labels each
+  one with what kind of proof it is. A, B, C, E and G are checked from your data; D needs your own
+  analytics sign-in; F (Windows) is checked by `validate.ps1`; H is your own review.
+- Scheduled tries that find nothing to do now record a "skipped" run (`daily --check --record-skip`,
+  used by `run_daily.ps1`). Plain `--check` stays read-only. `doctor` and the Start page ignore
+  skipped tries when they show the last run.
+- `OWN_ANALYTICS_SETUP.md`: one step list for all three channels; the DPAPI line now matches the code
+  (no plain-text fallback).
+- Handover docs: `WINDOWS_PROCEDURE.md`, `USER_GUIDE.md` (built from the pages' own help lines),
+  `DAILY_AUTOMATION_GUIDE.md`, `BACKUP_GUIDE.md`, `SECURITY.md`, `KNOWN_LIMITATIONS.md`,
+  `EXTERNAL_APPROVALS_CHECKLIST.md`, `TROUBLESHOOTING.md`.
+
+**Verified (mocked)**: 533 passed, 2 skipped on Python 3.13 and 3.12. 3 new tests in `test_master_milestone2.py`
+(13 in all). acceptance.py run on a fresh migrated test database.
+
+**Not verified**: anything on your PC; the docs against your PC's real output.
+
+**Scores**: built share 92% (was 88%), live share 8% (unchanged). Most of the change is documents, which
+say nothing about research quality.
