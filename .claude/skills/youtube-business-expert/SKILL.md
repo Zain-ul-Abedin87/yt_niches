@@ -113,8 +113,10 @@ Use this when the owner asks for a brief, video ideas or titles on a topic.
    `get_research_brief(group=<slug>, topic=<id or exact title>)`. One call returns, for that group
    only: the topic's saved searches (S1...), top stored videos in YouTube's order with raw figures
    (V1...), items the owner pinned (P1...), competitors/references linked to the group (C1...),
-   stored audience questions (Q1..., no author names), content-gap status per search (G1...), and
-   `limitations`. Every item has a `source_url` and `collected_at`. If the tool errors (unknown
+   stored audience questions (Q1..., only if the owner set YTI_MCP_SHARE_AUDIENCE_QUESTIONS=true;
+   otherwise the section is empty and says "not shared with Claude"), content-gap status per search
+   (G1...), the owner's notes (N1...), the owner's recorded audience problems with word-match
+   coverage (A1...), `search_phrase_ideas`, `next_research_steps` and `limitations`. Every item has a `source_url` and `collected_at`. If the tool errors (unknown
    group, topic in another group), report the error; never fall back to another group's data.
    If the topic isn't stored yet, say so and suggest the owner create it on Topic Research.
 2. Write the brief with the evidence-rule sections (section 2). Put every figure with its
@@ -129,8 +131,13 @@ Use this when the owner asks for a brief, video ideas or titles on a topic.
      hypothesis. Never guess, never pad a title with an ID that doesn't support it.
 4. Never fabricate numbers. Use only figures that appear in the brief, exactly as given. No
    search volume, CTR, RPM, growth rates, averages, ratios, scores or rankings (derived metrics
-   are off until Google approves them; `policy.derived_metrics_approved` is false). Counting
-   items you can see ("4 of the 10 videos are lists") is an observation and is fine.
+   are off until Google approves them; `policy.derived_metrics_approved` is false). Don't count
+   or tally stored items either (the owner's rule until Google answers): describe what you see
+   and cite the IDs ("V2 and V5 are both step-by-step guides").
+   Audience problems (A...) are the owner's own findings; build on them. Never invent viewer
+   problems, and never derive them from comment text: if A and Q are empty, say the audience
+   section is a hypothesis and make "record audience problems" a next step. You cannot record a
+   problem yourself (the tool refuses); suggest the owner does it on the topic page.
 5. Keep sources apart in the output, each in its own section:
    - **Public competitor data** (from the brief: YouTube Data API values of other channels);
    - **Your own channels' private analytics**: only from the future `get_own_channel_analytics`
@@ -143,11 +150,26 @@ Use this when the owner asks for a brief, video ideas or titles on a topic.
    "Research report (Phase E)", in the order the brief's `report_sections` gives. For each of the
    7 titles add a hook (the first line the viewer hears) and the video angle, both resting on the
    cited evidence. Start "Evidence limitations" from the brief's `missing_evidence` and
-   `limitations`, and say how much evidence you looked at from `evidence_inventory` (these are
-   counts of items, not scores). If `missing_evidence` says the searches haven't run or no
+   `limitations`, and say which kinds of evidence exist from `evidence_inventory` ("present" /
+   "none"; it gives no counts). Use `next_research_steps` for further research and
+   `search_phrase_ideas` only as phrases to try (they are not demand data). If `missing_evidence` says the searches haven't run or no
    questions are stored, say the recommendation is weak and make running that research the
    first next step. Never promise views or virality.
-8. When the owner asks which owned channel a topic suits, use only `your_channels_in_group`:
+8. Save the work when the owner wants it kept (or asks for a brief "to review later"):
+   `save_research_brief(group, topic, report_markdown, titles=[7 × {title, hook, angle,
+   why_this_channel, evidence_ids}], target_channel=<owned channel of the same group>)`. It
+   re-checks every evidence ID against the current brief and refuses copied YouTube titles, so
+   refer to videos by ID in the report and keep figures out of it (saved briefs outlive the
+   30-day limit). It only works if the owner set YTI_MCP_ALLOW_WRITES=true; if refused, give the
+   report in chat and say how to enable saving. `list_saved_research_briefs` /
+   `get_saved_research_brief` show earlier work and the owner's review status.
+9. For one owned channel's view, use `list_owned_channels` and
+   `get_owned_channel_research(channel=survivalpulsezone|thesurvivallegacy|futurestech)`: open
+   topics of its own group and which searches it already has an upload for.
+10. For demand data, call `list_research_providers`: no Trends or Keyword Planner access is
+   connected, Keyword Planner measures Google Search, not YouTube. Never use vidIQ without the
+   owner's yes for the credits.
+11. When the owner asks which owned channel a topic suits, use only `your_channels_in_group`:
    the group decides it. Never suggest a technology topic for a firearms-survival channel or the
    reverse unless the owner explicitly asks for a cross-niche analysis.
 

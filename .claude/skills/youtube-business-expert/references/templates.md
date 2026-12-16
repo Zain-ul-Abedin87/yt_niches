@@ -35,7 +35,8 @@ Evidence looked at: <evidence_inventory in words>, collected <dates>
 <2-4 sentences: what the stored evidence shows, and how strong it is>
 
 ## 2. Audience problem or interest
-- <problem, in viewers' words> (Q3, Q7)  or  "Hypothesis: no audience questions stored"
+- <problem the owner recorded, with its coverage status> (A1, A2), or a question viewers asked (Q3)
+  or "Hypothesis: no audience problems recorded and no questions shared"
 
 ## 3. Supporting evidence
 - V2: <title> (<channel>), <views> views, collected <date>, <url>
@@ -43,7 +44,7 @@ Evidence looked at: <evidence_inventory in words>, collected <dates>
 - External: <claim> — <primary source URL>, read <date>
 
 ## 4. Competitor content coverage
-<what the stored competitor videos cover (counts of items you can see), C1..., V...>
+<what the stored competitor videos cover (described, not counted), C1..., V...>
 
 ## 5. Market context
 <the search's market (regionCode/language) and what that does NOT prove: market targeting is not

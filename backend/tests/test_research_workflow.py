@@ -285,3 +285,24 @@ def test_mcp_emerging_says_new_is_not_growing(session, client, fake):
     assert all(i["observation_history"] == "one dated observation" for i in out["items"])
     bad = _call("list_emerging_channels", {"created_on_or_after": "16/12/2026"})
     assert bad.is_error and "YYYY-MM-DD" in str(bad.content)
+
+
+def test_acceptance_script_stages(session, client, fake):
+    import importlib.util
+    from pathlib import Path
+
+    from backend.app.services import groups as G
+    path = Path(__file__).resolve().parents[2] / "scripts" / "acceptance.py"
+    spec = importlib.util.spec_from_file_location("acceptance", path)
+    acc = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(acc)
+    w, t = _setup(session, client, fake)
+    rows = dict((r[0], r[1]) for r in acc.check_group(session, G.get_group(session, "firearms-survival")))
+    assert rows["3. Competitor research"] == "PASS" and rows["4. Audience problems"] == "NOT YET"
+    W.record_audience_problem(session, t.id, "Which scope fits", match_words="lever action")
+    W.save_brief(session, "firearms-survival", "Lever guns", report_markdown="V1", titles=_titles(["V1"]))
+    session.commit()
+    rows = dict((r[0], r[1]) for r in acc.check_group(session, G.get_group(session, "firearms-survival")))
+    assert rows["4. Audience problems"] == rows["6. Evidence brief"] == rows["7. Seven titles with hooks and angles"] == "PASS"
+    assert rows["8. Saved research reviewed by you"] == "NOT YET"
+    assert "FAIL" not in rows.values()
