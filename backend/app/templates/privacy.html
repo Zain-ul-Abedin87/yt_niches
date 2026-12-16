@@ -13,7 +13,8 @@
 <ul>
 <li><strong>Public YouTube data</strong>, through an API key and no Google login: titles, descriptions, IDs, publish dates, durations, thumbnail URLs, public subscriber, view and video counts of channels and videos, and the results of searches you enter. With the default settings it does not access YouTube Analytics, private videos or any account (no Google login).</li>
 <li><strong>Your own channels' analytics, only if you switch it on</strong> (<code>YTI_OWN_ANALYTICS_ENABLED</code>, off by default): after you sign in with Google for one of your own channels, it reads that channel's analytics and reports read-only (scopes <code>yt-analytics.readonly</code> and <code>youtube.readonly</code>; YouTube Analytics API and YouTube Reporting API). The sign-in token is kept per channel outside the database, encrypted with Windows DPAPI for your Windows account. This data is shown only to you, never mixed with other channels' public data, and deleted when you remove the channel's access. You can also revoke access any time at <a href="https://myaccount.google.com/permissions" rel="noopener">Google Account permissions</a>.</li>
-<li><strong>What you enter</strong>: channel profiles, classifications, research notes, saved searches and topics.</li>
+<li><strong>What you enter</strong>: channel profiles, classifications, research notes, audience problems, saved searches and topics.</li>
+<li><strong>Saved research briefs</strong>: reports and title ideas you ask Claude to save, with links to the videos they cite. They hold no YouTube titles or figures, and stay until you delete them.</li>
 <li><strong>The tool's own records</strong>: job history, API quota usage and log files (<code>logs\</code>, deleted after 30 days).</li>
 <li><strong>Your API key</strong>, in the <code>.env</code> file on this computer. It is never shown in the dashboard, logs or tool outputs.</li>
 </ul>
@@ -27,7 +28,7 @@
 <li>Data is used only to show research to the owner of this computer. Nothing is sold, and no advertising is shown or served.</li>
 <li><strong>Google/YouTube</strong> receives the API requests: your search words, channel and video IDs, and your API key.</li>
 <li><strong>Your browser</strong> loads video thumbnails directly from YouTube's image servers when a page shows them.</li>
-<li><strong>Anthropic (Claude)</strong>: only if you connect Claude Code to this tool's MCP server. Whatever the tools return (stored titles, raw figures, your notes) becomes part of your Claude conversation and is sent to Anthropic. That's off unless you register the server (docs/MCP_SETUP.md).</li>
+<li><strong>Anthropic (Claude)</strong>: only if you connect Claude Code to this tool's MCP server. Whatever the tools return becomes part of your Claude conversation and is sent to Anthropic: stored public titles and raw figures, your notes, audience problems and saved briefs, and, if own-channel analytics is switched on, your own channels' analytics figures. Comment text is not sent unless you set <code>YTI_MCP_SHARE_AUDIENCE_QUESTIONS=true</code>. Claude can save a research brief only if you set <code>YTI_MCP_ALLOW_WRITES=true</code>. All of this is off unless you register the server (docs/MCP_SETUP.md).</li>
 <li>No other third party receives data from this tool.</li>
 </ul>
 

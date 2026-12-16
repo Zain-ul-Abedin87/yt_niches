@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacy policy: YT Intelligence (personal research tool)</title>
+<style>body{font:16px/1.6 system-ui,sans-serif;max-width:46rem;margin:2rem auto;padding:0 1rem;color:#1d1d1f}h1{font-size:1.6rem}h2{font-size:1.15rem;margin-top:2rem}code{background:#f2f2f2;padding:0 .25rem}.muted{color:#666}</style>
+</head><body>
+<h1>Privacy policy: YT Intelligence</h1>
+<p class="muted">Version 2026-12-16. YT Intelligence is a personal research tool that one YouTube creator runs on their own computer for their own channels. It is not offered to anyone else. This page is the public copy of the policy shown inside the tool.</p>
+
+<h2>This tool uses YouTube API Services</h2>
+<p>It reads public data through the YouTube Data API v3. By using it you agree to be bound by the
+<a href="https://www.youtube.com/t/terms">YouTube Terms of Service</a>. Google's handling of data is described in the
+<a href="https://policies.google.com/privacy">Google Privacy Policy</a>.</p>
+
+<h2>What it accesses, collects and stores</h2>
+<ul>
+<li><strong>Public YouTube data</strong>, through an API key and no Google sign-in: titles, descriptions, IDs, publish dates, durations, thumbnail links, public subscriber, view and video counts of channels and videos, search results for searches the owner types, and public comments on chosen videos.</li>
+<li><strong>The owner's own channels' analytics, only if the owner switches it on</strong> (off by default): after the owner signs in with Google for one of their own channels, the tool reads that channel's analytics and reports read-only (scopes <code>yt-analytics.readonly</code> and <code>youtube.readonly</code>; YouTube Analytics API and YouTube Reporting API). The sign-in token is stored on the owner's computer, encrypted for the owner's Windows account. Access can be removed at any time at <a href="https://myaccount.google.com/permissions">Google Account permissions</a>, and the tool deletes that channel's analytics when access is removed.</li>
+<li><strong>What the owner enters</strong>: channel profiles, labels, research notes, audience problems, saved searches, topics and saved research briefs.</li>
+<li><strong>The tool's own records</strong>: job history, API quota use and log files.</li>
+</ul>
+<p>Everything is stored on the owner's computer in a local database file, log folder and backup folder. There is no server, no account system, no cookies and no analytics or tracking of any kind.</p>
+
+<h2>How long it keeps data</h2>
+<p>YouTube data is deleted or refreshed within 30 days, as the YouTube API Developer Policies require. The same rule is applied inside every backup each day, and the database file is compacted so deleted data can't be recovered. The owner's own notes, topics and saved briefs stay until the owner deletes them; they hold the owner's words plus YouTube video and channel IDs and links, not YouTube titles or figures.</p>
+
+<h2>How it uses and shares data</h2>
+<ul>
+<li>Data is used only to show research to the owner. Nothing is sold and no advertising is shown.</li>
+<li><strong>Google/YouTube</strong> receives the API requests: search words, channel and video IDs and the API key.</li>
+<li><strong>The owner's browser</strong> loads video thumbnails directly from YouTube's image servers.</li>
+<li><strong>Anthropic (Claude)</strong>: only if the owner connects the Claude AI assistant to the tool's local MCP server. Whatever the owner asks Claude to read (stored public titles and figures, the owner's notes and saved briefs, and, if own-channel analytics is switched on, the owner's own analytics figures) becomes part of the owner's Claude conversation and is sent to Anthropic. Comment text is not sent unless the owner turns that on.</li>
+<li>No other third party receives data from this tool.</li>
+</ul>
+
+<h2>Deleting data</h2>
+<p>The owner can delete the local database, backup and log folders at any time, which removes everything the tool stored. Anyone whose public YouTube data appears in the tool can ask for its removal using the contact below.</p>
+
+<h2>Contact</h2>
+<p>[FILL IN: a contact email address you are happy to publish]</p>
+</body></html>

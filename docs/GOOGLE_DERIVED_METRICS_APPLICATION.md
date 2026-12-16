@@ -111,6 +111,9 @@ once you're signed in or choose options; I did not see those and have not guesse
   > channels in my two niches.
 - "Who is your target audience?":
   > Only me. The tool runs on my own Windows PC and is not offered, sold or shared with anyone.
+  > I also use it with an AI assistant (Anthropic's Claude) on the same PC: a local server lets
+  > Claude read stored records when I ask it to, so those records are sent to Anthropic as part of
+  > my conversation. No other person or company gets access.
 - "How does your API Client monetize or generate revenue?":
   > It doesn't. There are no users, ads, subscriptions or sales. It supports my own channels' content
   > decisions.
@@ -178,7 +181,11 @@ once you're signed in or choose options; I did not see those and have not guesse
 > this tool, not a YouTube figure" and shown apart from raw API values. Titles, descriptions,
 > channel names and comment text would stay under the 30-day rule.
 >
-> **Users.** Only me. No monetisation, no third-party access, no ads.
+> **Users.** Only me. No monetisation, no ads, no other users. One processor: when I ask, my AI
+> assistant (Anthropic's Claude, through a local MCP server on my PC) reads stored records, so they are
+> sent to Anthropic inside my conversation. Comment text is not sent by default. If derived metrics are
+> approved, I will say whether Claude may receive them; until you tell me otherwise, I will keep them out
+> of what Claude receives.
 
 ### Section 6: Additional Evidence
 - "Architecture Diagram": export the diagram below as an image.
@@ -197,7 +204,8 @@ once you're signed in or choose options; I did not see those and have not guesse
  │   API key (.env) │        └──► SQLite file (local disk)      │
  │                  ▼              30-day deletion job          │
  └──────────── HTTPS ──► YouTube Data API v3 (public data) ─────┘
- No server, no other users, no export to third parties.
+ No server, no other users. One optional processor: Claude (Anthropic) via a local MCP
+ server, only when the owner registers it; it reads stored records on request.
 ```
 
 User flow: owner types a search or adds a channel → tool calls the API → raw values stored with
@@ -227,7 +235,9 @@ groups.
 | M7 | Long-term charts of raw statistics (up to 36 months) | stored stats | storage amendment (not a metric) | |
 
 Not requested: financial projections (category 2), sentiment (4), brand safety (6), anything about
-viewers' protected attributes, CTR/impression estimates, search-volume estimates.
+viewers' protected attributes, CTR/impression estimates, search-volume estimates. (Own-channel
+impressions and click-through rate, if I switch that feature on, are the values YouTube's Reporting API
+returns for my own channels, shown as returned; the tool does not estimate them for any channel.)
 
 ## 6. Data-retention plan
 
@@ -237,6 +247,7 @@ viewers' protected attributes, CTR/impression estimates, search-volume estimates
 | Derived metrics M1–M6 | not created | up to 36 months, recomputed from stored stats | amendment (F, D) |
 | Titles, descriptions, channel names, thumbnails URLs, comment text, search result titles | 30 days | 30 days (unchanged) | amendment keeps III.E.4 30-day rule (F, D) |
 | Owner's own notes, profiles, topics, groups | kept | kept (not API data) | |
+| Saved research briefs and owner-recorded audience problems | kept: own words plus video/channel IDs, links and collection dates; no titles or figures | same | IDs beyond 30 days: open question 10 |
 | Backups | follow the same rules; old backups are cleaned of expired API data | same, by category | P III.E.4 (backups are storage) |
 | Own-channel analytics (OAuth, YouTube Analytics + Reporting API; built, off by default) | not collected unless switched on | stored while needed; re-check authorization at least every 30 days; delete on revocation | P III.E.4.b ("Analytics, Reporting, and statistics data", authorized) |
 
@@ -315,7 +326,10 @@ After approval (before switching the flag on):
    firearms-related education" honestly.
 7. **AI assistant access.** The tool lets Claude (Anthropic) read stored API data through a local
    MCP server for my own research. No Google page addresses this (open question 12 in
-   `docs/POLICY_COMPLIANCE.md`). The app's `/privacy` page already discloses this; keep it in the public copy and disclose it if asked.
+   `docs/POLICY_COMPLIANCE.md`). The app's `/privacy` page and the public copy in `public_site/`
+   disclose it, and sections 3 and 4 now say it in the form itself, so the application doesn't claim
+   "no third-party access" anywhere. Saved research briefs (Claude's own words, evidence kept as IDs
+   and links) are kept beyond 30 days; that is the same question as pinned video IDs (question 10).
 8. **LLM processing of the submission.** Section 7 asks you to consent to Google processing the
    form with automated/LLM-based systems (F).
 9. **Rounded subscriber counts** make M1 coarse for small channels; that's a usefulness risk, not a
