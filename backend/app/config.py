@@ -62,6 +62,17 @@ class Settings(BaseSettings):
     # local server. Add your PC's LAN name/IP only if you open the dashboard from another device.
     allowed_hosts: str = "127.0.0.1,localhost,[::1]"
     log_level: str = "INFO"
+    # ---- Own-channel YouTube Analytics (private, OAuth; docs/OWN_ANALYTICS_SETUP.md) ----------
+    # Off by default. While False: no OAuth, no Analytics/Reporting API call, no token use.
+    own_analytics_enabled: bool = False
+    # Google "Desktop app" OAuth client JSON. Relative paths are under the repo root. Keep it in
+    # data/oauth/ (git-ignored, never in database backups or user-data exports).
+    own_analytics_client_secrets: str = "data/oauth/client_secret.json"
+    own_analytics_token_dir: str = "data/oauth"  # one token file per owned channel
+    own_analytics_default_days: int = Field(default=28, ge=1, le=365)
+    own_analytics_top_videos: int = Field(default=50, ge=1, le=200)  # Google's limit: 200
+    own_analytics_retention_videos: int = Field(default=5, ge=0, le=20)  # one API call each
+    own_analytics_auth_timeout_seconds: int = Field(default=300, ge=30, le=1800)
 
     # ---- Hardware profile: HP Victus 15-fa1xxx -------------------------------
     # i5-13420H (8 cores / 12 threads), 32 GB RAM, RTX 3050 Laptop 6 GB VRAM.

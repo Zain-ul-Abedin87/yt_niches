@@ -163,6 +163,106 @@ def _groups(args, settings, db_path) -> int:
     return 0
 
 
+# --- own analytics ---
+def _own_analytics_parser(sub) -> None:
+    oa = sub.add_parser("own-analytics", help="PRIVATE YouTube Analytics for your own channels (OAuth, read-only). "
+                                              "Off unless YTI_OWN_ANALYTICS_ENABLED=true")
+    osub = oa.add_subparsers(dest="oa_cmd", required=True)
+    osub.add_parser("status", help="Feature flag, client file, and each owned channel's authorization (no network)")
+    a = osub.add_parser("authorize", help="Authorize ONE owned channel in your browser (read-only scopes)")
+    a.add_argument("--channel", required=True, help="channel ID, profile key (e.g. futurestech) or @handle")
+    f = osub.add_parser("fetch", help="Verify authorization, then fetch analytics (all authorized channels by default)")
+    f.add_argument("--channel", action="append", help="limit to this channel (repeatable)")
+    f.add_argument("--days", type=int, help="days ending yesterday (UTC); default YTI_OWN_ANALYTICS_DEFAULT_DAYS")
+    v = osub.add_parser("verify", help="Re-check authorization now (Developer Policies III.E.4.b, every 30 days)")
+    v.add_argument("--channel", action="append")
+    r = osub.add_parser("revoke", help="Revoke at Google (flag on), delete the local token and all stored analytics")
+    r.add_argument("--channel", required=True)
+
+
+def _own_analytics(args, settings) -> int:
+    from .services.own_analytics import DISABLED_MESSAGE, OwnAnalyticsError
+    from .services.own_analytics import service as OS
+    from .services.own_analytics.store import show
+    from .services.own_analytics.token_store import TokenStore, client_secrets_path, dpapi_available
+
+    store = TokenStore.from_settings(settings)
+    if args.oa_cmd == "status":
+        print("Own-channel analytics (PRIVATE: your channels only, never mixed with competitor data)")
+        print(f"feature flag: {'ENABLED' if settings.own_analytics_enabled else 'disabled'}")
+        if not settings.own_analytics_enabled:
+            print(DISABLED_MESSAGE)
+        cs = client_secrets_path(settings)
+        print(f"OAuth client file: {cs} ({'found' if cs.exists() else 'missing'})")
+        print(f"token folder: {store.dir} (protection: {'Windows DPAPI' if dpapi_available() else 'file permissions only'})")
+        with session_scope() as s:
+            for st in OS.status(s, settings, store):
+                a = st.summary["authorization"]
+                run = st.summary["run"]
+                line = f"- {st.key} ({st.channel_id}, {st.niche or 'no niche'}): token file {'yes' if st.token_file else 'no'}"
+                if a:
+                    line += f"; authorization {a['status']}"
+                    if a["last_verified_at"]:
+                        line += f", last verified {a['last_verified_at']:%Y-%m-%d %H:%M} UTC"
+                    if a["reverify_by"]:
+                        line += f", data deleted unless verified again by {a['reverify_by']:%Y-%m-%d}"
+                    if a["last_error"]:
+                        line += f"; last error: {a['last_error'][:160]}"
+                else:
+                    line += "; never authorized"
+                if run:
+                    line += f"; latest data {run.start_date}..{run.end_date} ({run.status}, {st.summary['rows_stored']} rows)"
+                print(line)
+        return 0
+    if args.oa_cmd == "revoke":
+        deps = OS.default_deps(settings) if settings.own_analytics_enabled else OS.Deps(None, store)  # off: no network
+        try:
+            with session_scope() as s:
+                for m in OS.revoke_channel(s, settings, args.channel, deps):
+                    print(m)
+        finally:
+            if deps.http is not None:
+                deps.http.close()
+        return 0
+    if not settings.own_analytics_enabled:
+        print(DISABLED_MESSAGE, file=sys.stderr)
+        return 2
+    deps = OS.default_deps(settings)
+    try:
+        with session_scope() as s:
+            if args.oa_cmd == "authorize":
+                r = OS.authorize_channel(s, settings, args.channel, deps)
+                print(f"Authorized {r['key']} ({r['channel_id']}). Token stored with {r['token_protection']} protection.")
+                return 0
+            targets = args.channel or [st.channel_id for st in OS.status(s, settings, store) if st.token_file]
+            if not targets:
+                print("No owned channel is authorized yet. Run: own-analytics authorize --channel <id or key>")
+                return 1
+            failed = 0
+            for ch in targets:
+                try:
+                    if args.oa_cmd == "verify":
+                        r = OS.verify_channel(s, settings, ch, deps)
+                        print(f"{r['channel_id']}: still authorized (verified {r['verified_at']:%Y-%m-%d %H:%M} UTC); "
+                              f"rows of deleted videos removed: {r['rows_deleted']}")
+                    else:
+                        run = OS.fetch_channel(s, settings, ch, deps, days=args.days)
+                        print(f"{run.youtube_channel_id}: {run.status}, {run.start_date}..{run.end_date}")
+                        for name, m in json.loads(run.reports_json).items():
+                            detail = m.get("reason") or "; ".join(m.get("errors", [])) or f"{m.get('rows', 0)} rows"
+                            print(f"  {name}: {m['status']} ({detail[:200]})")
+                except OwnAnalyticsError as exc:
+                    failed += 1
+                    print(f"{ch}: {exc}", file=sys.stderr)
+            return 1 if failed else 0
+    except OwnAnalyticsError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    finally:
+        deps.http.close()
+# --- end own analytics ---
+
+
 def _main(argv: list[str] | None) -> int:
     parser = argparse.ArgumentParser(prog="yti")
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -287,6 +387,7 @@ def _main(argv: list[str] | None) -> int:
     srv.add_argument("--host", default="127.0.0.1")
     srv.add_argument("--port", type=int, default=8000)
     _phase_a_add_parsers(sub)  # --- phase A backend --- (commands defined at the end of this file)
+    _own_analytics_parser(sub)  # --- own analytics ---
     args = parser.parse_args(argv)
 
     settings = get_settings()
@@ -336,6 +437,8 @@ def _main(argv: list[str] | None) -> int:
     if args.cmd == "init-db":
         print("Database is at the latest migration.")
         return 0
+    if args.cmd == "own-analytics":  # --- own analytics ---
+        return _own_analytics(args, settings)
 
     if args.cmd in PHASE_A_COMMANDS:  # --- phase A backend ---
         return _phase_a_dispatch(args, settings, db_path)

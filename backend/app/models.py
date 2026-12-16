@@ -13,6 +13,7 @@ from sqlalchemy import (
     BigInteger,
     Boolean,
     Date,
+    Float,
     DateTime,
     ForeignKey,
     Index,
@@ -534,3 +535,68 @@ class ChannelLabel(Base):
     set_by: Mapped[str] = mapped_column(String(16), default="user")  # user | system | mcp
     reason: Mapped[str | None] = mapped_column(Text)
     set_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+# ---- Own-channel analytics (PRIVATE; YouTube Analytics API, OAuth) -------------------------
+# Authorized Data about the owner's own channels. Kept apart from every public table: no
+# foreign key to channels/videos, nothing here is read by public pages, reports, comparisons,
+# exports or MCP tools other than get_own_channel_analytics. Values are stored as the API returned
+# them; a metric the API did not return is NULL ("not available"), never 0. No derived figures.
+# Developer Policies III.E.4.b: kept only while the owner's authorization is re-verified at
+# least every 30 days (services/own_analytics/store.py purge_unverified). Tokens are NOT here:
+# they live in data/oauth/<channel_id>.json (services/own_analytics/token_store.py).
+
+OWN_AUTH_STATUSES = ("authorized", "revoked", "lost", "mismatch")
+
+
+class OwnChannelAuthorization(Base):
+    __tablename__ = "own_channel_authorizations"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    youtube_channel_id: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    status: Mapped[str] = mapped_column(String(16))  # authorized | revoked | lost | mismatch
+    scopes: Mapped[str | None] = mapped_column(String(512))
+    token_protection: Mapped[str | None] = mapped_column(String(16))  # dpapi | file-permissions
+    authorized_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_attempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_error: Mapped[str | None] = mapped_column(Text)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+
+class OwnAnalyticsRun(Base):
+    __tablename__ = "own_analytics_runs"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    youtube_channel_id: Mapped[str] = mapped_column(String(64), index=True)
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    start_date: Mapped[date] = mapped_column(Date)
+    end_date: Mapped[date] = mapped_column(Date)
+    status: Mapped[str] = mapped_column(String(16), default="running")  # running | succeeded | partial | failed
+    reports_json: Mapped[str | None] = mapped_column(Text)  # per report: status, rows, metrics, error/reason
+    error: Mapped[str | None] = mapped_column(Text)
+
+
+class OwnAnalyticsRow(Base):
+    """One row of one Analytics API report, raw. report: channel_daily | top_videos | traffic_sources |
+    search_terms | geography | retention. dim_value: the day, video ID, source type, search term or
+    country; dim2_value: retention's elapsedVideoTimeRatio."""
+
+    __tablename__ = "own_analytics_rows"
+    __table_args__ = (Index("ix_own_rows_run_report", "run_id", "report"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    run_id: Mapped[int] = mapped_column(ForeignKey("own_analytics_runs.id", ondelete="CASCADE"), index=True)
+    youtube_channel_id: Mapped[str] = mapped_column(String(64), index=True)
+    report: Mapped[str] = mapped_column(String(32))
+    dim_value: Mapped[str | None] = mapped_column(String(256))
+    dim2_value: Mapped[str | None] = mapped_column(String(64))
+    views: Mapped[float | None] = mapped_column(Float)
+    estimated_minutes_watched: Mapped[float | None] = mapped_column(Float)
+    average_view_duration: Mapped[float | None] = mapped_column(Float)
+    average_view_percentage: Mapped[float | None] = mapped_column(Float)
+    subscribers_gained: Mapped[float | None] = mapped_column(Float)
+    subscribers_lost: Mapped[float | None] = mapped_column(Float)
+    audience_watch_ratio: Mapped[float | None] = mapped_column(Float)
+    relative_retention_performance: Mapped[float | None] = mapped_column(Float)

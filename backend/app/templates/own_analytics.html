@@ -1,0 +1,26 @@
+{% extends "base.html" %}{% from "_ui.html" import page_head, badge %}
+{% block title %}My channels — private{% endblock %}{% block body %}
+{% call page_head("My channels — private", help, ("/my-channels", "Owned Channels")) %}{{ badge("PRIVATE", "warn", "Your own analytics. Not public data.") }}{% endcall %}
+<p class="msg warn">Private YouTube Analytics data for your own channels, fetched with your Google authorization. It is shown only on this page and is never compared with competitors, never used in reports and never exported. Values are YouTube's own figures as returned; "not available" means YouTube returned nothing for it, which is not the same as 0. No growth rates or other derived figures are calculated.</p>
+{% if not enabled %}
+<div class="empty"><strong>Own-channel analytics is disabled</strong><span>{{ disabled_message }}</span></div>
+{% else %}
+{% for sec in sections %}{% set st = sec.st %}{% set a = st.summary.authorization %}{% set run = st.summary.run %}
+<section class="panel"><div class="panel-h"><h2>{{ st.key }}</h2><span class="muted">{{ st.channel_id }}{% if st.niche %} · {{ st.niche }}{% endif %}</span></div>
+<p>{% if a %}Authorization: <strong>{{ a.status }}</strong>{% if a.last_verified_at %}, last verified {{ a.last_verified_at.strftime('%Y-%m-%d %H:%M') }} UTC{% endif %}{% if a.reverify_by %}. Stored data is deleted unless verified again by {{ a.reverify_by.strftime('%Y-%m-%d') }} (YouTube Developer Policies III.E.4.b).{% endif %}{% if a.last_error %}<br><span class="muted">Last problem: {{ a.last_error }}</span>{% endif %}
+{% else %}Not authorized. Run <code>.venv\Scripts\python -m backend.app.cli own-analytics authorize --channel {{ st.key }}</code>.{% endif %}</p>
+{% if run %}<p class="muted">Period {{ run.start_date }} to {{ run.end_date }} · fetched {{ run.started_at.strftime('%Y-%m-%d %H:%M') }} UTC · {{ run.status }}</p>
+{% for name, rep in sec.data.items() %}
+<h3>{{ name.replace('_', ' ') }}</h3>
+{% if rep.status == 'unavailable' %}<p class="muted">Not available: {{ rep.reason }}</p>
+{% elif rep.status == 'failed' %}<p class="muted">Not available this time: {{ (rep.errors or [])|join('; ') }}</p>
+{% elif not rep.rows %}<p class="muted">YouTube returned no rows for this period.</p>
+{% else %}<div class="tbl"><table><tr><th>{{ 'Video' if name in ('top_videos','retention') else 'Item' }}</th>{% if name == 'retention' %}<th>Elapsed ratio</th>{% endif %}{% for m in rep.metrics %}<th class="num">{{ metric_labels.get(m, m) }}</th>{% endfor %}</tr>
+{% for r in rep.rows %}<tr><td>{% if name in ('top_videos','retention') %}<a href="https://www.youtube.com/watch?v={{ r.dimension }}" rel="noopener">{{ r.dimension }}</a>{% else %}{{ r.dimension or 'not available' }}{% endif %}</td>{% if name == 'retention' %}<td>{{ r.elapsed_ratio }}</td>{% endif %}{% for m in rep.metrics %}<td class="num">{{ show(r[m]) }}</td>{% endfor %}</tr>{% endfor %}
+</table></div>{% endif %}
+{% endfor %}
+{% else %}<p class="muted">No analytics stored. Run <code>.venv\Scripts\python -m backend.app.cli own-analytics fetch --channel {{ st.key }}</code>.</p>{% endif %}
+</section>
+{% endfor %}
+{% endif %}
+{% endblock %}

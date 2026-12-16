@@ -1386,3 +1386,32 @@ def audience_page(request: Request, session: Session = Depends(get_session)):
     return _page(request, "audience.html", {"sections": questions_by_group(session, grp),
                                             "comment_link": comment_link,
                                             "questions_on": get_settings().audience_questions_enabled}, session)
+
+
+# --- own analytics --- PRIVATE page: the owner's own YouTube Analytics (OAuth). Kept on its own URL,
+# never linked into competitor pages, comparisons or reports. Reads stored data only (no network).
+@router.get("/my-channels/private", response_class=HTMLResponse)
+def own_analytics_page(request: Request, session: Session = Depends(get_session)):
+    from .services.own_analytics import DISABLED_MESSAGE
+    from .services.own_analytics import service as OAS
+    from .services.own_analytics import store as OAST
+    settings = get_settings()
+    sections = []
+    if settings.own_analytics_enabled:
+        for st in OAS.status(session, settings):
+            run = st.summary["run"]
+            sections.append({"st": st, "data": OAST.run_data(session, run, max_rows=1000) if run else {}})
+    return _page(request, "own_analytics.html", {
+        "enabled": settings.own_analytics_enabled, "disabled_message": DISABLED_MESSAGE, "sections": sections,
+        "show": OAST.show, "metric_labels": OWN_METRIC_LABELS,
+        "help": "PRIVATE: YouTube Analytics for your own channels only. Not public data; never mixed with competitors.",
+    }, session)
+
+
+OWN_METRIC_LABELS = {
+    "views": "Views", "estimatedMinutesWatched": "Watch time (minutes)", "averageViewDuration": "Avg view duration (s)",
+    "averageViewPercentage": "Avg % viewed", "subscribersGained": "Subscribers gained",
+    "subscribersLost": "Subscribers lost", "audienceWatchRatio": "Audience watch ratio",
+    "relativeRetentionPerformance": "Relative retention",
+}
+# --- end own analytics ---

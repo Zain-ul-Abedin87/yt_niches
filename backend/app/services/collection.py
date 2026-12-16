@@ -167,6 +167,9 @@ def enforce_retention(session: Session, retention_days: int) -> dict[str, int]:
     # Job records can quote channel titles in error messages.
     out["old_jobs_deleted"] = session.execute(
         delete(ResearchJob).where(ResearchJob.started_at < cutoff, ResearchJob.status != "running").execution_options(synchronize_session="fetch")).rowcount or 0
+    # --- own analytics --- Authorized Data: Developer Policies III.E.4.b (re-verify every 30 days)
+    from .own_analytics.store import purge_unverified
+    out.update(purge_unverified(session))
     return out
 
 
