@@ -19,8 +19,12 @@ column says so.
 - 16 Dec, commit 6afbfe8, Python 3.12.10: packages and doctor PASS; pytest 429 passed, 1 skipped; backup then
   migration to `c2e4a6b8d0f1`; restore-test PASS; acceptance on a copy: technology stages 0-2 PASS,
   firearms-survival stages 0-1 PASS, the rest NOT YET; `providers` OK.
+- 16 Dec, `validate.ps1` read-only runs on 6830138, 0294bbe and 5dcf255: setup and flags, restore-test,
+  migration rehearsal on a copy, export v2, dry-run import, 24 pages, database unchanged all PASS. pytest went
+  from 22 failed (6830138) to 1 failed (5dcf255, a test-helper encoding issue fixed after it). Zero failures
+  on Windows: **not yet shown**. The table in REMAINING_WORK_PLAN.md section 2 has each run.
 - Live check Day 1: run on your PC earlier (you asked to keep its state). **Day 2: not run.**
-- **Not run yet:** pytest on the newest commit, migration to `d4f6a8c0e2b3`, the manual daily run, Task
+- **Not run yet:** pytest on the newest commit with zero failures, migration to `d4f6a8c0e2b3`, the manual daily run, Task
   Scheduler, MCP inside Claude on Windows, a look at the pages in your browser, own-analytics sign-in.
 
 ## Matrix

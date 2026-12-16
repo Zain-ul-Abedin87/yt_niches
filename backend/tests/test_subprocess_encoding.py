@@ -42,10 +42,70 @@ def test_child_writes_utf8_bytes_and_cp1252_decoding_would_break_them():
     assert "AT · de" in run_utf8([sys.executable, "-c", code]).stdout
 
 
-def test_strict_decoding_still_raises_on_bad_bytes():
-    code = "import sys; sys.stdout.buffer.write(b'\\xff\\xfe bad'); sys.stdout.flush()"
+def _py(code: str) -> list[str]:
+    return [sys.executable, "-c", code]
+
+
+@pytest.mark.parametrize("stream", ["stdout", "stderr"])
+def test_bad_bytes_raise_to_the_caller(stream):
+    # Windows run of 5dcf255: with text=True the error was raised in subprocess's reader thread,
+    # so pytest.raises saw nothing. Bytes are now decoded in the calling thread.
+    code = f"import sys; sys.{stream}.buffer.write(b'\\xff\\xfe bad'); sys.{stream}.flush()"
     with pytest.raises(UnicodeDecodeError):
-        run_utf8([sys.executable, "-c", code])
+        run_utf8(_py(code))
+
+
+def test_no_reader_thread_exception(recwarn):
+    import threading
+    seen = []
+    old_hook = threading.excepthook
+    threading.excepthook = lambda args: seen.append(args.exc_type)
+    try:
+        with pytest.raises(UnicodeDecodeError):
+            run_utf8(_py("import sys; sys.stdout.buffer.write(b'\\xff'); sys.stderr.buffer.write(b'\\xff')"))
+    finally:
+        threading.excepthook = old_hook
+    assert seen == []
+
+
+def test_valid_unicode_both_streams():
+    r = run_utf8(_py("import sys; print('AT \\u00b7 de \\u00e4\\u00f6\\u00fc \\U0001f3a3'); "
+                     "print('fehler \\u00b7 \\u00df', file=sys.stderr)"))
+    assert r.returncode == 0
+    assert r.stdout == "AT \u00b7 de \u00e4\u00f6\u00fc \U0001f3a3\n"
+    assert r.stderr == "fehler \u00b7 \u00df\n"
+
+
+def test_empty_output_is_empty_text():
+    r = run_utf8(_py("pass"))
+    assert (r.returncode, r.stdout, r.stderr) == (0, "", "")
+    assert isinstance(r.stdout, str) and isinstance(r.stderr, str)
+
+
+def test_crlf_and_cr_become_lf_like_text_mode():
+    code = "import sys; sys.stdout.buffer.write(b'a\\r\\nb\\rc\\n'); sys.stderr.buffer.write(b'x\\r\\ny')"
+    r = run_utf8(_py(code))
+    assert r.stdout == "a\nb\nc\n" and r.stderr == "x\ny"
+
+
+def test_nonzero_exit_code_and_output_kept():
+    r = run_utf8(_py("import sys; print('out \\u00b7'); print('err \\u00b7', file=sys.stderr); sys.exit(3)"))
+    assert r.returncode == 3 and r.stdout == "out \u00b7\n" and r.stderr == "err \u00b7\n"
+    assert isinstance(r, subprocess.CompletedProcess) and r.args[0] == sys.executable
+
+
+def test_timeout_still_raises():
+    with pytest.raises(subprocess.TimeoutExpired):
+        run_utf8(_py("import time; time.sleep(30)"), timeout=1)
+
+
+def test_cwd_and_env_are_passed(tmp_path):
+    r = run_utf8(_py("import os; print(os.getcwd()); print(os.environ['YTI_ENC_PROBE']); "
+                     "print(os.environ['PYTHONIOENCODING'])"),
+                 cwd=tmp_path, env=dict(os.environ, YTI_ENC_PROBE="probe \u00b7"))
+    lines = r.stdout.splitlines()
+    assert Path(lines[0]).resolve() == tmp_path.resolve()
+    assert lines[1:] == ["probe \u00b7", "utf-8"]
 
 
 def _text_calls_without_encoding(path: Path) -> list[int]:
@@ -62,6 +122,15 @@ def _text_calls_without_encoding(path: Path) -> list[int]:
         if texty and "encoding" not in kws:
             bad.append(node.lineno)
     return bad
+
+
+def test_helper_does_not_decode_inside_subprocess():
+    """The helper must capture bytes: text=True would move decoding back into the reader threads."""
+    helper = TESTS / "subprocess_utf8.py"
+    calls = [n for n in ast.walk(ast.parse(helper.read_text(encoding="utf-8")))
+             if isinstance(n, ast.Call) and getattr(n.func, "attr", "") == "run"]
+    assert calls and all({k.arg for k in c.keywords}.isdisjoint({"text", "encoding", "universal_newlines", "errors"})
+                         for c in calls)
 
 
 def test_every_test_subprocess_that_reads_text_names_its_encoding():

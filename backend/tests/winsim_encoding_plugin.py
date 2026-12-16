@@ -2,7 +2,11 @@
 
 On Windows, subprocess.run(text=True) with no encoding decodes with the ANSI code page, usually cp1252.
 This plugin makes that the default here too, so a test that forgets an explicit encoding fails on any
-platform exactly as it would on Windows. Calls that pass an encoding are left alone.
+platform as it would on Windows. Calls that pass an encoding are left alone.
+
+Limits: it only changes the default code page. It does not reproduce Windows' reader threads in
+subprocess (where text decoding happens on Windows), console code pages or file locking, so a pass
+here is not a Windows result.
 """
 import subprocess
 
