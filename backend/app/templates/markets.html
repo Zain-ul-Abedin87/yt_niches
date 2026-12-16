@@ -1,16 +1,14 @@
-{% extends "base.html" %}{% from "_macros.html" import dt %}{% block title %}{{ cmp.query_text }} by market{% endblock %}{% block body %}
-<p><a href="/keywords">← Keyword Research</a></p>
-<h1>"{{ cmp.query_text }}" across markets</h1>
-{% if help %}<p class="help">{{ help }}</p>{% endif %}
+{% extends "base.html" %}{% from "_macros.html" import dt %}{% from "_ui.html" import icon, badge, page_head, panel_head, empty %}{% block title %}{{ cmp.query_text }} by market{% endblock %}{% block body %}
+{% call page_head('"' ~ cmp.query_text ~ '" across markets', help, ("/keywords", "Keyword Research")) %}{% endcall %}
 <p class="muted">Language {{ cmp.language or "any" }} · {{ cmp.markets|length }} market(s). Each market is its own stored search, run with YouTube's regionCode filter. Running all of them costs {{ cost }}.</p>
-<p class="msg">This page shows what YouTube's search returned in each market on its latest run, in the order the API returned it. It is not a ranking, a demand estimate or search volume, and YouTube's regionCode filter is not the same as where viewers live.</p>
+<p class="msg">{{ icon('alert') }}<span>This page shows what YouTube's search returned in each market on its latest run, in the order the API returned it. It is not a ranking, a demand estimate or search volume, and YouTube's regionCode filter is not the same as where viewers live.</span></p>
 <form method="post" action="/ui/queries/markets/run" class="row"><input type="hidden" name="text" value="{{ cmp.query_text }}"><input type="hidden" name="lang" value="{{ cmp.language or '' }}">
 <button>Run markets not run in the last 20 h</button><button name="force" value="1">Run all markets now ({{ cost }})</button></form>
 
 <h2>Channels returned, by market</h2>
 <p class="muted">Sorted by channel name. A cell shows the position in that market's latest run; blank means the channel was not in those results (or the market has not run).</p>
 <div class="tbl"><table><tr><th>Channel</th>{% for m in cmp.markets %}<th class="num" title="{{ market_name(m.market) }}">{{ m.market }}</th>{% endfor %}</tr>
-{% for cid, c, where in cmp.presence_rows() %}<tr><td>{% if c %}<a href="/channels/{{ c.id }}">{{ c.title }}</a> <span class="tag">{{ c.tracking_status }}</span>{% else %}{{ cid }}{% endif %}</td>
+{% for cid, c, where in cmp.presence_rows() %}<tr><td>{% if c %}<a href="/channels/{{ c.id }}">{{ c.title }}</a> {{ badge(c.tracking_status, "muted") }}{% else %}{{ cid }}{% endif %}</td>
 {% for m in cmp.markets %}<td class="num">{{ where.get(m.market, "") }}</td>{% endfor %}</tr>
 {% else %}<tr><td colspan="{{ cmp.markets|length + 1 }}" class="muted">No results yet. Run the markets above.</td></tr>{% endfor %}</table></div>
 

@@ -26,7 +26,7 @@ import logging
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
 
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from ..collectors.quota import QuotaBudgetExceeded, QuotaExhaustedByGoogle
@@ -458,6 +458,12 @@ def evidence_statement(ch: Channel, observations: list[ChannelSnapshot]) -> str:
 HISTORY_FILTERS = ("none", "single", "multiple")
 
 
+# Orders the Emerging list may use: our own record date, the title, or YouTube's own creation date.
+# Not by subscriber, view or video counts (POLICY_COMPLIANCE.md, "Display order").
+EMERGING_SORTS = {"found": "First found (newest first)", "title": "Title (A to Z)",
+                  "created": "Channel created (newest first)"}
+
+
 def list_emerging(
     session: Session, *, niche: str | None = None, status: str | None = None,
     created_on_or_after: date | None = None, uploaded_on_or_after: date | None = None,
@@ -465,7 +471,8 @@ def list_emerging(
     label: str | None = None, classification: str | None = None, candidate_niche: str | None = None,
     discovered_on_or_after: date | None = None, discovered_on_or_before: date | None = None,
     subscribers_min: int | None = None, subscribers_max: int | None = None, history: str | None = None,
-    limit: int | None = None, offset: int = 0,
+    limit: int | None = None, offset: int = 0, videos_min: int | None = None, videos_max: int | None = None,
+    hidden_subscribers: str | None = None, sort: str = "found",
 ) -> list[EmergingView]:
     """Channels that came from discovery. Filters use values the user picks; no thresholds of our own.
     Order: newest discovery first (our own record), then title.
@@ -474,7 +481,13 @@ def list_emerging(
     channels found by that group's searches that the owner hasn't put in any group. A channel the
     owner assigned to another group stays out. None = all research.
     subscribers_min/max: the user's own range, compared with the latest raw value (hidden counts never match).
-    history: none / single / multiple dated observations stored (no number is derived from them)."""
+    history: none / single / multiple dated observations stored (no number is derived from them).
+    hidden_subscribers: channels whose owner hides the subscriber count. "include" keeps them even when a
+    subscriber range is set (they can't be compared, and are never treated as 0); "exclude" leaves them out;
+    "only" shows just them. None: the old rule (a subscriber range leaves them out, no range keeps them).
+    videos_min/max: the user's own range, compared with the latest raw videoCount (unknown never matches).
+    sort: one of EMERGING_SORTS: "found" (our own discovery date, newest first, the default), "title",
+    or "created" (YouTube's own channel creation date, newest first). Never by a YouTube count."""
     from .groups import labels_of, links_of, market_context, resolve_scope, review_stage, shown_labels
     from ..models import ChannelReviewEvent
     grp = resolve_scope(session, group) if not hasattr(group, "slug") else group
@@ -519,7 +532,12 @@ def list_emerging(
             stmt = stmt.where(exists().where(and_(ChannelGroupLink.channel_id == Channel.id, ChannelGroupLink.role == role)))
         elif label != "growth_status_unknown":  # true for every channel while derived metrics are off
             stmt = stmt.where(exists().where(and_(ChannelLabel.channel_id == Channel.id, ChannelLabel.label == label)))
-    stmt = stmt.order_by(Channel.discovered_at.desc(), Channel.title)
+    if sort == "title":
+        stmt = stmt.order_by(func.lower(Channel.title), Channel.id)
+    elif sort == "created":
+        stmt = stmt.order_by(Channel.channel_created_at.is_(None), Channel.channel_created_at.desc(), Channel.title)
+    else:
+        stmt = stmt.order_by(Channel.discovered_at.desc(), Channel.title)
     chans = list(session.scalars(stmt))
     links = links_of(session, [c.id for c in chans])
     labels = labels_of(session, [c.id for c in chans])
@@ -527,10 +545,20 @@ def list_emerging(
     for ch in chans:
         obs = list(ch.snapshots)
         latest = obs[-1] if obs else None
+        hidden = latest is not None and bool(latest.subscriber_count_hidden)
+        if hidden_subscribers == "exclude" and hidden or hidden_subscribers == "only" and not hidden:
+            continue
         if subscribers_min is not None or subscribers_max is not None:
-            subs = None if latest is None or latest.subscriber_count_hidden else latest.subscriber_count
-            if subs is None or (subscribers_min is not None and subs < subscribers_min) or (
+            subs = None if latest is None or hidden else latest.subscriber_count
+            if hidden and hidden_subscribers in ("include", "only"):
+                pass
+            elif subs is None or (subscribers_min is not None and subs < subscribers_min) or (
                     subscribers_max is not None and subs > subscribers_max):
+                continue
+        if videos_min is not None or videos_max is not None:
+            vc = latest.video_count if latest is not None else None
+            if vc is None or (videos_min is not None and vc < videos_min) or (
+                    videos_max is not None and vc > videos_max):
                 continue
         if history == "none" and obs or history == "single" and len(obs) != 1 or history == "multiple" and len(obs) < 2:
             continue

@@ -1,11 +1,9 @@
-{% extends "base.html" %}{% from "_macros.html" import dt, dur, n, note_form, notes_list %}{% block title %}{{ t.title }}{% endblock %}{% block body %}
-<p><a href="/topics">← Topics</a> · <a href="/topics/gaps">Coverage of all open topics</a></p>
-<h1>{{ t.title }}</h1>
-{% if help %}<p class="help">{{ help }}</p>{% endif %}
+{% extends "base.html" %}{% from "_macros.html" import dt, dur, n, note_form, notes_list %}{% from "_ui.html" import icon, badge, page_head, panel_head, empty %}{% block title %}{{ t.title }}{% endblock %}{% block body %}
+{% call page_head(t.title, help, ("/topics", "Topics")) %}<a class="btn" href="/topics/gaps">{{ icon('bulb') }} Coverage of all open topics</a>{% endcall %}
 {% if t.description %}<p>{{ t.description }}</p>{% endif %}
 <div class="row">
 {% if n_searches %}<form method="post" action="/ui/topics/{{ t.id }}/run"><button>Run all {{ n_searches }} searches ({{ n_searches }} search unit{{ "s" if n_searches != 1 }})</button></form>{% endif %}
-<form method="post" action="/ui/topics/{{ t.id }}/brief"><button>Build research brief</button></form></div>
+<form method="post" action="/ui/topics/{{ t.id }}/brief"><button class="primary">{{ icon('file') }} Build research brief</button></form></div>
 <p class="muted">"Run all" skips any search that already ran in the last 20 hours, so it doesn't spend twice. Each search's own button below runs it again regardless.</p>
 
 <h2>Searches in this topic</h2>
@@ -34,7 +32,7 @@
 {% else %}<p><strong>None of your stored uploads contain all of these words.</strong></p>{% endif %}
 <p class="muted">A plain word match on titles and descriptions of your channels' uploads that this tool has stored (the last 30 days of collection). It doesn't judge what a video is about.</p></div>
 </div></div>
-{% else %}<p class="muted">No searches yet. Add one above.</p>{% endfor %}
+{% else %}{{ empty("No searches yet.", "Add one above.") }}{% endfor %}
 
 <h2>Pinned evidence</h2>
 <form method="post" action="/ui/topics/{{ t.id }}/pin" class="row card">
@@ -44,7 +42,7 @@
 <div class="tbl"><table><tr><th>Pinned</th><th>Item</th><th>Raw figures</th><th>Your note</th><th></th></tr>
 {% for p in pinned %}{% set ev = p.evidence %}<tr><td>{{ dt(ev.added_at) }}</td>
 <td>{% if ev.kind == "video" %}<a href="https://www.youtube.com/watch?v={{ ev.youtube_id }}" rel="noopener">{{ p.video.title if p.video else ev.youtube_id }}</a>{% if p.channel %}<br><span class="muted">{{ p.channel.title }}</span>{% endif %}
-{% else %}{% if p.channel %}<a href="/channels/{{ p.channel.id }}">{{ p.channel.title }}</a>{% else %}<a href="https://www.youtube.com/channel/{{ ev.youtube_id }}" rel="noopener">{{ ev.youtube_id }}</a>{% endif %} <span class="tag">channel</span>{% endif %}
+{% else %}{% if p.channel %}<a href="/channels/{{ p.channel.id }}">{{ p.channel.title }}</a>{% else %}<a href="https://www.youtube.com/channel/{{ ev.youtube_id }}" rel="noopener">{{ ev.youtube_id }}</a>{% endif %} {{ badge("channel", "muted") }}{% endif %}
 {% if (ev.kind == "video" and not p.video) or (ev.kind == "channel" and not p.channel) %}<br><span class="muted">details not stored (not collected yet, or deleted after 30 days)</span>{% endif %}</td>
 <td>{% if p.video_snapshot %}{{ n(p.video_snapshot.view_count) }} views · {{ n(p.video_snapshot.like_count) }} likes · {{ n(p.video_snapshot.comment_count) }} comments<br><span class="muted">collected {{ dt(p.video_snapshot.collected_at) }}</span>
 {% elif p.channel_snapshot %}{{ "hidden" if p.channel_snapshot.subscriber_count_hidden else n(p.channel_snapshot.subscriber_count) }} subscribers · {{ n(p.channel_snapshot.view_count) }} views<br><span class="muted">collected {{ dt(p.channel_snapshot.collected_at) }}</span>{% else %}—{% endif %}</td>

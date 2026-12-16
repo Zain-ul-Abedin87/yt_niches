@@ -20,7 +20,7 @@
 <select id="group-select" name="group" onchange="this.form.submit()" title="Pages show this group only. All research keeps groups apart and never adds them together.">
 <option value="all" {{ 'selected' if not current_group else '' }}>All research (each group kept apart)</option>
 {% for g in groups %}<option value="{{ g.slug }}" {{ 'selected' if current_group and current_group.id == g.id else '' }}>{{ g.name }}</option>{% endfor %}
-</select><input type="hidden" name="back" value="{{ path }}"><noscript><button>Show</button></noscript></form>
+</select><input type="hidden" name="back" value="{{ here or path }}"><noscript><button>Show</button></noscript></form>
 <form method="get" action="/search" class="search" role="search" id="top-search">{{ icon('search') }}<label class="sr-only" for="q">Search stored research</label>
 <input id="q" name="q" type="search" placeholder="Search channels, topics, searches, videos" value="{{ search_q or '' }}" autocomplete="off"></form>
 <span class="spacer"></span>
@@ -28,9 +28,23 @@
 <a class="icon-btn" href="/#alerts" title="{{ 'Unread alerts' if has_unread else 'Alerts' }}" aria-label="{{ 'Alerts, some unread' if has_unread else 'Alerts' }}">{{ icon('bell') }}{% if has_unread %}<span class="pip"></span>{% endif %}</a>
 <button type="button" class="icon-btn" data-theme-toggle aria-label="Switch between light and dark" title="Light or dark">{{ icon('moon') }}</button>
 </header>
+<div class="subbar">
 <p class="scope-note">{% if current_group %}Showing <strong>{{ current_group.name }}</strong> only.{% else %}All research: groups are shown side by side, never added together.{% endif %}</p>
+{% if datebar %}<form method="get" action="{{ path }}" class="datebar" aria-label="Date range">{{ icon('clock') }}
+<span class="lbl">{{ datebar.label }}</span>
+{% for k, v in datebar.hidden %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+<label><span class="sr-only">{{ datebar.label }} from</span><input type="date" name="from" value="{{ datebar['from'].isoformat() if datebar['from'] else '' }}" aria-label="{{ datebar.label }} from"></label>
+<span class="muted">to</span>
+<label><span class="sr-only">{{ datebar.label }} to</span><input type="date" name="to" value="{{ datebar['to'].isoformat() if datebar['to'] else '' }}" aria-label="{{ datebar.label }} to"></label>
+<button class="sm">Apply</button>
+{% for n, href in datebar.presets %}<a class="btn sm ghost" href="{{ href }}">Last {{ n }} days</a>{% endfor %}
+{% if datebar.active %}<a class="btn sm ghost" href="{{ datebar.clear }}" data-date-clear>Any date</a>{% endif %}
+</form>{% endif %}
+</div>
 <main class="content" id="content">
 {% if msg %}<p class="msg" role="status">{{ icon('check') }}<span>{{ msg }}</span></p>{% endif %}
+{% if datebar and datebar.error %}<p class="msg bad" role="alert">{{ icon('alert') }}<span>{{ datebar.error }}</span></p>{% endif %}
+{% if datebar and datebar.active %}<p class="msg info date-note">{{ icon('clock') }}<span>{{ datebar.label }} date{% if datebar['from'] %} from {{ datebar['from'].isoformat() }}{% endif %}{% if datebar['to'] %} to {{ datebar['to'].isoformat() }}{% endif %} (UTC days, both included). <a href="{{ datebar.clear }}">Show any date</a></span></p>{% endif %}
 {% if not has_key %}<p class="msg warn">{{ icon('alert') }}<span>No YouTube API key yet, so the app can show stored data but can't fetch anything new. <a href="/start">See Start here</a> for the 2-minute fix.</span></p>{% endif %}
 {% block body %}{% endblock %}
 <footer class="foot">

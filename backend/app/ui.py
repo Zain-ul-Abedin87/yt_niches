@@ -31,7 +31,7 @@ from .models import (
 )
 from .services.discovery import (
     SCHEDULES, InvalidQuery, add_query, check_featured_channels, evidence_statement, featured_by, featured_rows,
-    hits_for_query, latest_featured_check, list_emerging, niche_names, run_discovery, search_stored_videos,
+    EMERGING_SORTS, hits_for_query, latest_featured_check, list_emerging, niche_names, run_discovery, search_stored_videos,
 )
 from .services.charts import channel_charts
 from .services import groups as G
@@ -83,7 +83,7 @@ NAV_ICONS = {
     "/saved": "bookmark", "/creative": "palette", "/automation": "play", "/quota": "gauge", "/settings": "settings",
 }
 # Changes when the stylesheet or script changes, so browsers fetch the new files.
-ASSET_VERSION = "p3-2"
+ASSET_VERSION = "p3-3"
 NAV = [item for _, items in NAV_GROUPS for item in items]
 # One plain line at the top of each page: what it shows and what to do there.
 PAGE_HELP = {
@@ -246,7 +246,8 @@ def _page(request: Request, template: str, ctx: dict, session: Session) -> HTMLR
             "review_count": _review_count(session, cur),
             "help": page_help(request.url.path), "path": request.url.path, "msg": request.query_params.get("msg"),
             "labels": LABELS, "has_key": bool(get_settings().youtube_api_key), "has_unread": unread is not None,
-            "db_path": _db_path(session), "page_help_all": PAGE_HELP}
+            "db_path": _db_path(session), "page_help_all": PAGE_HELP, "here": _here(request),
+            "datebar": _datebar(request)}
     return templates.TemplateResponse(request, template, base | ctx)
 
 
@@ -284,6 +285,73 @@ def _date(value: str) -> date | None:
 def _opt(v: str) -> str | None:
     v = (v or "").strip()
     return v or None
+
+
+# ---- date range (top bar) -------------------------------------------------------
+# Pages that show dated rows get a From/To filter in the top bar. GET params ?from=YYYY-MM-DD&to=YYYY-MM-DD,
+# applied by the server to the one date column named here, and kept when the research group changes.
+DATED_PAGES = {
+    "/emerging": "First found", "/videos": "Published", "/trends": "Published", "/saved": "Saved",
+    "/reports": "Created", "/automation": "Job started", "/quota": "Quota day",
+}
+DATE_PRESETS = (7, 30)
+
+
+def _date_range(request: Request) -> dict:
+    """The From/To dates typed in the top bar (UTC calendar days, both ends included).
+    A bad date is reported and ignored, never guessed; From after To swaps nothing and is reported."""
+    raw_from = (request.query_params.get("from") or "").strip()[:10]
+    raw_to = (request.query_params.get("to") or "").strip()[:10]
+    start, end, error = _date(raw_from), _date(raw_to), None
+    if raw_from and start is None or raw_to and end is None:
+        error = "Dates must look like 2026-12-01. The bad one was ignored."
+    if start and end and start > end:
+        error, start, end = "The From date is after the To date, so no date filter was applied.", None, None
+    return {"from": start, "to": end, "error": error, "raw_from": raw_from, "raw_to": raw_to,
+            "active": bool(start or end)}
+
+
+def _in_range(column, rng: dict, is_date: bool = False):
+    """SQL conditions for one date or datetime column (UTC); empty list when no range is set."""
+    from datetime import datetime, timezone
+    conds = []
+    if rng.get("from"):
+        conds.append(column >= (rng["from"] if is_date else
+                                datetime.combine(rng["from"], datetime.min.time(), tzinfo=timezone.utc)))
+    if rng.get("to"):
+        conds.append(column <= rng["to"] if is_date else
+                     column < datetime.combine(rng["to"] + timedelta(days=1), datetime.min.time(), tzinfo=timezone.utc))
+    return conds
+
+
+def _dt_in_range(value, rng: dict) -> bool:
+    """Python check of one stored datetime against the range (None never matches a set range)."""
+    if not rng.get("active"):
+        return True
+    if value is None:
+        return False
+    d = value.date()
+    return (not rng.get("from") or d >= rng["from"]) and (not rng.get("to") or d <= rng["to"])
+
+
+def _here(request: Request) -> str:
+    """This page's address without group/msg/page, so switching group keeps the other filters."""
+    keep = [(k, v) for k, v in request.query_params.multi_items() if k not in ("group", "msg", "page")]
+    return request.url.path + ("?" + urlencode(keep) if keep else "")
+
+
+def _datebar(request: Request) -> dict | None:
+    path = request.url.path
+    if path not in DATED_PAGES:
+        return None
+    rng = _date_range(request)
+    today = utcnow().date()
+    hidden = [(k, v) for k, v in request.query_params.multi_items() if k not in ("from", "to", "msg", "page")]
+    base = [(k, v) for k, v in hidden if k != "group"]
+    presets = [(n, path + "?" + urlencode(base + [("from", (today - timedelta(days=n - 1)).isoformat()),
+                                                  ("to", today.isoformat())])) for n in DATE_PRESETS]
+    clear = path + ("?" + urlencode(base) if base else "")
+    return rng | {"label": DATED_PAGES[path], "hidden": hidden, "presets": presets, "clear": clear}
 
 
 router = APIRouter()
@@ -548,25 +616,55 @@ def compare(request: Request, ids: list[str] = Query(default=[]), uploads: int =
         "n_uploads": max((len(c.uploads) for c in cols), default=0)}, session)
 
 
+HIDDEN_CHOICES = {"include": "Include channels that hide it", "exclude": "Leave them out",
+                  "only": "Only channels that hide it"}
+
+
+def _range(lo: str, hi: str, label: str, errors: list) -> tuple[int | None, int | None]:
+    """A min/max pair of whole numbers typed by the user. Bad input is reported, not guessed."""
+    out = []
+    for value, end in ((lo, "from"), (hi, "to")):
+        try:
+            n = _opt_int((value or "").replace(",", ""), f"{label} {end}")
+            if n is not None and n < 0:
+                raise ValueError(f"{label} {end} can't be below 0")
+            out.append(n)
+        except ValueError as exc:
+            errors.append(str(exc))
+            out.append(None)
+    if out[0] is not None and out[1] is not None and out[0] > out[1]:
+        errors.append(f"{label}: 'from' ({out[0]:,}) is above 'to' ({out[1]:,}), so the range was not applied")
+        out = [None, None]
+    return out[0], out[1]
+
+
 @router.get("/emerging", response_class=HTMLResponse)
 def emerging(request: Request, niche: str = "", status: str = "", created_after: str = "",
              uploaded_after: str = "", method: str = "", region: str = "", label: str = "",
              classification: str = "", candidate: str = "", found_after: str = "", found_before: str = "",
              subs_min: str = "", subs_max: str = "", history: str = "", page: int = 1,
+             videos_min: str = "", videos_max: str = "", hidden: str = "", sort: str = "",
              session: Session = Depends(get_session)):
     grp = _scope(request, session)
     per_page = 50
     page = max(1, page)
-    try:
-        smin, smax = _opt_int(subs_min, "Subscribers from"), _opt_int(subs_max, "Subscribers to")
-    except ValueError:
-        smin = smax = None
+    filter_errors = []
+    smin, smax = _range(subs_min, subs_max, "Subscribers", filter_errors)
+    vmin, vmax = _range(videos_min, videos_max, "Videos", filter_errors)
+    if hidden not in HIDDEN_CHOICES:
+        hidden = ""
+    if sort not in EMERGING_SORTS:
+        sort = ""
+    rng = _date_range(request)  # the top-bar range filters the first-found date, unless the panel sets one
+    found_on_or_after = _date(found_after) or rng["from"]
+    found_on_or_before = _date(found_before) or rng["to"]
     views = list_emerging(session, niche=niche or None, status=status or None,
                           created_on_or_after=_date(created_after), uploaded_on_or_after=_date(uploaded_after),
                           group=grp, method=method or None, region=region or None, label=label or None,
                           classification=classification or None, candidate_niche=candidate or None,
-                          discovered_on_or_after=_date(found_after), discovered_on_or_before=_date(found_before),
+                          discovered_on_or_after=found_on_or_after, discovered_on_or_before=found_on_or_before,
                           subscribers_min=smin, subscribers_max=smax, history=history or None,
+                          videos_min=vmin, videos_max=vmax, hidden_subscribers=hidden or None, sort=sort or "found",
                           limit=per_page + 1, offset=(page - 1) * per_page)
     has_more = len(views) > per_page
     views = views[:per_page]
@@ -580,7 +678,9 @@ def emerging(request: Request, niche: str = "", status: str = "", created_after:
         "views": views, "niches": niche_names(session), "f": {"niche": niche, "status": status,
         "created_after": created_after, "uploaded_after": uploaded_after, "method": method, "region": region,
         "label": label, "classification": classification, "candidate": candidate, "found_after": found_after,
-        "found_before": found_before, "subs_min": subs_min, "subs_max": subs_max, "history": history},
+        "found_before": found_before, "subs_min": subs_min, "subs_max": subs_max, "history": history,
+        "videos_min": videos_min, "videos_max": videos_max, "hidden": hidden, "sort": sort},
+        "filter_errors": filter_errors, "sorts": EMERGING_SORTS, "hidden_choices": HIDDEN_CHOICES,
         "page": page, "has_more": has_more, "page_url": lambda n: "/emerging?" + urlencode(
             [(k, v) for k, v in request.query_params.multi_items() if k != "page"] + [("page", n)]), "methods": G_METHODS, "review_labels": G_LABELS,
         "label_text": G.LABEL_TEXT, "roles": G.GROUP_ROLES_EXTERNAL,
@@ -593,8 +693,11 @@ def emerging(request: Request, niche: str = "", status: str = "", created_after:
 def videos(request: Request, q: str = "", search: int | None = None, run: int = 0,
            session: Session = Depends(get_session)):
     rows = []
+    rng = _date_range(request)
     if q.strip():
         for v in search_stored_videos(session, q):
+            if not _dt_in_range(v.published_at, rng):
+                continue
             snap = session.scalar(select(VideoSnapshot).where(VideoSnapshot.video_id == v.id)
                                   .order_by(VideoSnapshot.collected_at.desc()).limit(1))
             rows.append((v, snap))
@@ -712,7 +815,13 @@ def keyword_page(request: Request, query_id: int, session: Session = Depends(get
 
 @router.get("/trends", response_class=HTMLResponse)
 def trends(request: Request, niche: str = "", session: Session = Depends(get_session)):
+    """Dated list of what the owner's own searches returned. With a group picked, only that group's
+    searches; under All research each row names its group (rows are listed, never added up)."""
+    grp = _scope(request, session)
     stmt = select(DiscoveryHit).join(DiscoveryQuery)
+    if grp is not None:
+        stmt = stmt.where(DiscoveryQuery.group_id == grp.id)
+    stmt = stmt.where(*_in_range(DiscoveryHit.video_published_at, _date_range(request)))
     if niche:
         stmt = stmt.join(Niche, DiscoveryQuery.niche_id == Niche.id).where(Niche.name == niche)
     hits = session.scalars(stmt.order_by(DiscoveryHit.video_published_at.desc()).limit(200)).all()
@@ -721,15 +830,49 @@ def trends(request: Request, niche: str = "", session: Session = Depends(get_ses
         if h.youtube_video_id not in seen:
             seen.add(h.youtube_video_id)
             rows.append(h)
-    return _page(request, "trends.html", {"rows": rows, "niche": niche, "niches": niche_names(session)}, session)
+    names = {g.id: g.name for g in G.list_groups(session)}
+    return _page(request, "trends.html", {"rows": rows, "niche": niche, "niches": niche_names(session),
+                                          "group_names": names}, session)
+
+
+def _notes_in_group(session: Session, notes, grp) -> list:
+    """Notes about a channel or topic of this research group, plus general notes (they belong to no group).
+    A note about a channel of another group never shows here."""
+    vid_ids = [n.subject_id for n in notes if n.subject_type == "video" and n.subject_id]
+    video_channel = dict(session.execute(select(Video.id, Video.channel_id)
+                                         .where(Video.id.in_(vid_ids))).all()) if vid_ids else {}
+    ch_ids = [n.subject_id for n in notes if n.subject_type == "channel" and n.subject_id]
+    links = G.links_of(session, set(ch_ids) | set(video_channel.values()))
+    topic_ids = [n.subject_id for n in notes if n.subject_type == "topic" and n.subject_id]
+    topic_group = dict(session.execute(select(ResearchTopic.id, ResearchTopic.group_id)
+                                       .where(ResearchTopic.id.in_(topic_ids))).all()) if topic_ids else {}
+    out = []
+    for n in notes:
+        if n.subject_type == "channel":
+            if any(l.group_id == grp.id for l in links.get(n.subject_id, [])):
+                out.append(n)
+        elif n.subject_type == "video":
+            if any(l.group_id == grp.id for l in links.get(video_channel.get(n.subject_id), [])):
+                out.append(n)
+        elif n.subject_type == "topic":
+            if topic_group.get(n.subject_id) == grp.id:
+                out.append(n)
+        elif n.subject_type == "general":
+            out.append(n)
+    return out
 
 
 @router.get("/saved", response_class=HTMLResponse)
 def saved(request: Request, kind: str = "", session: Session = Depends(get_session)):
+    grp = _scope(request, session)
     stmt = select(ResearchNote).order_by(ResearchNote.created_at.desc())
     if kind:
         stmt = stmt.where(ResearchNote.kind == kind)
-    return _page(request, "saved.html", {"notes": session.scalars(stmt.limit(500)).all(), "kind": kind,
+    stmt = stmt.where(*_in_range(ResearchNote.created_at, _date_range(request)))
+    notes = session.scalars(stmt.limit(500)).all()
+    if grp is not None:
+        notes = _notes_in_group(session, notes, grp)
+    return _page(request, "saved.html", {"notes": notes, "kind": kind,
                                          "note_kinds": NOTE_KINDS}, session)
 
 
@@ -750,7 +893,8 @@ def creative(request: Request, session: Session = Depends(get_session)):
 @router.get("/reports", response_class=HTMLResponse)
 def reports(request: Request, session: Session = Depends(get_session)):
     grp = _scope(request, session)
-    rows = session.scalars(select(Report).order_by(Report.created_at.desc()).limit(300)).all()
+    rows = session.scalars(select(Report).where(*_in_range(Report.created_at, _date_range(request)))
+                           .order_by(Report.created_at.desc()).limit(300)).all()
     if grp is not None:
         rows = [r for r in rows if _report_group(r) in (grp.slug, None)]
     return _page(request, "reports.html", {
@@ -772,7 +916,8 @@ def automation(request: Request, session: Session = Depends(get_session)):
     return _page(request, "automation.html", {
         "scheduled": session.scalars(select(DiscoveryQuery).where(DiscoveryQuery.schedule != "manual")
                                      .order_by(DiscoveryQuery.schedule, DiscoveryQuery.query_text)).all(),
-        "jobs": session.scalars(select(ResearchJob).order_by(ResearchJob.id.desc()).limit(50)).all(), "s": s,
+        "jobs": session.scalars(select(ResearchJob).where(*_in_range(ResearchJob.started_at, _date_range(request)))
+                                .order_by(ResearchJob.id.desc()).limit(50)).all(), "s": s,
     }, session)
 
 
@@ -781,8 +926,9 @@ def quota_page(request: Request, session: Session = Depends(get_session)):
     q = build_quota()
     return _page(request, "quota.html", {
         "today": {b: {"used": q.used_today(b), "budget": q.budgets[b]} for b in q.budgets},
-        "rows": session.scalars(select(QuotaUsage).order_by(QuotaUsage.quota_day.desc(), QuotaUsage.endpoint)
-                                .limit(300)).all(), "costs": q.costs}, session)
+        "rows": session.scalars(select(QuotaUsage).where(*_in_range(QuotaUsage.quota_day, _date_range(request), True))
+                                .order_by(QuotaUsage.quota_day.desc(), QuotaUsage.endpoint).limit(300)).all(),
+        "costs": q.costs}, session)
 
 
 @router.get("/settings", response_class=HTMLResponse)

@@ -1,44 +1,54 @@
-{% extends "base.html" %}{% from "_macros.html" import dt %}{% block title %}Keyword Research{% endblock %}{% block body %}
-<h1>Keyword Research</h1>
-{% if help %}<p class="help">{{ help }}</p>{% endif %}
-<p class="msg">Search volume: <strong>not available</strong>. YouTube's public API does not provide search volume, and this tool does not estimate it. What you get here is which public videos and channels YouTube returns for your words, when, and in what order. Third-party estimates (vidIQ, Google Keyword Planner, Google Trends) are not stored or shown here; why is in <code>docs/KEYWORD_SOURCES_AND_AUDIENCE_QUESTIONS.md</code>.</p>
-<h2>Add a search</h2>
-<form method="post" action="/ui/queries" class="card">
-<div class="row"><input name="query_text" placeholder="your search words" size="40" required>
-<input name="niche" placeholder="niche" list="niches"><datalist id="niches">{% for n in niches %}<option value="{{ n }}">{% endfor %}</datalist>
+{% extends "base.html" %}{% from "_macros.html" import dt %}{% from "_ui.html" import icon, badge, page_head, panel_head, empty %}
+{% block title %}Keyword Research{% endblock %}{% block body %}
+{% call page_head("Keyword Research", help) %}<a class="btn" href="/videos">{{ icon('globe') }} Search YouTube now</a>{% endcall %}
+<p class="msg">{{ icon('alert') }}<span>Search volume: <strong>not available</strong>. YouTube's public API does not provide search volume, and this tool does not estimate it. What you get here is which public videos and channels YouTube returns for your words, when, and in what order. Third-party estimates (vidIQ, Google Keyword Planner, Google Trends) are not stored or shown here; why is in <code>docs/KEYWORD_SOURCES_AND_AUDIENCE_QUESTIONS.md</code>.</span></p>
+
+<details class="filters"{% if not queries %} open{% endif %}><summary>{{ icon('plus') }} Add a search</summary>
+<form method="post" action="/ui/queries">
+<label>Search words <input name="query_text" placeholder="your search words" size="40" required></label>
+<label>Niche <input name="niche" placeholder="niche" list="niches"></label><datalist id="niches">{% for n in niches %}<option value="{{ n }}">{% endfor %}</datalist>
 <label>Region <input name="region_code" value="US" size="3"></label><label>Language <input name="relevance_language" value="en" size="3"></label>
 <label>Published within days <input name="published_within_days" value="30" size="4" title="empty or 0 = no date limit"></label>
 <label>Results <input name="max_results" value="25" size="3"></label>
-<select name="order"><option value="relevance">relevance</option><option value="date">newest</option><option value="viewCount">YouTube's view-count order</option></select>
-<select name="video_duration"><option value="any">any length</option><option value="short">under 4 minutes</option><option value="medium">4 to 20 minutes</option><option value="long">over 20 minutes</option></select>
-<select name="schedule">{% for s in schedules %}<option>{{ s }}</option>{% endfor %}</select></div>
+<label>Order <select name="order"><option value="relevance">relevance</option><option value="date">newest</option><option value="viewCount">YouTube's view-count order</option></select></label>
+<label>Length <select name="video_duration"><option value="any">any length</option><option value="short">under 4 minutes</option><option value="medium">4 to 20 minutes</option><option value="long">over 20 minutes</option></select></label>
+<label>Schedule <select name="schedule">{% for s in schedules %}<option>{{ s }}</option>{% endfor %}</select></label>
 <label>Research group <select name="group"><option value="">none (global discovery)</option>{% for g in groups %}<option value="{{ g.slug }}" {{ 'selected' if current_group and current_group.id == g.id else '' }}>{{ g.name }}</option>{% endfor %}</select></label>
-<div class="row"><button>Save</button><button name="run_now" value="1">Save and run now (1 search unit)</button></div></form>
-<h2>Same search in several markets</h2>
-<p class="muted">Each market is stored as its own search with YouTube's regionCode filter, so you can see what search returns in the UK or Austria next to the US or Germany. It shows search results, not audience location or demand. Language only tells YouTube which language to prefer; it doesn't filter.</p>
+<div class="row full"><button class="primary">Save</button><button name="run_now" value="1">Save and run now (1 search unit)</button></div></form>
+</details>
+
+<details class="filters"><summary>{{ icon('globe') }} Same search in several markets</summary>
+<p class="muted panel-b">Each market is stored as its own search with YouTube's regionCode filter, so you can see what search returns in the UK or Austria next to the US or Germany. It shows search results, not audience location or demand. Language only tells YouTube which language to prefer; it doesn't filter.</p>
 {% for label, lang, group, checked in market_groups %}
-<form method="post" action="/ui/queries/markets" class="card">
-<h3>{{ label }} markets</h3>
-<div class="row"><input name="query_text" placeholder="your search words{{ ' (in German)' if lang == 'de' else '' }}" size="40" required>
-<input name="niche" placeholder="niche" list="niches">
+<form method="post" action="/ui/queries/markets">
+<h3 class="full">{{ label }} markets</h3>
+<label>Search words <input name="query_text" placeholder="your search words{{ ' (in German)' if lang == 'de' else '' }}" size="40" required></label>
+<label>Niche <input name="niche" placeholder="niche" list="niches"></label>
 <label>Language <input name="relevance_language" value="{{ lang }}" size="3"></label>
 <label>Published within days <input name="published_within_days" value="30" size="4" title="empty or 0 = no date limit"></label>
 <label>Results <input name="max_results" value="25" size="3"></label>
-<select name="order"><option value="relevance">relevance</option><option value="date">newest</option></select>
-<select name="schedule">{% for s in schedules %}<option>{{ s }}</option>{% endfor %}</select></div>
-<div class="row">{% for code, name in group.items() %}<label><input type="checkbox" name="markets" value="{{ code }}" {{ 'checked' if checked else '' }}> {{ name }} ({{ code }})</label>{% endfor %}</div>
-<div class="row"><button>Save for these markets</button><button name="run_now" value="1">Save and run now (1 search unit per market)</button></div></form>
+<label>Order <select name="order"><option value="relevance">relevance</option><option value="date">newest</option></select></label>
+<label>Schedule <select name="schedule">{% for s in schedules %}<option>{{ s }}</option>{% endfor %}</select></label>
+<div class="row full">{% for code, name in group.items() %}<label class="check"><input type="checkbox" name="markets" value="{{ code }}" {{ 'checked' if checked else '' }}> {{ name }} ({{ code }})</label>{% endfor %}</div>
+<div class="row full"><button>Save for these markets</button><button name="run_now" value="1">Save and run now (1 search unit per market)</button></div></form>
 {% endfor %}
+</details>
 {% if market_searches %}<p>Compare by market: {% for text, lang, regions in market_searches %}<a href="/keywords/markets?text={{ text|urlencode }}&lang={{ lang or '' }}">"{{ text }}"</a> <span class="muted">({{ regions|join(", ") }})</span>{% if not loop.last %} · {% endif %}{% endfor %}</p>{% endif %}
+
+<section class="panel">
+{{ panel_head("Saved searches", count=queries|length, icon_name="list") }}
+<div class="panel-b"><form id="sbs" method="get" action="/keywords/side-by-side" class="row"><button>{{ icon('columns') }} Show ticked searches side by side</button>
+<span class="muted">Tick 2 to 5 searches below, for example the same idea in English and German, or two wordings. It reads stored results only, so it costs nothing.</span></form></div>
+{% if queries %}
+<div class="tbl"><table class="stack"><thead><tr class="head"><th title="side by side">⇆</th><th>Search</th><th>Niche</th><th>Filters</th><th>Last run (UTC)</th><th>Schedule</th><th></th></tr></thead><tbody>
+{% for q in queries %}<tr><td data-label="Side by side"><input type="checkbox" name="ids" value="{{ q.id }}" form="sbs" aria-label="compare #{{ q.id }}"></td><td data-label="Search"><a href="/keywords/{{ q.id }}">{{ q.query_text }}</a></td><td data-label="Niche">{{ q.niche.name if q.niche else "—" }}</td>
+<td data-label="Filters" class="muted">{{ q.region_code or "any" }} · {{ q.relevance_language or "any" }} · {{ q.order }}{% if q.video_duration %} · {{ q.video_duration }} videos{% endif %} · {{ q.max_results }} results{% if q.published_within_days %} · last {{ q.published_within_days }} days{% endif %}</td>
+<td data-label="Last run (UTC)">{{ dt(q.last_run_at) if q.last_run_at else "never" }}</td>
+<td data-label="Schedule"><form class="inline" method="post" action="/ui/queries/{{ q.id }}/update"><select name="schedule" aria-label="Schedule">{% for s in schedules %}<option {{ 'selected' if s == q.schedule else '' }}>{{ s }}</option>{% endfor %}</select>
+<label class="check"><input type="checkbox" name="enabled" value="1" {{ 'checked' if q.enabled else '' }}> on</label><button class="sm">Save</button></form></td>
+<td><form class="inline" method="post" action="/ui/queries/{{ q.id }}/run"><button class="sm">{{ icon('play') }} Run</button></form></td></tr>
+{% endfor %}</tbody></table></div>
+{% else %}<div class="panel-b">{{ empty("No searches yet.", "Add ready-made ones from Suggestions, or type your own above.", "/suggestions", "Open Suggestions") }}</div>{% endif %}
+</section>
 <p class="muted">Searches are only ever ones you typed; the tool never writes its own. Scheduled searches run from the daily task (per-run cap on the Settings page) and never more than once in 20 hours.</p>
-<form id="sbs" method="get" action="/keywords/side-by-side" class="row"><button>Show ticked searches side by side</button>
-<span class="muted">Tick 2 to 5 searches below, for example the same idea in English and German, or two wordings. It reads stored results only, so it costs nothing.</span></form>
-<div class="tbl"><table><tr><th title="side by side">⇆</th><th>Search</th><th>Niche</th><th>Filters</th><th>Last run (UTC)</th><th>Schedule</th><th></th></tr>
-{% for q in queries %}<tr><td><input type="checkbox" name="ids" value="{{ q.id }}" form="sbs" aria-label="compare #{{ q.id }}"></td><td><a href="/keywords/{{ q.id }}">{{ q.query_text }}</a></td><td>{{ q.niche.name if q.niche else "—" }}</td>
-<td class="muted">{{ q.region_code or "any" }} · {{ q.relevance_language or "any" }} · {{ q.order }}{% if q.video_duration %} · {{ q.video_duration }} videos{% endif %} · {{ q.max_results }} results{% if q.published_within_days %} · last {{ q.published_within_days }} days{% endif %}</td>
-<td>{{ dt(q.last_run_at) if q.last_run_at else "never" }}</td>
-<td><form class="inline" method="post" action="/ui/queries/{{ q.id }}/update"><select name="schedule">{% for s in schedules %}<option {{ 'selected' if s == q.schedule else '' }}>{{ s }}</option>{% endfor %}</select>
-<label><input type="checkbox" name="enabled" value="1" {{ 'checked' if q.enabled else '' }}> on</label><button>Save</button></form></td>
-<td><form class="inline" method="post" action="/ui/queries/{{ q.id }}/run"><button>Run</button></form></td></tr>
-{% else %}<tr><td colspan="7" class="muted">No searches yet. Add ready-made ones from <a href="/suggestions">Suggestions</a>, or type your own above.</td></tr>{% endfor %}</table></div>
 {% endblock %}
