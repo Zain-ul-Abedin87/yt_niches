@@ -1,0 +1,6 @@
+# Optional, for development only. The app itself needs only requirements.txt.
+# Real-browser check (backend/tests/test_browser_optional.py); skipped when these are missing.
+#   .venv\Scripts\pip install -r requirements-dev.txt
+#   .venv\Scripts\python -m playwright install chromium
+-r requirements.txt
+playwright>=1.47

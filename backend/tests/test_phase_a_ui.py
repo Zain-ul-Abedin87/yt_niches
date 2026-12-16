@@ -271,3 +271,29 @@ def test_empty_states_on_redesigned_pages(tc, session):
 def test_get_filters_have_a_loading_state(tc):
     js = tc.get("/static/app.js").text
     assert "aria-busy" in js and "Loading…" in js
+
+
+# ---- demo-data crawl (HTML level; the real-browser version is test_browser_optional.py) ------
+GLOBAL_PAGES = {"/groups"}  # lists every group on purpose, each in its own section
+
+
+def test_demo_data_crawl_keeps_groups_apart_and_owned_channels_owned(tc, session):
+    from backend.tests.demo_data import seed
+    d = seed(session)
+    link = lambda c: f'href="/channels/{c.id}"'  # noqa: E731 (help text names channels, so match links)
+    gun = [d["owned"]["spz"], d["owned"]["tsl"], *d["gun_rivals"]]
+    tech = [d["owned"]["ft"], *d["tech_rivals"]]
+    for href, _ in NAV:
+        for slug, banned in (("firearms-survival", tech), ("technology", gun), ("all", [])):
+            r = tc.get(f"{href}?group={slug}")
+            assert r.status_code == 200, (href, slug)
+            if href in GLOBAL_PAGES:
+                continue
+            body = r.text.split('<main class="content"')[1]
+            for c in banned:
+                assert link(c) not in body, (href, slug, c.title)
+    # the owner's channels are never listed as competitors, emerging channels or references
+    for href in ("/competitors", "/emerging", "/creative"):
+        body = tc.get(href + "?group=all").text.split('<main class="content"')[1]
+        for c in d["owned"].values():
+            assert link(c) not in body, (href, c.title)
