@@ -37,11 +37,14 @@ on that before registering the server. The privacy policy page discloses it.
 List tools (since Phase 2, 2026-12-15) return `{context, items, paging, sources, limitations}` instead of a bare list.
 `group` defaults to `all`; `all` keeps every item's group labels and never adds groups together.
 
-- **Read-only by default.** The three write tools refuse until you set `YTI_MCP_ALLOW_WRITES=true`
-  in `.env` and restart Claude Code.
+- **Read-only by default.** The write tools (research note, discovery run, report, save research
+  brief) refuse until you set `YTI_MCP_ALLOW_WRITES=true` in `.env` and restart Claude Code.
+- **Comment text stays on your PC by default.** Audience questions are left out of what Claude receives
+  unless you set `YTI_MCP_SHARE_AUDIENCE_QUESTIONS=true`. Audience problems you record yourself are sent.
+- Claude can't record audience problems; you add them on the topic page or with `yti research problem-add`.
 - There is no SQL tool and no general file access. The API key is never returned.
 - Claude can't search YouTube with words it makes up: live discovery runs only searches you stored.
-- No YouTube Analytics, no OAuth, no publishing.
+- No publishing. Own-channel analytics only if you switched it on and signed in (docs/OWN_ANALYTICS.md).
 
 ## Windows setup
 
