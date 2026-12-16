@@ -1,5 +1,7 @@
 # Implementation roadmap: Phases 2–8
 
+> **History only (superseded 16 Dec 2026).** Current status: `docs/REQUIREMENTS_MATRIX.md`; what's left: `docs/REMAINING_WORK_PLAN.md`.
+
 Status as of 2026-12-14. The product is **not complete** until every acceptance test in §4 passes against real API data.
 
 ## 1. Where we are

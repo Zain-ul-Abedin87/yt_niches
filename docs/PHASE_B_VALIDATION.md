@@ -1,5 +1,7 @@
 # Phase B: validation on your Windows PC
 
+> **Replaced 16 Dec 2026 by `scripts\validate.ps1`** (see `docs/REMAINING_WORK_PLAN.md` section 2). The step lists below are history; run the script instead.
+
 Branch: `claude/phase-a`. Everything on it has passed mocked tests here: 414 passed and 1 skipped (the optional browser test), on Python 3.13 and 3.12. On 16 Dec your PC confirmed install, doctor, pytest (before the Windows file-lock fix), backup with migration and restore-test; the rest below still needs your output. Each step says what "pass" means.
 
 Run everything from the repo folder in PowerShell.

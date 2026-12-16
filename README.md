@@ -123,6 +123,20 @@ The server only listens on 127.0.0.1. It also refuses two kinds of request:
 
 Scripts on your PC (PowerShell, Python, curl) are unaffected.
 
+## Validating on Windows
+
+One script runs the checks in stages and prints PASS, FAIL or NOT YET for each. Its output is saved to
+`logs\validation-*.txt` and copied to the clipboard. The default run is read-only (it works on a temporary
+copy of your database); writing or quota-using stages need a switch. It never writes `.env` and never resets
+Day 1. Order and details: `docs/REMAINING_WORK_PLAN.md`.
+
+```powershell
+.\scripts\validate.ps1                       # read-only
+.\scripts\validate.ps1 -SkipTests -Migrate   # backup, migrate, restore-test
+.\scripts\validate.ps1 -SkipTests -LiveCheck # Day 2 live check (quota)
+.\scripts\validate.ps1 -SkipTests -DailyRun  # one manual daily run (quota)
+```
+
 ## Daily automation
 
 ```powershell

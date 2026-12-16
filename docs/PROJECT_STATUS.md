@@ -1,5 +1,7 @@
 # Project status
 
+> **History only (superseded 16 Dec 2026).** Current status: `docs/REQUIREMENTS_MATRIX.md`; what's left: `docs/REMAINING_WORK_PLAN.md`. The counts, "not live validated" lines and next steps below are out of date.
+
 Updated 2026-12-15. Branch `claude/user-data-export` (from `claude/kind-fermi-mkyyf2`).
 
 Each column means exactly this:

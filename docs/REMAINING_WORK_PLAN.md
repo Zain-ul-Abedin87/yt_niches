@@ -1,64 +1,58 @@
-# yt_niches: remaining work plan (16 Dec 2026)
+# yt_niches: remaining work plan
 
-Checked on 16 Dec 2026 against the remote repository. Mocked tests are not Windows, browser or live API validation.
+Updated 16 Dec 2026. What exists and how far it is verified is in `docs/REQUIREMENTS_MATRIX.md`. This file is
+only what's left, in order. The older stage commands (PHASE_B_VALIDATION.md and the "Stage 3" / "Stage 5"
+command lists sent in chat) are replaced by one script, `scripts\validate.ps1`. None of those stages has
+been validated on your PC yet.
 
-## 1. Repository state
-| Branch | Head | Note |
-|---|---|---|
-| claude/kind-fermi-mkyyf2 | 72a6a44 (14 Dec) | default branch, nothing merged into it |
-| claude/user-data-export | e525468 (16 Dec) | Phase 2.1 |
-| claude/phase3-ui | 8100154 (16 Dec) | Phase 3 UI |
-| claude/phase-a | this plan's commit (after ac9cd8b) | Phase A + fixes + Phase E report format; all work goes here |
-
-No merges. Policy flags: `derived_metrics_approved=false`, `llm_enabled=false`, own analytics off by default.
-
-## 2. Remaining requirements by phase
-**Phase B (your PC):** pytest rerun on ac9cd8b+; Day 2 live check; manual daily run; backup clean-up in a real run; ownership refusal; group separation, compare, emerging, audience questions, markets in the browser; responsive check; MCP in Claude; Task Scheduler (after the manual run passes); own analytics authorization and first Reporting API report.
-
-**Phase C (research intelligence):** already built: emerging discovery with your own filters (created date, subscriber range, video-count range, hidden counts, region, group), 6 English + 3 German markets side by side, competitor linking per group, compare, audience questions, content-gap word match, upload calendar, topics and pins. Missing:
-- Google Trends: official Trends API is an **alpha with an application form** (Google, July 2025). Not connected. Needs your application. Unofficial scrapers are not used.
-- Keyword volume: Google Ads Keyword Planner via the Google Ads API needs **Basic access or higher**, applied for on the Google Ads API Overview page in Google Cloud (API Center developer tokens were sunset on 9 Sep 2026) (Explorer access refuses planning services; Basic needs brand verification). Not connected.
-- vidIQ: paid credits, waits on your yes.
-- Growth vs newly discovered: the code already keeps them apart; real "fast-growing" figures need Google's derived-metrics approval (Phase D).
-
-**Phase D (Google approval):** application pack written (GOOGLE_DERIVED_METRICS_APPLICATION.md). Still needed from you: public URL for the privacy page, screenshots from your dashboard, Cloud project number, the OAuth answer, and the submission itself (never done for you). Privacy page now describes the off-by-default own-analytics OAuth accurately.
-
-**Phase E (AI research expert):** `get_research_brief` now also returns `report_sections` (the 10-part report you asked for), `evidence_inventory` (counts of what was looked at) and `missing_evidence` (research still needed). The skill writes the 10-section report with 7 titles, each with hook and angle and evidence IDs, and must call evidence weak when it is. Not validated with real data yet. Local LLM stays off.
-
-## 3. Can be done now (no PC, no approval)
-- More MCP tools per owned channel (which stored topics fit which channel, from the group only).
-- Trends/Keyword Planner connectors built behind off flags, with mocked tests, ready for when access is granted.
-- Acceptance test scripts (section 7) as checklists.
-
-## 4. Needs your PC
-All of Phase B, plus the own-analytics sign-in for each of the 3 channels (separate Google accounts / Brand Accounts each sign in once).
-
-## 5. Needs Google or other external access
-Derived-metrics approval; Trends API alpha acceptance; Google Ads API Basic access; a public host for the privacy page; vidIQ credits (your call).
-
-## 6. Dependencies
-pytest on PC → Day 2 → manual daily run → Task Scheduler. Live data (Day 2 + a few daily runs) → meaningful research briefs → Phase E validation. Privacy URL + screenshots → Google application → derived metrics/growth. Own-analytics sign-in → Reporting API job → impressions/CTR ~48 h later.
-
-## 7. Acceptance plan (each needs real output, not mocked tests)
-| Area | Pass means |
+## 1. Repository
+| Branch | Note |
 |---|---|
-| Niche discovery | a search you typed finds channels you didn't know, stored with date and source |
-| Small-channel discovery | Emerging filters by created date and subscriber range return real channels |
-| Competitor research | compare page shows group competitors only; owned channels never listed as competitors |
-| Keyword/market | same search in US/GB/CA/AU/NZ/IE shows per-market results; no volume shown |
-| Audience problems | questions collected from real videos, no author names |
-| Content gaps | gap check names searches with no upload of yours |
-| Recommendations | Claude brief cites real evidence IDs with URLs and dates, says when evidence is weak |
-| Daily automation | scheduled run recorded that you didn't start |
-| Historical data | data older than 30 days removed from DB and backups; your own data kept |
-| Dashboard | every page loads on desktop and narrow window |
-| MCP | Claude lists groups and returns a brief for one group only |
-| Backup/recovery | backup + restore-test PASS |
-| Security/policy | key never in logs/summary; flags false; ownership lock refuses other channels |
+| claude/kind-fermi-mkyyf2 | default branch; nothing merged into it |
+| claude/user-data-export, claude/phase3-ui | earlier work, kept |
+| claude/phase-a | all current work; pushed only, never merged without your yes |
 
-## 8. Priority
-1. Phase B stage 1–3 on your PC (unblocks everything live).
-2. A real research brief + 7 titles from live data, reviewed by you (validates Phase E).
-3. Own analytics sign-in for the 3 channels.
-4. Privacy page hosting + screenshots → you decide on submitting the Google application.
-5. Apply for Trends API alpha and decide on Google Ads API Basic access; connectors are built after access exists.
+## 2. On your PC, in this order
+Each step is one line. The script saves its full output under `logs\` and copies it to your clipboard.
+It never writes `.env`, never resets Day 1 and never runs `--restart`.
+1. `git pull origin claude/phase-a`, then `.\scripts\validate.ps1`
+   Read-only: setup and policy flags, pytest, restore-test of your newest backup, then on a temporary copy of
+   your database a migration rehearsal, export and dry-run import, providers, the acceptance walk and every
+   page. Your database, backups and `.env` are not written; no quota is used.
+2. `.\scripts\validate.ps1 -SkipTests -Migrate`
+   Writes your database: a backup first, then the migration to `d4f6a8c0e2b3`, then a restore-test.
+3. `.\scripts\validate.ps1 -SkipTests -LiveCheck` (20+ hours after Day 1)
+   Day 2 live check. Uses quota. Always `--no-seed`, so Day 1 is kept.
+4. `.\scripts\validate.ps1 -SkipTests -DailyRun`
+   One manual daily run (backup first). Uses quota and writes your database.
+5. Only if step 4 passes: `.\scripts\register_task.ps1 -Time "09:15" -RetryTimes "13:30","19:00"` (Task Scheduler).
+6. Open the dashboard and look at the pages yourself; ask Claude to list groups and run one research
+   workflow through MCP.
+
+If PowerShell blocks the script: `powershell -ExecutionPolicy Bypass -File .\scripts\validate.ps1`.
+Without PowerShell: `.venv\Scripts\python scripts\validate.py` takes the same options (`--migrate`,
+`--live-check`, `--daily-run`, `--skip-tests`).
+
+## 3. Research with real data (after step 4)
+- Per group: save searches, run them, classify competitors, record audience problems with links, record
+  keyword evidence you saw (Trends website, Keyword Planner screen) with its source, then ask Claude for a
+  research workflow and a brief. A brief with too little evidence is saved as incomplete; that is expected.
+- The acceptance walk in step 1 shows which stages are still NOT YET for each group.
+
+## 4. Needs someone else
+| Item | Who | Unblocks |
+|---|---|---|
+| Google derived-metrics approval | you submit, Google decides | growth figures, "fast-growing" |
+| Google Ads API Basic access | you apply | search volume as data (Google web search, not YouTube) |
+| Google Trends API alpha | you apply | Trends as data (no connector until access exists) |
+| Public privacy page | you publish `public_site/` | the Google application |
+| Own analytics sign-in, once per channel | you | impressions and CTR (Reporting API, about 48 h later) |
+| vidIQ credits | your yes per request | vidIQ estimates in chat only, never stored |
+
+## 5. Can still be built without you
+- Connectors for Trends and Keyword Planner behind off flags, ready for when access is granted.
+- More checks in `scripts/validate.py` as features land.
+
+## 6. Not planned
+RPM, revenue and audience demographics of other channels (no public source); scraping Trends or YouTube;
+the local LLM until a model passes the benchmark on your hardware.

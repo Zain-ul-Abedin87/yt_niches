@@ -1,0 +1,74 @@
+# Master requirement matrix
+
+Updated 16 Dec 2026 on `claude/phase-a`. This file replaces the feature matrix in PROJECT_STATUS.md and the
+phase lists in ROADMAP.md and PHASE_B_VALIDATION.md, which are kept only as history.
+
+What each column means:
+- **Built**: the code is on the branch and covered by mocked tests (in-memory databases, a fake YouTube API).
+- **Manual**: works today when you record the evidence yourself (a note, a keyword observation with its
+  source link, an opportunity). The app labels these "manual" everywhere and never calls them discovered.
+- **Automated**: the app gets it from an API on its own (a search run, a collection, the daily run).
+- **Blocked outside**: needs access, approval or money from someone else (Google, vidIQ) or a step only you
+  can take (signing in, publishing a page, submitting an application).
+- **Live on your PC**: you ran it on your Windows PC and sent the output. Nothing else counts here.
+
+"yes" in Automated means the code path exists and is tested with a fake API. It is not live until the last
+column says so.
+
+## Your PC so far (from the output you sent)
+- 16 Dec, commit 6afbfe8, Python 3.12.10: packages and doctor PASS; pytest 429 passed, 1 skipped; backup then
+  migration to `c2e4a6b8d0f1`; restore-test PASS; acceptance on a copy: technology stages 0-2 PASS,
+  firearms-survival stages 0-1 PASS, the rest NOT YET; `providers` OK.
+- Live check Day 1: run on your PC earlier (you asked to keep its state). **Day 2: not run.**
+- **Not run yet:** pytest on the newest commit, migration to `d4f6a8c0e2b3`, the manual daily run, Task
+  Scheduler, MCP inside Claude on Windows, a look at the pages in your browser, own-analytics sign-in.
+
+## Matrix
+
+| Capability | Built | Manual | Automated | Blocked outside | Live on your PC |
+|---|---|---|---|---|---|
+| Own channels: profile, uploads, raw figures, 30-day retention | yes | profile text | daily collection | — | Day 1 only |
+| Ownership lock (only your 3 channels can be owned, never competitors) | yes | — | — | — | no (mocked tests only) |
+| Research groups kept apart (firearms-survival, technology) | yes | links with a reason | — | — | acceptance ran per group on a copy |
+| Competitor research per group (compare, uploads, review history) | yes | you classify a channel as competitor | uploads collected daily | — | no |
+| Emerging channels (created date, subscriber and video ranges, hidden counts) | yes | review labels | found by your saved searches | — | no |
+| "Fast-growing" channels and growth figures | **no, by design** | — | — | Google derived-metrics approval | — |
+| Global niche research without an owned channel or competitor (`research workflow`, `/research-workflow`, MCP `get_research_workflow`) | yes (16 Dec) | problems, keyword evidence, opportunities | search runs and discovery | — | no |
+| Missing-evidence list and next research actions | yes | — | computed from what is stored | — | no |
+| Keyword research: YouTube search results per market, dated | yes | — | yes (100 units a search) | — | only inside the Day 1 check |
+| Keyword research: related phrases | yes | — | words from your own stored searches (no volume) | — | no |
+| Keyword research: market evidence with source and date | yes | yes (Trends website reading, Keyword Planner screen, your notes) | — | — | no |
+| Search volume and keyword difficulty | **no** | you may record what a tool showed, labelled with its source | — | Google Ads API Basic access; vidIQ credits (your yes) | — |
+| Google Trends as data | **no** | Trends website reading, recorded by you | — | Trends API alpha application | — |
+| Provider status on the Keyword Research page | yes (16 Dec) | — | — | — | `providers` command yes |
+| Audience problems | yes | yes: you record them (Claude can't) | — | — | no |
+| Viewer questions from comments | yes, switch on | — | comment questions on your press | Google question 6 still open | no |
+| Content gaps (searches with no upload of yours) | yes | — | word match on stored data | — | no |
+| Opportunities (proposed, researching, approved, rejected, produced) | yes | you or Claude propose; you decide | — | — | no |
+| AI research expert: brief with evidence IDs, 7 titles with hook and angle | yes | — | brief built from stored data | Claude in your session | no |
+| Each title names the audience problem it answers + other support (16 Dec) | yes | — | checked on save | — | no |
+| "IDs exist" and "words overlap" labelled as not fact-checked | yes (16 Dec) | you read the sources | — | — | no |
+| Incomplete report when evidence is thin (fewer or zero titles + reason) | yes (16 Dec) | — | — | — | no |
+| Saved briefs and review status | yes | you review | — | — | no |
+| Countries and languages (US, GB, CA, AU, NZ, IE; DE, AT, CH) | yes | — | per-market search runs | — | no |
+| RPM, revenue, demographics of other channels | **no, by design** | — | — | no public source | — |
+| Your own analytics (impressions, CTR) | yes, off | — | Reporting API after sign-in | your sign-in for each channel | no |
+| Daily run with retries | yes | — | yes | — | **no** |
+| Task Scheduler | yes | — | yes | after the manual daily run passes | **no** |
+| Backup, restore-test, migration with backup first | yes | — | before every migration | — | yes (to `c2e4a6b8d0f1`) |
+| User-data export/import v2: briefs, keyword evidence, opportunities (16 Dec) | yes | — | `backup` writes an export | — | no |
+| Dashboard pages | yes (24 pages) | — | — | — | status codes only on the copy, via `validate.ps1`; no browser look yet |
+| MCP server for Claude | yes | — | — | — | no (Windows) |
+| Local LLM | yes, **off** | — | — | failed 0/33 benchmark; stays off | — |
+| Google derived-metrics application | prepared | you fill blanks | — | you submit; Google decides | — |
+| Public privacy page | prepared (`public_site/`) | — | — | you publish it | — |
+| vidIQ | not in the app | Claude connector on your yes | — | paid credits | — |
+
+## Rules every row follows
+- No invented figures: no search volume, difficulty, RPM, demographics, revenue or growth unless a provider
+  you have access to returns it, stored with its source and date.
+- Manual records are labelled manual; automated finds are labelled automated. Owner decisions on automated
+  finds (a competitor classification) are labelled as your decision.
+- An evidence ID existing in a brief, or a word shared with it, is never called verification.
+- Flags stay off: `derived_metrics_approved`, `llm_enabled`, `own_analytics_enabled`.
+- Owned channels are never competitors. Groups are never mixed unless you ask for a cross-niche analysis.
