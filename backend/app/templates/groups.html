@@ -7,7 +7,7 @@
 {% if g.description %}<p class="muted">{{ g.description }}</p>{% endif %}
 <div class="tbl"><table><tr><th>Channel</th><th>Role</th><th>Why</th><th>Linked</th><th></th></tr>
 {% for c, l in members %}<tr><td><a href="/channels/{{ c.id }}">{{ c.title }}</a> <span class="muted">{{ ytc(c) }}</span></td><td>{{ l.role }}</td><td>{{ l.reason or "—" }}</td><td>{{ l.created_at.date() if l.created_at else "" }} by {{ l.approved_by or "?" }}</td>
-<td>{% if l.role != "owned" %}<form class="inline" method="post" action="/ui/groups/unlink"><input type="hidden" name="channel_id" value="{{ c.id }}"><input type="hidden" name="group" value="{{ g.slug }}"><button>Remove from group</button></form>{% endif %}</td></tr>
+<td>{% if l.role != "owned" %}<form class="inline" method="post" action="/ui/groups/unlink" data-confirm="Take this channel out of the research group? The change is written to its history." data-confirm-ok="Remove from group"><input type="hidden" name="channel_id" value="{{ c.id }}"><input type="hidden" name="group" value="{{ g.slug }}"><button>Remove from group</button></form>{% endif %}</td></tr>
 {% else %}<tr><td colspan="5" class="muted">No channels linked yet.</td></tr>{% endfor %}</table></div></div>{% endfor %}
 <h2>Link a channel to a group</h2>
 <form method="post" action="/ui/groups/link" class="row card">

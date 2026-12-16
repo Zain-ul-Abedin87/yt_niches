@@ -1,32 +1,50 @@
-{% extends "base.html" %}{% from "_macros.html" import dt %}{% block title %}My Channels{% endblock %}{% block body %}
-<h1>My Channels</h1>
-{% if help %}<p class="help">{{ help }}</p>{% endif %}
-<h2>Add a channel you own</h2>
-<form method="post" action="/ui/channels" class="row">
-  <input name="url" placeholder="https://www.youtube.com/@handle" size="40" required>
-  <input name="niche_label" placeholder="niche (optional)">
-  <input name="target_markets" placeholder="US,UK (optional)">
-  <button>Add</button>
+{% extends "base.html" %}{% from "_macros.html" import dt %}{% from "_ui.html" import icon, badge, page_head, empty, channel_card, avatar, job_badge %}
+{% block title %}Owned Channels{% endblock %}{% block body %}
+{% call page_head("Owned Channels", help) %}<form method="post" action="/ui/collect" class="inline" data-confirm="This collects every tracked channel now and uses part of today's YouTube API quota." data-confirm-ok="Run collection"><button class="primary">{{ icon('refresh') }} Run collection now</button></form>{% endcall %}
+
+<details class="filters"{% if not channels %} open{% endif %}><summary>{{ icon('plus') }} Add a channel you own</summary>
+<form method="post" action="/ui/channels">
+  <label>Channel link <input name="url" placeholder="https://www.youtube.com/@handle" size="40" required></label>
+  <label>Niche (optional) <input name="niche_label" placeholder="survival"></label>
+  <label>Target markets (optional) <input name="target_markets" placeholder="US,UK"></label>
+  <button class="primary">Add</button>
 </form>
-<p class="muted">Accepts @handle, /channel/UC…, /user/…, or any video/Shorts URL. Public data only, no Google login. The three channels from your brief can be added in one step with <code>python -m backend.app.cli seed-profiles</code> (checks each channel ID through the API).</p>
-<h2>Channels</h2>
-<div class="tbl"><table><tr><th>Channel</th><th>Created</th><th>Country</th><th class="num">Subscribers*</th><th class="num">Views</th><th class="num">Videos</th><th>Last scan</th><th>Profile</th><th></th></tr>
+<p class="muted panel-b">Accepts @handle, /channel/UC…, /user/…, or any video/Shorts URL. Public data only, no Google login. The three channels from your brief can be added in one step with <code>python -m backend.app.cli seed-profiles</code> (checks each channel ID through the API).</p>
+</details>
+
+{% if channels %}
+<div class="toolbar"><span class="muted">{{ channels|length }} channel{{ '' if channels|length == 1 else 's' }}{% if current_group %} in {{ current_group.name }}{% endif %}</span><span class="spacer" style="flex:1"></span>
+<div class="seg" data-view="owned" role="group" aria-label="View"><button type="button" data-show="cards" data-targets="#owned-cards">{{ icon('grid') }} Cards</button><button type="button" data-show="table" data-targets="#owned-table">{{ icon('table') }} Table</button></div></div>
+
+<div class="cards" id="owned-cards">{% for c in channels %}
+{% set gnames = [] %}{% for l in links.get(c.id, []) %}{% set _ = gnames.append(group_names[l.group_id]) %}{% endfor %}
+{% call channel_card(c, labels, {"groups": gnames, "latest": latest_by_channel.get(c.id)}) %}
+<span class="badge {{ '' if profiles[c.id] else 'muted' }}" title="Your written profile for this channel">Profile {{ "set" if profiles[c.id] else "not set" }}</span>
+<form class="inline" method="post" action="/ui/channels/{{ c.id }}/toggle"><button class="sm ghost">{{ "Disable" if c.is_enabled else "Enable" }}</button></form>
+{% endcall %}
+{% if not links.get(c.id) %}<p class="msg warn">{{ c.title }} has no research group yet: run <code>cli groups repair</code>.</p>{% endif %}
+{% endfor %}</div>
+
+<div class="tbl" id="owned-table" hidden><table class="stack"><tr class="head"><th>Channel</th><th>Created</th><th>Country</th><th class="num">Subscribers*</th><th class="num">Views</th><th class="num">Videos</th><th>Last scan</th><th>Profile</th><th></th></tr>
 {% for c in channels %}{% set s = c.snapshots[-1] if c.snapshots else None %}
-<tr><td><a href="/channels/{{ c.id }}">{{ c.title }}</a><br><span class="muted">{{ c.handle or c.youtube_channel_id }}{% if c.niche_label %} · {{ c.niche_label }}{% endif %}{% if c.target_markets %} · {{ c.target_markets }}{% endif %}</span><br>{% for l in links.get(c.id, []) %}<span class="tag">{{ group_names[l.group_id] }}</span> {% else %}<span class="tag">no research group yet: run <code>cli groups repair</code></span>{% endfor %}</td>
-<td>{{ c.channel_created_at.date() if c.channel_created_at else "—" }}</td>
-<td>{{ c.country or "not declared" }}</td>
-<td class="num">{% if s and s.subscriber_count_hidden %}hidden{% elif s and s.subscriber_count is not none %}{{ "{:,}".format(s.subscriber_count) }}{% else %}—{% endif %}</td>
-<td class="num">{{ "{:,}".format(s.view_count) if s and s.view_count is not none else "—" }}</td>
-<td class="num">{{ s.video_count if s and s.video_count is not none else "—" }}</td>
-<td class="muted">{{ dt(c.last_scanned_at) if c.last_scanned_at else "never" }}</td>
-<td>{{ "yes" if profiles[c.id] else "not set" }}</td>
-<td><form class="inline" method="post" action="/ui/channels/{{ c.id }}/toggle"><button>{{ "Disable" if c.is_enabled else "Enable" }}</button></form></td></tr>
-{% else %}<tr><td colspan="9" class="muted">No channels yet. Paste your channel link above (for example https://www.youtube.com/@TheSurvivalLegacy) and press Add.</td></tr>{% endfor %}
+<tr><td data-label="Channel"><div class="cell-ch">{{ avatar(c, 'sm') }}<div><a href="/channels/{{ c.id }}">{{ c.title }}</a><br><span class="muted">{{ c.handle or c.youtube_channel_id }}{% if c.niche_label %} · {{ c.niche_label }}{% endif %}{% if c.target_markets %} · {{ c.target_markets }}{% endif %}</span><br>{% for l in links.get(c.id, []) %}<span class="tag">{{ group_names[l.group_id] }}</span> {% else %}<span class="tag">no research group yet: run <code>cli groups repair</code></span>{% endfor %}</div></div></td>
+<td data-label="Created">{{ c.channel_created_at.date() if c.channel_created_at else "?" }}</td>
+<td data-label="Country">{{ c.country or "not declared" }}</td>
+<td class="num" data-label="Subscribers">{% if s and s.subscriber_count_hidden %}hidden{% elif s and s.subscriber_count is not none %}{{ "{:,}".format(s.subscriber_count) }}{% else %}?{% endif %}</td>
+<td class="num" data-label="Views">{{ "{:,}".format(s.view_count) if s and s.view_count is not none else "?" }}</td>
+<td class="num" data-label="Videos">{{ s.video_count if s and s.video_count is not none else "?" }}</td>
+<td class="muted" data-label="Last scan">{{ dt(c.last_scanned_at) if c.last_scanned_at else "never" }}</td>
+<td data-label="Profile">{{ "yes" if profiles[c.id] else "not set" }}</td>
+<td><form class="inline" method="post" action="/ui/channels/{{ c.id }}/toggle"><button class="sm">{{ "Disable" if c.is_enabled else "Enable" }}</button></form></td></tr>
+{% endfor %}
 </table></div>
-<p class="muted">*YouTube rounds public subscriber counts down to 3 significant figures. Values are from the latest collection.</p>
-<form method="post" action="/ui/collect"><button>Run collection now</button></form>
-<h2>Recent jobs</h2>
-<div class="tbl"><table><tr><th>#</th><th>Type</th><th>Status</th><th>Started (UTC)</th><th class="num">Items</th><th>Errors</th></tr>
-{% for j in jobs %}<tr><td>{{ j.id }}</td><td>{{ j.job_type }}</td><td>{{ j.status }}</td><td>{{ j.started_at.strftime("%Y-%m-%d %H:%M") }}</td><td class="num">{{ j.items_processed }}</td><td class="muted">{{ j.error_summary or "" }}</td></tr>
-{% else %}<tr><td colspan="6" class="muted">No jobs yet.</td></tr>{% endfor %}</table></div>
+<p class="muted">*YouTube rounds public subscriber counts down to 3 significant figures. Values are from the latest collection; "?" means not collected yet.</p>
+{% else %}
+{{ empty("No channels yet.", "Paste your channel link above (for example https://www.youtube.com/@TheSurvivalLegacy) and press Add.") }}
+{% endif %}
+
+<section class="panel"><div class="panel-h">{{ icon('clock') }}<h2>Recent jobs</h2></div>
+<div class="tbl"><table class="stack"><tr class="head"><th>#</th><th>Type</th><th>Status</th><th>Started (UTC)</th><th class="num">Items</th><th>Errors</th></tr>
+{% for j in jobs %}<tr><td data-label="#">{{ j.id }}</td><td data-label="Type">{{ j.job_type }}</td><td data-label="Status">{{ job_badge(j.status) }}</td><td data-label="Started (UTC)">{{ j.started_at.strftime("%Y-%m-%d %H:%M") }}</td><td class="num" data-label="Items">{{ j.items_processed }}</td><td class="muted" data-label="Errors">{{ j.error_summary or "" }}</td></tr>
+{% else %}<tr><td colspan="6" class="muted">No jobs yet.</td></tr>{% endfor %}</table></div></section>
 {% endblock %}

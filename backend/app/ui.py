@@ -26,7 +26,7 @@ from .analyzers.performance import channel_video_performance, derived_approved, 
 from .api.routes import get_session
 from .config import get_settings
 from .models import (
-    AppSetting, CLASSIFICATIONS, NOTE_KINDS, Alert, Channel, DiscoveryHit, DiscoveryQuery, Niche,
+    AppSetting, CLASSIFICATIONS, NOTE_KINDS, Alert, Channel, ChannelLabel, DiscoveryHit, DiscoveryQuery, Niche,
     QuotaUsage, Report, ResearchJob, ResearchNote, ResearchTopic, Video, VideoSnapshot, utcnow,
 )
 from .services.discovery import (
@@ -59,7 +59,7 @@ from .services.video_search import DURATION_LABELS, ORDER_LABELS, latest_run_res
 from .services.runtime import build_client, build_quota
 from .services.collection import JobAlreadyRunning
 from .services.audience import (
-    AudienceQuestionsOff, channel_video_ids, comment_link, fetch_audience_questions, questions_for_videos,
+    AudienceQuestionsOff, questions_by_group, channel_video_ids, comment_link, fetch_audience_questions, questions_for_videos,
     topic_video_ids,
 )
 
@@ -67,15 +67,23 @@ templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
 templates.env.tests["weburl"] = is_web_url  # {% if url is weburl %}: only http(s) becomes a link
 
 NAV_GROUPS = [
-    ("Start", [("/start", "Start here"), ("/", "Overview")]),
-    ("Your channels", [("/my-channels", "My Channels"), ("/competitors", "Competitors"),
-                       ("/suggestions", "Suggestions"), ("/groups", "Research groups")]),
-    ("Find ideas", [("/emerging", "Emerging Channels"), ("/videos", "Video Research"), ("/topics", "Topic Research"),
-                    ("/audience", "Audience questions"),
-                    ("/keywords", "Keyword Research"), ("/trends", "Trends")]),
-    ("Your work", [("/saved", "Saved Research"), ("/creative", "Creative References"), ("/reports", "Reports")]),
+    ("Research", [("/", "Overview"), ("/my-channels", "Owned Channels"), ("/competitors", "Competitor Intelligence"),
+                  ("/videos", "Global Discovery"), ("/emerging", "Emerging Channels"), ("/topics", "Topic Research"),
+                  ("/topics/gaps", "Content Opportunities"), ("/audience", "Audience Intelligence"),
+                  ("/reports", "Research Reports")]),
+    ("Workspace", [("/start", "Start here"), ("/suggestions", "Suggestions"), ("/groups", "Research groups"),
+                   ("/compare", "Compare channels"), ("/keywords", "Keyword Research"), ("/trends", "Trends"),
+                   ("/saved", "Saved Research"), ("/creative", "Creative References")]),
     ("System", [("/automation", "Automation"), ("/quota", "API Quota"), ("/settings", "Settings")]),
 ]
+NAV_ICONS = {
+    "/": "home", "/my-channels": "user", "/competitors": "target", "/videos": "globe", "/emerging": "sprout",
+    "/topics": "hash", "/topics/gaps": "bulb", "/audience": "message", "/reports": "file", "/start": "flag",
+    "/suggestions": "sparkle", "/groups": "layers", "/compare": "columns", "/keywords": "list", "/trends": "clock",
+    "/saved": "bookmark", "/creative": "palette", "/automation": "play", "/quota": "gauge", "/settings": "settings",
+}
+# Changes when the stylesheet or script changes, so browsers fetch the new files.
+ASSET_VERSION = "p3-2"
 NAV = [item for _, items in NAV_GROUPS for item in items]
 # One plain line at the top of each page: what it shows and what to do there.
 PAGE_HELP = {
@@ -86,6 +94,10 @@ PAGE_HELP = {
     "/competitors": "Channels you chose to watch. The daily run saves their public numbers so you can see "
                     "changes over time.",
     "/compare": "Pick 2 to 5 channels to see their latest public numbers side by side.",
+    "/topics/gaps": "Topics your searches cover and which of your own channels have a stored video on them. "
+                    "Coverage counts your own records only; no demand or opportunity score.",
+    "/search": "Search what is already stored: channels, topics, saved searches and videos. Nothing is fetched "
+               "from YouTube.",
     "/emerging": "New channels that your saved searches found. Open one and decide: track it or ignore it.",
     "/videos": "Search YouTube for videos on any topic and see which channels show up.",
     "/topics": "Group searches under one video idea to see which videos and channels already cover it.",
@@ -105,6 +117,15 @@ PAGE_HELP = {
     "/channels/": "One channel: its public numbers over time, its videos, and your notes on it.",
     "/": "A quick look at alerts, your channels and recent runs.",
 }
+
+
+def active_href(path: str) -> str:
+    """The one menu link for this page: exact match, else the longest menu path it sits under."""
+    hrefs = [h for h, _ in NAV]
+    if path in hrefs:
+        return path
+    under = [h for h in hrefs if h != "/" and path.startswith(h + "/")]
+    return max(under, key=len, default="")
 
 
 def page_help(path: str) -> str:
@@ -220,10 +241,21 @@ def _page(request: Request, template: str, ctx: dict, session: Session) -> HTMLR
     G.ensure_default_groups(session)
     cur = ctx.get("current_group", _scope(request, session))
     base = {"groups": G.list_groups(session), "current_group": cur,
-            "group_slug": cur.slug if cur is not None else G.SCOPE_ALL, "nav": NAV, "nav_groups": NAV_GROUPS, "help": page_help(request.url.path), "path": request.url.path, "msg": request.query_params.get("msg"),
+            "group_slug": cur.slug if cur is not None else G.SCOPE_ALL, "nav": NAV, "nav_groups": NAV_GROUPS,
+            "nav_icons": NAV_ICONS, "active_href": active_href(request.url.path), "asset_v": ASSET_VERSION,
+            "review_count": _review_count(session, cur),
+            "help": page_help(request.url.path), "path": request.url.path, "msg": request.query_params.get("msg"),
             "labels": LABELS, "has_key": bool(get_settings().youtube_api_key), "has_unread": unread is not None,
             "db_path": _db_path(session), "page_help_all": PAGE_HELP}
     return templates.TemplateResponse(request, template, base | ctx)
+
+
+def _review_count(session: Session, grp) -> int:
+    """How many channels found by searches wait for review (in the selected group, if one is picked)."""
+    stmt = select(func.count(Channel.id)).where(Channel.tracking_status == "discovered")
+    if grp is not None:
+        stmt = stmt.where(G.research_member(grp))
+    return session.scalar(stmt) or 0
 
 
 def _db_path(session: Session) -> str:
@@ -262,16 +294,60 @@ router = APIRouter()
 def overview(request: Request, session: Session = Depends(get_session)):
     q = build_quota()
     grp = _scope(request, session)
+    owned = G.owned_channels(session, grp)
+    # Competitors: one section per research group, never added together.
+    comp_sections = []
+    for heading, g in G.scope_sections(session, grp, include_unassigned=False):
+        comps = G.competitor_channels(session, g)
+        comp_sections.append({"heading": heading, "group": g, "total": len(comps), "channels": comps[:4]})
+    member = G.research_member(grp) if grp is not None else None
+    disc = select(Channel).where(Channel.tracking_status == "discovered", Channel.is_owned.is_(False))
+    if member is not None:
+        disc = disc.where(member)
+    discovered = session.scalars(disc.order_by(Channel.discovered_at.desc()).limit(6)).all()
+    cand = select(Channel).join(ChannelLabel, ChannelLabel.channel_id == Channel.id).where(
+        ChannelLabel.label == "potential_emerging", Channel.tracking_status != "ignored")
+    if member is not None:
+        cand = cand.where(member)
+    candidates = session.scalars(cand.order_by(ChannelLabel.set_at.desc()).limit(6)).all()
+    vids = select(Video).join(Channel, Video.channel_id == Channel.id)
+    vids = vids.where(G.in_group(grp)) if grp is not None else vids.where(
+        Channel.tracking_status.in_(("owned", "tracked")))
+    recent_videos = session.scalars(vids.where(Video.published_at.is_not(None))
+                                    .order_by(Video.published_at.desc()).limit(8)).all()
+    tq = select(ResearchTopic).order_by(ResearchTopic.created_at.desc())
+    if grp is not None:
+        tq = tq.where(ResearchTopic.group_id == grp.id)
+    questions = []
+    for sec in questions_by_group(session, grp):
+        for ch, vqs in sec.channels:
+            for vq in vqs:
+                for aq in vq.questions[:2]:
+                    questions.append({"text": aq.text, "video": vq.video, "channel": ch,
+                                      "group": sec.heading if grp is None else None})
     return _page(request, "overview.html", {
         "alerts": session.scalars(select(Alert).order_by(Alert.created_at.desc()).limit(20)).all(),
-        "owned": G.owned_channels(session, grp),
-        "discovered": session.scalars(select(Channel).where(Channel.tracking_status == "discovered")
-                                      .order_by(Channel.discovered_at.desc()).limit(10)).all(),
+        "owned": owned, "latest_by_channel": _latest_uploads(session, [c.id for c in owned]),
+        "comp_sections": comp_sections, "unassigned": len(G.unassigned_competitors(session)) if grp is None else 0,
+        "discovered": discovered, "candidates": candidates, "recent_videos": recent_videos,
+        "topics": session.scalars(tq.limit(6)).all(), "questions": questions[:6],
         "jobs": session.scalars(select(ResearchJob).order_by(ResearchJob.id.desc()).limit(10)).all(),
         "reports": session.scalars(select(Report).order_by(Report.created_at.desc()).limit(5)).all(),
         "quota": {b: {"used": q.used_today(b), "budget": q.budgets[b]} for b in q.budgets},
         "stats": _overview_stats(session, grp),
     }, session)
+
+
+def _latest_uploads(session: Session, channel_ids) -> dict[int, Video]:
+    """The newest stored upload of each channel (stored API data, so it follows the 30-day rule)."""
+    ids = list(channel_ids)
+    if not ids:
+        return {}
+    newest = (select(Video.channel_id, func.max(Video.published_at).label("p"))
+              .where(Video.channel_id.in_(ids)).group_by(Video.channel_id).subquery())
+    rows = session.scalars(select(Video).join(newest, (Video.channel_id == newest.c.channel_id)
+                                              & (Video.published_at == newest.c.p)))
+    return {v.channel_id: v for v in rows}
 
 
 def _overview_stats(session: Session, grp=None) -> list[dict]:
@@ -295,7 +371,7 @@ def _overview_stats(session: Session, grp=None) -> list[dict]:
         {"label": "Saved searches", "value": searches, "note": "run by the daily job", "href": "/keywords"},
         {"label": "To review", "value": waiting, "note": "channels your searches found", "href": "/emerging"},
         {"label": "Suggestions", "value": new_suggestions, "note": "ready to add with one click", "href": "/suggestions"},
-        {"label": "Unread alerts", "value": unread, "note": "new channels found", "href": "/"},
+        {"label": "Unread alerts", "value": unread, "note": "new channels found", "href": "/#alerts"},
     ]
 
 
@@ -330,6 +406,7 @@ def my_channels(request: Request, session: Session = Depends(get_session)):
     links = G.links_of(session, [c.id for c in chans])
     return _page(request, "my_channels.html", {
         "channels": chans, "links": links, "group_names": {g.id: g.name for g in G.list_groups(session)}, "profiles": {c.id: get_profile(session, c.id) for c in chans},
+        "latest_by_channel": _latest_uploads(session, [c.id for c in chans]),
         "jobs": session.scalars(select(ResearchJob).order_by(ResearchJob.id.desc()).limit(10)).all(),
     }, session)
 
@@ -394,8 +471,52 @@ def competitors(request: Request, session: Session = Depends(get_session)):
         sections.append((heading, g, {k: [c for c in chans if c.classification == k] for k in COMPETITOR_GROUPS},
                          {c.id: next((l for l in links[c.id] if l.group_id == g.id), None) for c in chans}))
     unassigned = [c for c in G.unassigned_competitors(session) if c.classification in COMPETITOR_GROUPS]
+    ids = [c.id for _, _, by_class, _ in sections for chans in by_class.values() for c in chans]
     return _page(request, "competitors.html", {"sections": sections, "unassigned": unassigned,
-                                               "latest": _latest_snapshot, "niches": niche_names(session)}, session)
+                                               "latest": _latest_snapshot, "niches": niche_names(session),
+                                               "latest_by_channel": _latest_uploads(session, ids)}, session)
+
+
+def _same_research(session: Session, channels) -> None:
+    """Refuse a side-by-side of channels the owner put in different research groups with no group in
+    common: unrelated niches are never compared. Channels in no group yet don't block a comparison."""
+    links = G.links_of(session, [c.id for c in channels])
+    sets = {c.id: {l.group_id for l in links.get(c.id, [])} for c in channels}
+    grouped = [c for c in channels if sets[c.id]]
+    if len(grouped) >= 2 and not set.intersection(*(sets[c.id] for c in grouped)):
+        names = {g.id: g.name for g in G.list_groups(session)}
+        detail = "; ".join(f"{c.title}: {', '.join(sorted(names[i] for i in sets[c.id]))}" for c in grouped)
+        raise CompareError("These channels are in different research groups, so they aren't compared. "
+                           f"Pick channels from one group. ({detail})")
+
+
+@router.get("/search", response_class=HTMLResponse)
+def search_page(request: Request, q: str = "", session: Session = Depends(get_session)):
+    """Look through what is already stored. Read-only, no YouTube call, no quota, scoped to the
+    research group picked at the top (channels that belong to another group never show up)."""
+    grp = _scope(request, session)
+    q = q.strip()[:100]
+    found = {"channels": [], "topics": [], "searches": [], "videos": []}
+    if q:
+        chq = select(Channel).where(Channel.title.icontains(q, autoescape=True)
+                                    | Channel.handle.icontains(q, autoescape=True)
+                                    | Channel.niche_label.icontains(q, autoescape=True))
+        if grp is not None:
+            chq = chq.where(G.research_member(grp) | G.in_group(grp))
+        found["channels"] = session.scalars(chq.order_by(Channel.title).limit(20)).all()
+        tq = select(ResearchTopic).where(ResearchTopic.title.icontains(q, autoescape=True))
+        sq = select(DiscoveryQuery).where(DiscoveryQuery.query_text.icontains(q, autoescape=True))
+        vq = select(Video).join(Channel, Video.channel_id == Channel.id).where(
+            Video.title.icontains(q, autoescape=True))
+        if grp is not None:
+            tq = tq.where(ResearchTopic.group_id == grp.id)
+            sq = sq.where(DiscoveryQuery.group_id == grp.id)
+            vq = vq.where(G.in_group(grp))
+        found["topics"] = session.scalars(tq.order_by(ResearchTopic.created_at.desc()).limit(20)).all()
+        found["searches"] = session.scalars(sq.order_by(DiscoveryQuery.id.desc()).limit(20)).all()
+        found["videos"] = session.scalars(vq.order_by(Video.published_at.desc()).limit(20)).all()
+    return _page(request, "search.html", {"q": q, "search_q": q, "found": found,
+                                          "n_found": sum(len(v) for v in found.values())}, session)
 
 
 @router.get("/compare", response_class=HTMLResponse)
@@ -410,11 +531,20 @@ def compare(request: Request, ids: list[str] = Query(default=[]), uploads: int =
             raise CompareError(f"{as_of!r} is not a date (use YYYY-MM-DD).")
         if len(picked) >= 2:  # one channel = preselected from its page, waiting for the others
             cols = compare_channels(session, picked, uploads=uploads, as_of=day)
+            _same_research(session, [c.channel for c in cols])
     except CompareError as exc:
-        error = str(exc)
+        error, cols = str(exc), []
+    choices = comparable_channels(session)
+    links = G.links_of(session, [c.id for c in choices])
+    grp = _scope(request, session)
+    groups = [grp] if grp is not None else G.list_groups(session)
+    choice_groups = [(g.name, [c for c in choices if any(l.group_id == g.id for l in links.get(c.id, []))])
+                     for g in groups]
+    if grp is None:
+        choice_groups.append(("Not in any research group", [c for c in choices if not links.get(c.id)]))
     return _page(request, "compare.html", {
         "cols": cols, "error": error, "picked": picked, "uploads": uploads, "as_of": as_of,
-        "choices": comparable_channels(session),
+        "choices": choices, "choice_groups": [cg for cg in choice_groups if cg[1]],
         "n_uploads": max((len(c.uploads) for c in cols), default=0)}, session)
 
 

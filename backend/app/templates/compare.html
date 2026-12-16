@@ -1,21 +1,23 @@
-{% extends "base.html" %}{% from "_macros.html" import dt, dur, n, ytc %}{% block title %}Compare channels{% endblock %}{% block body %}
-<p><a href="/competitors">← Competitors</a></p>
-<h1>Compare channels side by side</h1>
-{% if help %}<p class="help">{{ help }}</p>{% endif %}
-<p class="muted">Pick 2 to 5 channels. Each column shows that channel's raw public figures with the time they were collected, and its latest stored uploads. Nothing is subtracted, divided, averaged or ranked, and the columns stay in the order you picked.</p>
-{% if error %}<p class="card"><strong>{{ error }}</strong></p>{% endif %}
-<form method="get" action="/compare" class="card">
-<div class="row"><select name="ids" multiple size="8" aria-label="Channels to compare">
-{% for c in choices %}<option value="{{ c.id }}"{% if c.id in picked %} selected{% endif %}>{{ c.title or c.youtube_channel_id }} · {{ "your channel" if c.is_owned else labels.get(c.classification, c.classification) }}</option>{% endfor %}
+{% extends "base.html" %}{% from "_macros.html" import dt, dur, n, ytc %}{% from "_ui.html" import icon, page_head, avatar, empty %}
+{% block title %}Compare channels{% endblock %}{% block body %}
+{% call page_head("Compare channels side by side", help, ("/competitors", "Competitor Intelligence")) %}{% endcall %}
+<p class="muted">Pick 2 to 5 channels from the same research group. Each column shows that channel's raw public figures with the time they were collected, and its latest stored uploads. Nothing is subtracted, divided, averaged or ranked, and the columns stay in the order you picked.</p>
+{% if error %}<p class="msg bad">{{ icon('alert') }} <strong>{{ error }}</strong></p>{% endif %}
+<form method="get" action="/compare" class="form-card">
+<div class="row"><select name="ids" multiple size="10" aria-label="Channels to compare">
+{% for heading, chans in choice_groups %}<optgroup label="{{ heading }}">
+{% for c in chans %}<option value="{{ c.id }}"{% if c.id in picked %} selected{% endif %}>{{ c.title or c.youtube_channel_id }} · {{ "your channel" if c.is_owned else labels.get(c.classification, c.classification) }}</option>{% endfor %}
+</optgroup>{% endfor %}
 </select>
 <div><label>Latest uploads per channel <input name="uploads" value="{{ uploads }}" size="3"></label><br>
 <label>Values as of (UTC date, optional) <input name="as_of" type="date" value="{{ as_of }}"></label><br>
-<button>Compare</button></div></div>
-<p class="muted">Hold Ctrl (Cmd on a Mac) to pick several. Uses stored data only and costs no quota. "As of" shows, for every channel and video, the newest value collected by the end of that day, so all columns are from about the same date.</p>
+<button class="primary">{{ icon('columns') }} Compare</button></div></div>
+<p class="muted">Hold Ctrl (Cmd on a Mac) to pick several. Channels are listed under their research group; a channel in two groups shows under both. Uses stored data only and costs no quota. "As of" shows, for every channel and video, the newest value collected by the end of that day, so all columns are from about the same date.</p>
 </form>
 {% if cols %}
+<section class="panel"><div class="panel-h">{{ icon('columns') }}<h2>Channel figures</h2></div>
 <div class="tbl"><table>
-<tr><th></th>{% for c in cols %}<th><a href="/channels/{{ c.channel.id }}">{{ c.channel.title or c.channel.youtube_channel_id }}</a></th>{% endfor %}</tr>
+<tr><th></th>{% for c in cols %}<th><div class="cell-ch">{{ avatar(c.channel, 'sm') }}<a href="/channels/{{ c.channel.id }}">{{ c.channel.title or c.channel.youtube_channel_id }}</a></div></th>{% endfor %}</tr>
 <tr><td>Link</td>{% for c in cols %}<td>{{ ytc(c.channel) }}</td>{% endfor %}</tr>
 <tr><td>Your label</td>{% for c in cols %}<td>{{ "your channel" if c.channel.is_owned else labels.get(c.channel.classification, c.channel.classification) }}{% if not c.channel.is_owned %} <span class="tag">{{ c.channel.tracking_status }}</span>{% endif %}</td>{% endfor %}</tr>
 <tr><td>Niche</td>{% for c in cols %}<td>{{ c.channel.niche_label or "—" }}</td>{% endfor %}</tr>
@@ -25,13 +27,15 @@
 <tr><td>Total views</td>{% for c in cols %}<td class="num">{{ n(c.snapshot.view_count) if c.snapshot else "—" }}</td>{% endfor %}</tr>
 <tr><td>Public videos</td>{% for c in cols %}<td class="num">{{ n(c.snapshot.video_count) if c.snapshot else "—" }}</td>{% endfor %}</tr>
 <tr><td>Collected (UTC)</td>{% for c in cols %}<td>{{ dt(c.snapshot.collected_at) if c.snapshot else "no observation" ~ (" by that date" if as_of else "") }}</td>{% endfor %}</tr>
-</table></div>
-{% if n_uploads %}<h2>Latest stored uploads</h2>
+</table></div></section>
+{% if n_uploads %}<section class="panel"><div class="panel-h">{{ icon('video') }}<h2>Latest stored uploads</h2></div>
 <div class="tbl"><table><tr><th class="num">#</th>{% for c in cols %}<th>{{ c.channel.title or c.channel.youtube_channel_id }}</th>{% endfor %}</tr>
 {% for i in range(n_uploads) %}<tr><td class="num">{{ i + 1 }}</td>{% for c in cols %}<td>{% if c.uploads|length > i %}{% set u = c.uploads[i] %}<a href="https://www.youtube.com/watch?v={{ u.video.youtube_video_id }}" rel="noopener">{{ u.video.title }}</a><br>
 <span class="muted">published {{ dt(u.video.published_at) }} · {{ dur(u.video.duration_seconds) }}</span><br>
 {% if u.snapshot %}{{ n(u.snapshot.view_count) }} views · {{ n(u.snapshot.like_count) }} likes · {{ n(u.snapshot.comment_count) }} comments <span class="muted">(collected {{ dt(u.snapshot.collected_at) }})</span>{% else %}<span class="muted">no figures stored</span>{% endif %}{% endif %}</td>{% endfor %}</tr>{% endfor %}
 </table></div>
-<p class="muted">Uploads are listed newest first by publish date, only those this tool has stored. A channel whose uploads aren't collected (not tracked) may show none; press Track and "Collect uploads now" on its page. Stored data older than 30 days is deleted, so older uploads may be missing.</p>{% endif %}
+<p class="muted panel-b">Uploads are listed newest first by publish date, only those this tool has stored. A channel whose uploads aren't collected (not tracked) may show none; press Track and "Collect uploads now" on its page. Stored data older than 30 days is deleted, so older uploads may be missing.</p></section>{% endif %}
+{% elif not error and picked|length < 2 %}
+{{ empty("Pick at least two channels.", "Choose 2 to 5 channels from one research group above, or tick them on the Competitor Intelligence page.") }}
 {% endif %}
 {% endblock %}

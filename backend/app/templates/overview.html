@@ -1,24 +1,79 @@
-{% extends "base.html" %}{% from "_macros.html" import dt %}{% block title %}Overview{% endblock %}{% block body %}
-<h1>Overview</h1>
-{% if help %}<p class="help">{{ help }}</p>{% endif %}
+{% extends "base.html" %}{% from "_macros.html" import dt %}{% from "_ui.html" import icon, avatar, badge, status_badge, page_head, panel_head, empty, channel_card, video_row, job_badge %}
+{% block title %}Overview{% endblock %}{% block body %}
+{% call page_head("Overview", help) %}<a class="btn" href="/emerging">{{ icon('sprout') }} Review channels</a><a class="btn primary" href="/keywords">{{ icon('plus') }} New search</a>{% endcall %}
 {% if not has_key or not owned %}<div class="card hero"><strong>New here?</strong> Setup isn't finished yet. <a class="btn" href="/start">Open Start here</a> <span class="muted">It shows the next step in plain words.</span></div>{% endif %}
+
 <div class="stats">{% for t in stats %}<a class="stat" href="{{ t.href }}"><div class="k">{{ t.label }}</div><div class="v">{{ "{:,}".format(t.value) }}</div><div class="s">{{ t.note }}</div></a>{% endfor %}</div>
-<p class="muted">These tiles count rows in this tool's own database. They are not YouTube figures.</p>
-<p class="muted">API quota today (Pacific day): {% for b, q in quota.items() %}{{ b }} {{ q.used }}/{{ q.budget }} units{% if not loop.last %} · {% endif %}{% endfor %}</p>
-<h2>Alerts <span class="muted">(shown here only; no e-mail or push notifications are connected)</span></h2>
-{% if alerts %}<form method="post" action="/ui/alerts/read"><button>Mark all read</button></form>{% endif %}
-<div class="tbl"><table><tr><th>When (UTC)</th><th>Alert</th><th></th></tr>
-{% for a in alerts %}<tr><td>{{ dt(a.created_at) }}</td><td>{% if not a.read_at %}<strong>{{ a.message }}</strong>{% else %}{{ a.message }}{% endif %}</td>
+<p class="muted">These tiles count rows in this tool's own database. They are not YouTube figures.
+API quota today (Pacific day): {% for b, q in quota.items() %}{{ b }} {{ q.used }}/{{ q.budget }} units{% if not loop.last %} · {% endif %}{% endfor %}</p>
+
+<div class="section-title"><h2>Your channels</h2><a class="more" href="/my-channels">Manage</a></div>
+{% if owned %}<div class="cards">{% for c in owned %}{{ channel_card(c, labels, {"latest": latest_by_channel.get(c.id)}) }}{% endfor %}</div>
+{% else %}{{ empty("None yet.", "Add your channels so the tool can track them next to your competitors.", "/my-channels", "Add your channels") }}
+<p class="muted">Or run <code>python -m backend.app.cli seed-profiles</code>.</p>{% endif %}
+
+<div class="section-title"><h2>Competitors</h2><a class="more" href="/competitors">Competitor Intelligence</a></div>
+<div class="grid-2">
+{% for sec in comp_sections %}<section class="panel">{{ panel_head(sec.heading, "/competitors" ~ ("?group=" ~ sec.group.slug if sec.group else ""), "Open", sec.total, "target") }}
+{% if sec.channels %}<ul class="rows">{% for c in sec.channels %}{% set s = c.snapshots[-1] if c.snapshots else none %}
+<li>{{ avatar(c, 'sm') }}<div class="grow"><a class="title" href="/channels/{{ c.id }}">{{ c.title }}</a><span class="sub">{{ labels.get(c.classification, c.classification) if c.classification != 'unclassified' else 'Linked to this group' }}</span></div>
+<span class="end">{% if s and s.subscriber_count_hidden %}subs hidden{% elif s and s.subscriber_count is not none %}{{ "{:,}".format(s.subscriber_count) }} subs{% else %}? subs{% endif %}<br>{{ s.collected_at.strftime("%Y-%m-%d") if s else "not collected" }}</span></li>{% endfor %}</ul>
+{% if sec.total > sec.channels|length %}<p class="muted panel-b">{{ sec.total - sec.channels|length }} more on Competitor Intelligence.</p>{% endif %}
+{% else %}<div class="panel-b">{{ empty("No competitors in this group yet.", "Add them from Suggestions or Competitor Intelligence.", "/suggestions", "See suggestions") }}</div>{% endif %}
+</section>{% endfor %}
+</div>
+{% if unassigned %}<p class="muted">{{ unassigned }} classified competitor{{ '' if unassigned == 1 else 's' }} not in any research group yet. <a href="/competitors">Put them in a group</a>.</p>{% endif %}
+
+<div class="grid-2">
+<section class="panel">{{ panel_head("Recently discovered", "/emerging", "Review all", none, "sprout") }}
+{% if discovered %}<ul class="rows">{% for c in discovered %}<li>{{ avatar(c, 'sm') }}<div class="grow"><a class="title" href="/channels/{{ c.id }}">{{ c.title }}</a>
+<span class="sub">{{ c.candidate_niche or c.niche_label or "no niche set" }} · found {{ dt(c.discovered_at) }} UTC</span></div>{{ status_badge(c.tracking_status) }}</li>{% endfor %}</ul>
+{% else %}<div class="panel-b">{{ empty("Channels waiting for review: none.", "Add searches on Keyword Research to start discovering channels.", "/keywords", "Add a search") }}</div>{% endif %}
+</section>
+<section class="panel">{{ panel_head("Emerging channel candidates", "/emerging?label=potential_emerging", "Open", none, "sprout") }}
+{% if candidates %}<ul class="rows">{% for c in candidates %}{% set s = c.snapshots[-1] if c.snapshots else none %}<li>{{ avatar(c, 'sm') }}<div class="grow"><a class="title" href="/channels/{{ c.id }}">{{ c.title }}</a>
+<span class="sub">Created {{ c.channel_created_at.strftime("%Y-%m-%d") if c.channel_created_at else "?" }} · {% if s and s.subscriber_count_hidden %}subs hidden{% elif s and s.subscriber_count is not none %}{{ "{:,}".format(s.subscriber_count) }} subs{% else %}? subs{% endif %}</span></div>{{ badge("Labelled by you", "info") }}</li>{% endfor %}</ul>
+{% else %}<div class="panel-b">{{ empty("No candidates labelled yet.", "On Emerging Channels, label a channel “potential emerging” after you look at it. The tool never labels one by itself.") }}</div>{% endif %}
+</section>
+</div>
+
+<div class="grid-2">
+<section class="panel">{{ panel_head("Recent uploads", "/trends", "All uploads", none, "video") }}
+{% if recent_videos %}<ul class="rows">{% for v in recent_videos %}{{ video_row(v) }}{% endfor %}</ul>
+{% else %}<div class="panel-b">{{ empty("No stored uploads yet.", "Uploads appear after the daily run collects your tracked channels.", "/automation", "Open Automation") }}</div>{% endif %}
+</section>
+<section class="panel">{{ panel_head("Topic research", "/topics", "All topics", none, "hash") }}
+{% if topics %}<ul class="rows">{% for t in topics %}<li><div class="grow"><a class="title" href="/topics/{{ t.id }}">{{ t.title }}</a>
+<span class="sub">{% if t.query %}Search: {{ t.query.query_text }}{% else %}No search attached{% endif %}{% if t.group and not current_group %} · {{ t.group.name }}{% endif %}</span></div>{{ badge(t.status, 'ok' if t.status == 'open' else 'muted') }}</li>{% endfor %}</ul>
+{% else %}<div class="panel-b">{{ empty("No topics yet.", "A topic groups searches under one video idea.", "/topics", "Start a topic") }}</div>{% endif %}
+</section>
+</div>
+
+<section class="panel">{{ panel_head("Audience questions", "/audience", "All questions", none, "message") }}
+{% if questions %}<ul class="rows">{% for q in questions %}<li><div class="grow"><span class="qtext">{{ q.text }}</span>
+<span class="sub">On <a href="https://www.youtube.com/watch?v={{ q.video.youtube_video_id }}" rel="noopener">{{ q.video.title }}</a> · <a href="/channels/{{ q.channel.id }}">{{ q.channel.title }}</a>{% if q.group %} · {{ q.group }}{% endif %}</span></div></li>{% endfor %}</ul>
+{% else %}<div class="panel-b">{{ empty("No audience questions stored.", "Fetch comments on a channel or topic page. Only comments with a question mark are kept, without names.") }}</div>{% endif %}
+</section>
+
+<section class="panel" id="alerts">{{ panel_head("Alerts", "", "", none, "bell") }}
+<div class="panel-b row"><span class="muted">Shown here only; no e-mail or push notifications are connected.</span>
+{% if alerts %}<form method="post" action="/ui/alerts/read" class="inline"><button class="sm">Mark all read</button></form>{% endif %}</div>
+<div class="tbl"><table class="stack"><tr class="head"><th>When (UTC)</th><th>Alert</th><th></th></tr>
+{% for a in alerts %}<tr><td data-label="When (UTC)">{{ dt(a.created_at) }}</td><td data-label="Alert">{% if not a.read_at %}<strong>{{ a.message }}</strong>{% else %}{{ a.message }}{% endif %}</td>
 <td>{% if a.channel_id %}<a href="/channels/{{ a.channel_id }}">open</a>{% endif %}</td></tr>
 {% else %}<tr><td colspan="3" class="muted">No alerts. Alerts appear when a discovery search finds a channel for the first time.</td></tr>{% endfor %}</table></div>
-<h2>My channels</h2>
-<ul>{% for c in owned %}<li><a href="/channels/{{ c.id }}">{{ c.title }}</a> <span class="muted">{{ c.niche_label or "" }}</span></li>{% else %}<li class="muted">None yet. <a href="/my-channels">Add your channels</a> or run <code>python -m backend.app.cli seed-profiles</code>.</li>{% endfor %}</ul>
-<h2>Channels waiting for review</h2>
-<ul>{% for c in discovered %}<li><a href="/channels/{{ c.id }}">{{ c.title }}</a> <span class="muted">{{ c.niche_label or "no niche" }} · discovered {{ dt(c.discovered_at) }}</span></li>{% else %}<li class="muted">None. Add searches on <a href="/keywords">Keyword Research</a> to start discovering channels.</li>{% endfor %}</ul>
-<h2>Latest reports</h2>
-<ul>{% for r in reports %}<li><a href="/reports/{{ r.id }}">{{ r.title }}</a> <span class="muted">{{ dt(r.created_at) }}</span></li>{% else %}<li class="muted">No reports yet.</li>{% endfor %}</ul>
-<h2>Recent jobs</h2>
-<div class="tbl"><table><tr><th>#</th><th>Type</th><th>Status</th><th>Started (UTC)</th><th>Errors</th></tr>
-{% for j in jobs %}<tr><td>{{ j.id }}</td><td>{{ j.job_type }}</td><td>{{ j.status }}</td><td>{{ dt(j.started_at) }}</td><td class="muted">{{ j.error_summary or "" }}</td></tr>
-{% else %}<tr><td colspan="5" class="muted">No jobs yet.</td></tr>{% endfor %}</table></div>
+</section>
+
+<div class="grid-2">
+<section class="panel">{{ panel_head("Latest reports", "/reports", "All reports", none, "file") }}
+{% if reports %}<ul class="rows">{% for r in reports %}<li><div class="grow"><a class="title" href="/reports/{{ r.id }}">{{ r.title }}</a><span class="sub">{{ dt(r.created_at) }} UTC</span></div></li>{% endfor %}</ul>
+{% else %}<div class="panel-b">{{ empty("No reports yet.") }}</div>{% endif %}
+</section>
+<section class="panel">{{ panel_head("Recent activity", "/automation", "Automation", none, "clock") }}
+<div class="tbl"><table class="stack"><tr class="head"><th>#</th><th>Job</th><th>Status</th><th>Started (UTC)</th></tr>
+{% for j in jobs %}<tr><td data-label="#">{{ j.id }}</td><td data-label="Job">{{ j.job_type }}{% if j.error_summary %}<div class="muted">{{ j.error_summary }}</div>{% endif %}</td>
+<td data-label="Status">{{ job_badge(j.status) }}</td><td data-label="Started (UTC)">{{ dt(j.started_at) }}</td></tr>
+{% else %}<tr><td colspan="4" class="muted">No jobs yet.</td></tr>{% endfor %}</table></div>
+</section>
+</div>
 {% endblock %}

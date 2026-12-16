@@ -1,84 +1,109 @@
-{% extends "base.html" %}{% from "_macros.html" import snap, dt, ytc, note_form, notes_list, review_buttons %}{% block title %}{{ ch.title }}{% endblock %}{% block body %}
-<p><a href="{{ '/my-channels' if ch.is_owned else '/emerging' if ch.discovered_at else '/competitors' }}">← Back</a></p>
+{% extends "base.html" %}{% from "_macros.html" import snap, dt, ytc, note_form, notes_list, review_buttons, raw_chart %}{% from "_ui.html" import icon, badge, avatar, status_badge, class_badge, tabs %}
+{% block title %}{{ ch.title }}{% endblock %}{% block body %}
+{% set back = '/my-channels' if ch.is_owned else '/emerging' if ch.discovered_at else '/competitors' %}
+<p class="crumb"><a href="{{ back }}">{{ icon('arrow-left') }} Back</a></p>
+<div class="ch-head card">
+{{ avatar(ch, 'lg') }}
+<div class="grow">
 <h1>{{ ch.title }}</h1>
 {% if help %}<p class="help">{{ help }}</p>{% endif %}
-<p><a href="/compare?ids={{ ch.id }}">Compare with other channels</a></p>
-<p class="muted">{{ ytc(ch) }} · {{ ch.youtube_channel_id }} · created {{ ch.channel_created_at.date() if ch.channel_created_at else "unknown" }} · country {{ ch.country or "not declared" }}</p>
-<p><span class="tag">{{ labels[ch.classification] }}</span> <span class="tag">review: {{ ch.tracking_status }}</span>{% if ch.niche_label %} <span class="tag">niche: {{ ch.niche_label }}</span>{% endif %}{% if ch.target_markets %} <span class="tag">market: {{ ch.target_markets }}</span>{% endif %}</p>
+<p class="muted">{{ ytc(ch) }} · {{ ch.youtube_channel_id }} · created {{ ch.channel_created_at.date() if ch.channel_created_at else "?" }} · country {{ ch.country or "not declared" }}</p>
+<div class="chips">{% if ch.is_owned %}{{ status_badge("owned") }}{% else %}{{ class_badge(ch.classification, labels) }}{{ badge("review: " ~ ch.tracking_status, "muted") }}{% endif %}{% if ch.niche_label %}{{ badge("niche: " ~ ch.niche_label, "muted") }}{% endif %}{% if ch.target_markets %}{{ badge("market: " ~ ch.target_markets, "muted") }}{% endif %}</div>
+</div>
+<div class="actions">
+<a class="btn" href="/compare?ids={{ ch.id }}">{{ icon('columns') }} Compare with other channels</a>
+{% if ch.is_enabled %}<form class="inline" method="post" action="/ui/channels/{{ ch.id }}/collect" data-confirm="This refreshes the channel and its latest uploads now, about 3 YouTube API quota units." data-confirm-ok="Collect"><button class="primary">{{ icon('refresh') }} Collect uploads now</button></form>{% endif %}
+</div>
+</div>
 {% if ch.description %}<details><summary>Channel description (from YouTube)</summary><p style="white-space:pre-wrap">{{ ch.description }}</p></details>{% endif %}
 
 <div class="stats">
-<div class="stat"><div class="k">Subscribers</div><div class="v">{% if latest and latest.subscriber_count_hidden %}Hidden{% elif latest and latest.subscriber_count is not none %}{{ "{:,}".format(latest.subscriber_count) }}{% else %}—{% endif %}</div><div class="s">public count, rounded by YouTube</div></div>
-<div class="stat"><div class="k">Total views</div><div class="v">{{ "{:,}".format(latest.view_count) if latest and latest.view_count is not none else "—" }}</div><div class="s">all videos, as YouTube reports</div></div>
-<div class="stat"><div class="k">Public videos</div><div class="v">{{ "{:,}".format(latest.video_count) if latest and latest.video_count is not none else "—" }}</div><div class="s">count from YouTube</div></div>
+<div class="stat"><div class="k">Subscribers</div><div class="v">{% if latest and latest.subscriber_count_hidden %}Hidden{% elif latest and latest.subscriber_count is not none %}{{ "{:,}".format(latest.subscriber_count) }}{% else %}?{% endif %}</div><div class="s">public count, rounded by YouTube</div></div>
+<div class="stat"><div class="k">Total views</div><div class="v">{{ "{:,}".format(latest.view_count) if latest and latest.view_count is not none else "?" }}</div><div class="s">all videos, as YouTube reports</div></div>
+<div class="stat"><div class="k">Public videos</div><div class="v">{{ "{:,}".format(latest.video_count) if latest and latest.video_count is not none else "?" }}</div><div class="s">count from YouTube</div></div>
 <div class="stat"><div class="k">Collected</div><div class="v" style="font-size:1.15rem;margin-top:.55rem">{{ latest.collected_at.strftime("%Y-%m-%d %H:%M") if latest else "Not yet" }}</div><div class="s">{{ "UTC, latest collection" if latest else "press Collect uploads now" }}</div></div>
 </div>
-{% from "_macros.html" import raw_chart %}
+
+{{ tabs([("t-overview", "Overview", none), ("t-videos", "Videos", perf|length), ("t-history", "Observations", ch.snapshots|length), ("t-review", "Review" if not ch.is_owned else "Profile", none), ("t-audience", "Audience", none), ("t-featured", "Featured", none), ("t-notes", "Notes", notes|length)], "channel") }}
+
+<section id="t-overview" role="tabpanel" aria-labelledby="tab-t-overview">
 {% if charts[0].points|length > 1 or charts[1].points|length > 1 %}<h2>Raw counts by collection day</h2>
 <p class="muted">Each dot is the number YouTube returned on one collection day (the later one if collected twice). Nothing is subtracted, averaged or compared, so these lines are not growth scores. Hover or tap a dot to see its exact value.</p>
 <div class="charts">{% for c in charts %}{{ raw_chart(c, loop.index) }}{% endfor %}</div>
-{% elif latest %}<p class="muted">The history charts appear after this channel has been collected on two different days.</p>{% endif %}
-
+{% elif latest %}<h2>Raw counts by collection day</h2><p class="muted">The history charts appear after this channel has been collected on two different days.</p>
+{% else %}<h2>Raw counts by collection day</h2><p class="muted">Not collected yet. Press Collect uploads now, or wait for the daily run.</p>{% endif %}
 {% if ch.discovered_at %}<h2>Discovery evidence</h2>
-<p>Discovered {{ dt(ch.discovered_at) }} UTC via {{ ch.discovery_source or "unknown" }}.</p>
+<p>Discovered {{ dt(ch.discovered_at) }} UTC via {{ ch.discovery_source or "?" }}.</p>
 <p class="msg">{{ evidence }}</p>
-<div class="tbl"><table><tr><th>Observed (UTC)</th><th>Query</th><th class="num">Position</th><th>Video</th><th>Published (UTC)</th></tr>
-{% for h in hits %}<tr><td>{{ dt(h.observed_at) }}</td><td><a href="/keywords/{{ h.query_id }}">{{ h.query.query_text }}</a></td><td class="num">{{ h.result_position }}</td>
-<td><a href="https://www.youtube.com/watch?v={{ h.youtube_video_id }}" rel="noopener">{{ h.video_title }}</a></td><td>{{ dt(h.video_published_at) }}</td></tr>
+<div class="tbl"><table class="stack"><tr class="head"><th>Observed (UTC)</th><th>Query</th><th class="num">Position</th><th>Video</th><th>Published (UTC)</th></tr>
+{% for h in hits %}<tr><td data-label="Observed">{{ dt(h.observed_at) }}</td><td data-label="Query"><a href="/keywords/{{ h.query_id }}">{{ h.query.query_text }}</a></td><td class="num" data-label="Position">{{ h.result_position }}</td>
+<td data-label="Video"><a href="https://www.youtube.com/watch?v={{ h.youtube_video_id }}" rel="noopener">{{ h.video_title }}</a></td><td data-label="Published">{{ dt(h.video_published_at) }}</td></tr>
 {% else %}<tr><td colspan="5" class="muted">No search results kept (results older than 30 days are deleted).</td></tr>{% endfor %}</table></div>{% endif %}
+</section>
 
-{% if ch.is_enabled %}<form class="inline" method="post" action="/ui/channels/{{ ch.id }}/collect"><button class="primary">Collect uploads now</button> <span class="muted">refreshes this channel and its latest uploads (about 3 quota units)</span></form>{% endif %}
-{% if not ch.is_owned %}<h2>Review</h2>
-<div class="row">
-{{ review_buttons(ch) }}
-<form class="inline" method="post" action="/ui/channels/{{ ch.id }}/classify"><select name="classification">{% for c in classifications %}<option value="{{ c }}" {{ 'selected' if c == ch.classification else '' }}>{{ labels[c] }}</option>{% endfor %}</select><button>Set classification</button></form>
-</div>
-<h3>Relationship to your channels</h3>
-<form method="post" action="/ui/relationships" class="row"><input type="hidden" name="other_channel_id" value="{{ ch.id }}">
-<select name="owned_channel_id">{% for o in owned %}<option value="{{ o.id }}">{{ o.title }}</option>{% else %}<option disabled>no owned channels yet</option>{% endfor %}</select>
-<select name="relationship_type">{% for t in rel_types %}<option value="{{ t }}">{{ labels[t] }}</option>{% endfor %}</select>
-<input name="note" placeholder="why (optional)"><button>Save relationship</button></form>
-{% endif %}
-{% if rels %}<ul>{% for r in rels %}{% set o = rel_channels.get(r.owned_channel_id) %}{% set x = rel_channels.get(r.other_channel_id) %}
-<li>{{ x.title if x else "?" }} is a <strong>{{ labels[r.relationship_type]|lower }}</strong> of {{ o.title if o else "?" }}{% if r.note %} — {{ r.note }}{% endif %}
-<form class="inline" method="post" action="/ui/relationships/{{ r.id }}/delete"><input type="hidden" name="back" value="/channels/{{ ch.id }}"><button>remove</button></form></li>{% endfor %}</ul>{% endif %}
-
-<h2>Profile</h2>
-<p class="muted">Your own strategy notes for this channel. Never filled from YouTube data.</p>
-<form method="post" action="/ui/channels/{{ ch.id }}/profile">
-{% for f in profile_fields %}<label>{{ f.replace("_", " ").capitalize() }}<textarea name="{{ f }}">{{ profile[f] if profile and profile[f] else "" }}</textarea></label>{% endfor %}
-<button class="primary">Save profile</button></form>
-
+<section id="t-videos" role="tabpanel" aria-labelledby="tab-t-videos">
 <h2>Video performance</h2>
-<p><a href="/channels/{{ ch.id }}/calendar">Upload calendar</a> <span class="muted">(stored upload dates on month grids)</span></p>
+<p><a href="/channels/{{ ch.id }}/calendar">{{ icon('clock') }} Upload calendar</a> <span class="muted">(stored upload dates on month grids)</span></p>
 {% if derived %}<p class="muted">Views/24h† = views gained between our last two snapshots, scaled to 24 hours. Channel average† = mean views of this channel's collected videos. Outlier ×† = this video's views ÷ median views of the channel's videos older than 14 days (excluding itself).</p>
 {% else %}<p class="muted">Derived figures (outlier ratio, views/24h, channel average) are switched off until YouTube approves derived metrics for this tool (see docs/POLICY_COMPLIANCE.md). Views are the raw count from the YouTube API.</p>
-{% endif %}<div class="tbl"><table><tr><th>Video</th><th>Published (UTC)</th><th class="num">Views</th>{% if derived %}<th class="num">Channel avg†</th><th class="num">Outlier ×†</th><th>Confidence</th><th class="num">Views/24h†</th>{% endif %}<th>Notes</th></tr>
+{% endif %}<div class="tbl"><table class="stack"><tr class="head"><th>Video</th><th>Published (UTC)</th><th class="num">Views</th>{% if derived %}<th class="num">Channel avg†</th><th class="num">Outlier ×†</th><th>Confidence</th><th class="num">Views/24h†</th>{% endif %}<th>Notes</th></tr>
 {% for p in perf %}<tr>
-<td><a href="https://www.youtube.com/watch?v={{ p.youtube_video_id }}" rel="noopener">{{ p.title }}</a></td>
-<td>{{ p.published_at.strftime("%Y-%m-%d %H:%M") if p.published_at else "—" }}</td>
-<td class="num">{{ "{:,}".format(p.views) if p.views is not none else "—" }}</td>
+<td data-label="Video"><a href="https://www.youtube.com/watch?v={{ p.youtube_video_id }}" rel="noopener">{{ p.title }}</a></td>
+<td data-label="Published">{{ p.published_at.strftime("%Y-%m-%d %H:%M") if p.published_at else "?" }}</td>
+<td class="num" data-label="Views">{{ "{:,}".format(p.views) if p.views is not none else "?" }}</td>
 {% if derived %}<td class="num">{{ "{:,.0f}".format(p.channel_average_views) if p.channel_average_views is not none else "—" }}</td>
 <td class="num">{{ p.outlier_ratio if p.outlier_ratio is not none else "—" }}</td><td>{{ p.confidence }}</td>
 <td class="num">{{ "{:,.0f}".format(p.daily_view_velocity) if p.daily_view_velocity is not none else "—" }}</td>{% endif %}
-<td class="muted">{{ p.notes|join("; ") }}</td></tr>
+<td class="muted" data-label="Notes">{{ p.notes|join("; ") }}</td></tr>
 {% else %}<tr><td colspan="8" class="muted">No videos collected yet.{% if not ch.is_enabled %} Uploads are collected only for tracked channels.{% else %} Run a collection.{% endif %}</td></tr>{% endfor %}</table></div>
-
 {% if obs.rows %}<h2>Raw view counts by collection date</h2>
 <p class="muted">Each column is one day the tool collected this channel; each cell is the view count YouTube returned that day (the later record if collected twice). Nothing is subtracted or compared. A blank cell means the video wasn't collected that day. Kept for 30 days at most.</p>
 <div class="tbl"><table><tr><th>Video</th><th>Published (UTC)</th>{% for d in obs.dates %}<th class="num">{{ d.isoformat() }}</th>{% endfor %}</tr>
 {% for r in obs.rows %}<tr><td><a href="https://www.youtube.com/watch?v={{ r.video.youtube_video_id }}" rel="noopener">{{ r.video.title }}</a></td>
-<td>{{ r.video.published_at.strftime("%Y-%m-%d") if r.video.published_at else "—" }}</td>
+<td>{{ r.video.published_at.strftime("%Y-%m-%d") if r.video.published_at else "?" }}</td>
 {% for v in r.views %}<td class="num">{{ "{:,}".format(v) if v is not none else "" }}</td>{% endfor %}</tr>{% endfor %}</table></div>{% endif %}
+</section>
 
+<section id="t-history" role="tabpanel" aria-labelledby="tab-t-history">
 <h2>Dated public observations (last 30 days max, per API policy)</h2>
 <p class="muted">Raw values as YouTube returned them, each with its collection time. No differences or rates are calculated.</p>
 <div class="tbl"><table><tr><th>Collected (UTC)</th><th class="num">Subscribers</th><th class="num">Views</th><th class="num">Videos</th></tr>
 {% for s in ch.snapshots|reverse %}<tr><td>{{ s.collected_at.strftime("%Y-%m-%d %H:%M") }}</td>
-<td class="num">{% if s.subscriber_count_hidden %}hidden{% else %}{{ "{:,}".format(s.subscriber_count) if s.subscriber_count is not none else "—" }}{% endif %}</td>
-<td class="num">{{ "{:,}".format(s.view_count) if s.view_count is not none else "—" }}</td>
-<td class="num">{{ s.video_count if s.video_count is not none else "—" }}</td></tr>{% else %}<tr><td colspan="4" class="muted">No observations.</td></tr>{% endfor %}</table></div>
+<td class="num">{% if s.subscriber_count_hidden %}hidden{% else %}{{ "{:,}".format(s.subscriber_count) if s.subscriber_count is not none else "?" }}{% endif %}</td>
+<td class="num">{{ "{:,}".format(s.view_count) if s.view_count is not none else "?" }}</td>
+<td class="num">{{ s.video_count if s.video_count is not none else "?" }}</td></tr>{% else %}<tr><td colspan="4" class="muted">No observations.</td></tr>{% endfor %}</table></div>
+<p><a href="/channels/{{ ch.id }}/history">{{ icon('clock') }} Discovery and review history</a></p>
+</section>
 
+<section id="t-review" role="tabpanel" aria-labelledby="tab-t-review">
+{% if not ch.is_owned %}<h2>Review</h2>
+<div class="row">
+{{ review_buttons(ch) }}
+<form class="inline" method="post" action="/ui/channels/{{ ch.id }}/classify"><select name="classification" aria-label="Classification">{% for c in classifications %}<option value="{{ c }}" {{ 'selected' if c == ch.classification else '' }}>{{ labels[c] }}</option>{% endfor %}</select><button>Set classification</button></form>
+</div>
+<h3>Relationship to your channels</h3>
+<form method="post" action="/ui/relationships" class="row"><input type="hidden" name="other_channel_id" value="{{ ch.id }}">
+<select name="owned_channel_id" aria-label="Your channel">{% for o in owned %}<option value="{{ o.id }}">{{ o.title }}</option>{% else %}<option disabled>no owned channels yet</option>{% endfor %}</select>
+<select name="relationship_type" aria-label="Relationship">{% for t in rel_types %}<option value="{{ t }}">{{ labels[t] }}</option>{% endfor %}</select>
+<input name="note" placeholder="why (optional)"><button>Save relationship</button></form>
+{% endif %}
+{% if rels %}<ul class="rows">{% for r in rels %}{% set o = rel_channels.get(r.owned_channel_id) %}{% set x = rel_channels.get(r.other_channel_id) %}
+<li><div class="grow">{{ x.title if x else "?" }} is a <strong>{{ labels[r.relationship_type]|lower }}</strong> of {{ o.title if o else "?" }}{% if r.note %} — {{ r.note }}{% endif %}</div>
+<form class="inline" method="post" action="/ui/relationships/{{ r.id }}/delete" data-confirm="Remove this relationship? Your note on it goes too." data-confirm-ok="Remove"><input type="hidden" name="back" value="/channels/{{ ch.id }}"><button class="sm danger">remove</button></form></li>{% endfor %}</ul>{% endif %}
+<h2>Profile</h2>
+<p class="muted">Your own strategy notes for this channel. Never filled from YouTube data.</p>
+<form method="post" action="/ui/channels/{{ ch.id }}/profile" class="form-card">
+{% for f in profile_fields %}<label>{{ f.replace("_", " ").capitalize() }}<textarea name="{{ f }}">{{ profile[f] if profile and profile[f] else "" }}</textarea></label>{% endfor %}
+<button class="primary">Save profile</button></form>
+</section>
+
+<section id="t-audience" role="tabpanel" aria-labelledby="tab-t-audience">
+{% set aq_action = "/ui/channels/" ~ ch.id ~ "/questions" %}{% set aq_what = "the newest " ~ n_question_videos ~ " stored upload" ~ ("s" if n_question_videos != 1 else "") %}
+{% set aq_scope = "This channel's newest uploads that the tool has stored." %}
+{% include "_audience.html" %}
+</section>
+
+<section id="t-featured" role="tabpanel" aria-labelledby="tab-t-featured">
 <h2>Featured channels</h2>
 <p class="muted">Channels this channel's owner chose to show in a "featured channels" section of the channel page, as the YouTube Data API returns them (channelSections.list). It's the owner's choice, not a similarity measure, and the tool doesn't score or rank it. New channels are added to Emerging Channels as discovered. Lists older than 30 days are deleted.</p>
 <form method="post" action="/ui/channels/{{ ch.id }}/featured" class="row"><button>Check featured channels (1 unit, plus 1 per 50 new channels)</button>
@@ -86,15 +111,14 @@
 {% if featured_check %}<p class="muted">Checked {{ dt(featured_check.checked_at) }} UTC.</p>
 {% if featured_check.outcome == "error" %}<p>The check didn't work: {{ featured_check.error }}</p>
 {% elif not featured %}<p>This channel doesn't feature any channels on its page.</p>
-{% else %}<ol>{% for f in featured %}<li>{% if f.channel %}<a href="/channels/{{ f.channel.id }}">{{ f.channel.title or f.youtube_channel_id }}</a> <span class="tag">review: {{ f.channel.tracking_status }}</span>{% else %}<a href="https://www.youtube.com/channel/{{ f.youtube_channel_id }}" rel="noopener">{{ f.youtube_channel_id }}</a> <span class="muted">(no details stored)</span>{% endif %}</li>{% endfor %}</ol>{% endif %}
+{% else %}<ul class="rows">{% for f in featured %}<li>{% if f.channel %}{{ avatar(f.channel, 'sm') }}<div class="grow"><a class="title" href="/channels/{{ f.channel.id }}">{{ f.channel.title or f.youtube_channel_id }}</a></div><span class="end">{{ badge("review: " ~ f.channel.tracking_status, "muted") }}</span>{% else %}<div class="grow"><a href="https://www.youtube.com/channel/{{ f.youtube_channel_id }}" rel="noopener">{{ f.youtube_channel_id }}</a> <span class="muted">(no details stored)</span></div>{% endif %}</li>{% endfor %}</ul>{% endif %}
 {% endif %}
 {% if featured_by %}<p>Featured by: {% for c in featured_by %}<a href="/channels/{{ c.id }}">{{ c.title }}</a>{{ ", " if not loop.last }}{% endfor %}</p>{% endif %}
+</section>
 
-{% set aq_action = "/ui/channels/" ~ ch.id ~ "/questions" %}{% set aq_what = "the newest " ~ n_question_videos ~ " stored upload" ~ ("s" if n_question_videos != 1 else "") %}
-{% set aq_scope = "This channel's newest uploads that the tool has stored." %}
-{% include "_audience.html" %}
-
+<section id="t-notes" role="tabpanel" aria-labelledby="tab-t-notes">
 <h2>Research notes</h2>
 {{ note_form("channel", ch.id, "/channels/" ~ ch.id, note_kinds) }}
 {{ notes_list(notes) }}
+</section>
 {% endblock %}

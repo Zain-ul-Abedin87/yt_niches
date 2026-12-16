@@ -1,0 +1,27 @@
+{% extends "base.html" %}{% from "_macros.html" import dt %}{% from "_ui.html" import icon, badge, page_head, empty, avatar, status_badge, class_badge, video_row %}
+{% block title %}Search{% endblock %}{% block body %}
+{% call page_head("Search stored research", help) %}{% endcall %}
+<form method="get" action="/search" class="toolbar">
+<input class="search-in" type="search" name="q" value="{{ q }}" placeholder="Channel, topic, search words or video title" aria-label="Search stored research" autofocus>
+<button class="primary">{{ icon('search') }} Search</button>
+</form>
+<p class="muted">Searches only what this tool has already stored{% if current_group %}, in {{ current_group.name }}{% endif %}. Nothing is fetched from YouTube and no quota is used. To find new channels, run a search on <a href="/keywords">Keyword Research</a>.</p>
+{% if q %}
+{% if not n_found %}{{ empty("Nothing stored matches \"" ~ q ~ "\".", "Try fewer or other words, or pick All research groups at the top.") }}
+{% else %}
+<div class="grid-2">
+{% if found.channels %}<section class="panel"><div class="panel-h">{{ icon('user') }}<h2>Channels</h2><span class="count">{{ found.channels|length }}</span></div>
+<ul class="rows">{% for c in found.channels %}<li>{{ avatar(c, 'sm') }}<div class="grow"><a class="title" href="/channels/{{ c.id }}">{{ c.title }}</a><span class="sub">{{ c.handle or c.youtube_channel_id }}{% if c.niche_label %} · {{ c.niche_label }}{% endif %}</span></div><span class="end">{{ status_badge(c.tracking_status) }}</span></li>{% endfor %}</ul></section>{% endif %}
+{% if found.topics %}<section class="panel"><div class="panel-h">{{ icon('hash') }}<h2>Topics</h2><span class="count">{{ found.topics|length }}</span></div>
+<ul class="rows">{% for t in found.topics %}<li><div class="grow"><a class="title" href="/topics/{{ t.id }}">{{ t.title }}</a><span class="sub">{{ t.status }}{% if t.group %} · {{ t.group.name }}{% endif %}</span></div><span class="end">{{ dt(t.created_at) }}</span></li>{% endfor %}</ul></section>{% endif %}
+{% if found.searches %}<section class="panel"><div class="panel-h">{{ icon('list') }}<h2>Saved searches</h2><span class="count">{{ found.searches|length }}</span></div>
+<ul class="rows">{% for s in found.searches %}<li><div class="grow"><a class="title" href="/keywords/{{ s.id }}">"{{ s.query_text }}"</a><span class="sub">region {{ s.region_code or "any" }}</span></div></li>{% endfor %}</ul></section>{% endif %}
+{% if found.videos %}<section class="panel"><div class="panel-h">{{ icon('video') }}<h2>Stored videos</h2><span class="count">{{ found.videos|length }}</span></div>
+<ul class="rows">{% for v in found.videos %}{{ video_row(v) }}{% endfor %}</ul></section>{% endif %}
+</div>
+<p class="muted">Up to 20 matches per kind, by plain word match on stored titles. Nothing is ranked or scored.</p>
+{% endif %}
+{% else %}
+{{ empty("Type something to search.", "Press / anywhere to jump to the search box.") }}
+{% endif %}
+{% endblock %}

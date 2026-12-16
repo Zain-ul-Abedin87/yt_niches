@@ -1,26 +1,57 @@
-{% extends "base.html" %}{% from "_macros.html" import snap, ytc %}{% block title %}Competitors{% endblock %}{% block body %}
-<h1>Competitors</h1>
-{% if help %}<p class="help">{{ help }}</p>{% endif %}
-<p class="muted">Channels you classified yourself, listed per research group. A channel shows in a group only after you link it there; nothing is labelled a competitor automatically, and your own channels never appear here. Raw public figures only, each with its collection time; no ranking or score.</p>
-<p><a href="/compare">Compare 2 to 5 channels side by side</a>, including your own.</p>
-<h2>Add a channel</h2>
-<form method="post" action="/ui/competitors" class="row">
-<input name="url" placeholder="https://www.youtube.com/@handle" size="40" required>
-<select name="classification">{% for c in ["direct_competitor","niche_competitor","emerging_competitor"] %}<option value="{{ c }}">{{ labels[c] }}</option>{% endfor %}</select>
+{% extends "base.html" %}{% from "_macros.html" import snap, ytc %}{% from "_ui.html" import icon, badge, page_head, empty, channel_card, avatar, class_badge %}
+{% block title %}Competitor Intelligence{% endblock %}{% block body %}
+{% call page_head("Competitor Intelligence", help) %}<a class="btn" href="/compare">{{ icon('columns') }} Compare channels</a>{% endcall %}
+<p class="muted">Channels you classified yourself, listed per research group. A channel shows in a group only after you link it there; nothing is labelled a competitor automatically, and your own channels never appear here. Raw public figures only, each with its collection time; no ranking or score. Tick 2 to 5 channels in one group to compare them side by side.</p>
+
+<details class="filters"><summary>{{ icon('plus') }} Add a competitor</summary>
+<form method="post" action="/ui/competitors">
+<label>Channel link <input name="url" placeholder="https://www.youtube.com/@handle" size="40" required></label>
+<label>Your label <select name="classification">{% for c in ["direct_competitor","niche_competitor","emerging_competitor"] %}<option value="{{ c }}">{{ labels[c] }}</option>{% endfor %}</select></label>
 <label>Research group <select name="group" required>{% for g in groups %}<option value="{{ g.slug }}" {{ 'selected' if current_group and current_group.id == g.id else '' }}>{{ g.name }}</option>{% endfor %}</select></label>
-<input name="niche_label" placeholder="niche" list="niches"><datalist id="niches">{% for n in niches %}<option value="{{ n }}">{% endfor %}</datalist>
-<button>Add (tracks uploads daily)</button></form>
-{% for heading, g, by_class, link_of in sections %}<h2>{{ heading }}</h2>
-{% for k, chans in by_class.items() %}<h3>{{ labels[k] }}s</h3>
-<div class="tbl"><table><tr><th>Channel</th><th>Why it's in this group</th><th>Latest raw observation</th><th>Created</th></tr>
-{% for c in chans %}{% set l = link_of[c.id] %}<tr><td><a href="/channels/{{ c.id }}">{{ c.title }}</a>{% if c.tracking_status != "tracked" %} <span class="tag">{{ c.tracking_status }}</span>{% endif %}<br><span class="muted">{{ ytc(c) }}</span></td>
-<td>{{ l.reason if l and l.reason else "—" }}{% if l %}<br><span class="muted">{{ l.role }} · {{ l.created_at.date() if l.created_at else "" }}</span>{% endif %}</td><td>{{ snap(latest(c)) }}</td><td>{{ c.channel_created_at.date() if c.channel_created_at else "—" }}</td></tr>
-{% else %}<tr><td colspan="4" class="muted">None in {{ heading }} yet.</td></tr>{% endfor %}</table></div>{% endfor %}
+<label>Niche (optional) <input name="niche_label" placeholder="niche" list="niches"></label><datalist id="niches">{% for n in niches %}<option value="{{ n }}">{% endfor %}</datalist>
+<button class="primary">Add (tracks uploads daily)</button></form>
+</details>
+
+{% for heading, g, by_class, link_of in sections %}{% set sec = "grp-" ~ loop.index %}{% set cmp = "cmp-" ~ loop.index %}{% set total = by_class.values()|map('length')|sum %}
+<section class="panel" id="{{ sec }}">
+<div class="panel-h">{{ icon('target') }}<h2>{{ heading }}</h2><span class="count">{{ total }}</span></div>
+{% if total %}
+<form id="{{ cmp }}" method="get" action="/compare" data-compare-form>
+<div class="toolbar panel-b">
+<input class="search-in" type="search" placeholder="Filter by name, handle or niche" aria-label="Filter {{ heading }}" data-filter="#{{ sec }}">
+<select aria-label="Your label" data-filter-class="#{{ sec }}"><option value="">All labels</option>{% for k, chans in by_class.items() if chans %}<option value="{{ k }}">{{ labels[k] }} ({{ chans|length }})</option>{% endfor %}</select>
+<span class="muted" data-filter-count="#{{ sec }}"></span><span style="flex:1"></span>
+<span class="muted" data-compare-count></span>
+<button type="submit" class="sm">{{ icon('columns') }} Compare picked</button>
+<div class="seg" data-view="comp-{{ loop.index }}" role="group" aria-label="View"><button type="button" data-show="cards" data-targets="#{{ sec }}-cards">{{ icon('grid') }} Cards</button><button type="button" data-show="table" data-targets="#{{ sec }}-table">{{ icon('table') }} Table</button></div>
+</div></form>
+<div class="cards panel-b" id="{{ sec }}-cards">
+{% for k, chans in by_class.items() %}{% for c in chans %}{% set l = link_of[c.id] %}
+{{ channel_card(c, labels, {"latest": latest_by_channel.get(c.id), "why": (l.reason if l and l.reason else "")}, pick=cmp) }}
+{% endfor %}{% endfor %}
+</div>
+<div class="tbl panel-b" id="{{ sec }}-table" hidden><table class="stack"><tr class="head"><th></th><th>Channel</th><th>Your label</th><th>Why it's in this group</th><th>Latest raw observation</th><th>Created</th></tr>
+{% for k, chans in by_class.items() %}{% for c in chans %}{% set l = link_of[c.id] %}
+<tr data-item data-text="{{ (c.title ~ ' ' ~ (c.handle or '') ~ ' ' ~ (c.niche_label or ''))|lower }}" data-class="{{ c.classification }}">
+<td><input type="checkbox" name="ids" value="{{ c.id }}" form="{{ cmp }}" data-compare aria-label="Compare {{ c.title }}"></td>
+<td data-label="Channel"><div class="cell-ch">{{ avatar(c, 'sm') }}<div><a href="/channels/{{ c.id }}">{{ c.title }}</a>{% if c.tracking_status != "tracked" %} <span class="tag">{{ c.tracking_status }}</span>{% endif %}<br><span class="muted">{{ ytc(c) }}</span></div></div></td>
+<td data-label="Your label">{{ class_badge(c.classification, labels) }}</td>
+<td data-label="Why">{{ l.reason if l and l.reason else "?" }}{% if l %}<br><span class="muted">{{ l.role }} · {{ l.created_at.date() if l.created_at else "" }}</span>{% endif %}</td>
+<td data-label="Latest raw observation">{{ snap(latest(c)) }}</td>
+<td data-label="Created">{{ c.channel_created_at.date() if c.channel_created_at else "?" }}</td></tr>
+{% endfor %}{% endfor %}</table></div>
+{% else %}
+<div class="panel-b">{{ empty("No competitors in " ~ heading ~ " yet.", "Add one above, or review the channels your searches found.", "/emerging", "Review found channels") }}</div>
+{% endif %}
+</section>
+{% else %}
+{{ empty("No research group yet.", "Create one on the Research groups page.", "/groups", "Research groups") }}
 {% endfor %}
-{% if unassigned and not current_group %}<h2>Competitors not yet in a research group</h2>
-<p class="muted">You classified these before research groups existed. Pick the group each belongs to; nothing is guessed from its name.</p>
-<div class="tbl"><table><tr><th>Channel</th><th>Classification</th><th>Put it in</th></tr>
-{% for c in unassigned %}<tr><td><a href="/channels/{{ c.id }}">{{ c.title }}</a></td><td>{{ labels[c.classification] }}</td>
-<td><form class="inline" method="post" action="/ui/groups/link"><input type="hidden" name="channel_id" value="{{ c.id }}"><input type="hidden" name="role" value="competitor"><input type="hidden" name="back" value="/competitors">
-<select name="group">{% for g in groups %}<option value="{{ g.slug }}">{{ g.name }}</option>{% endfor %}</select><button>Link</button></form></td></tr>{% endfor %}</table></div>{% endif %}
+
+{% if unassigned and not current_group %}<section class="panel"><div class="panel-h">{{ icon('alert') }}<h2>Competitors not yet in a research group</h2><span class="count">{{ unassigned|length }}</span></div>
+<p class="muted panel-b">You classified these before research groups existed. Pick the group each belongs to; nothing is guessed from its name.</p>
+<div class="tbl"><table class="stack"><tr class="head"><th>Channel</th><th>Classification</th><th>Put it in</th></tr>
+{% for c in unassigned %}<tr><td data-label="Channel"><a href="/channels/{{ c.id }}">{{ c.title }}</a></td><td data-label="Classification">{{ labels[c.classification] }}</td>
+<td data-label="Put it in"><form class="inline" method="post" action="/ui/groups/link"><input type="hidden" name="channel_id" value="{{ c.id }}"><input type="hidden" name="role" value="competitor"><input type="hidden" name="back" value="/competitors">
+<select name="group" aria-label="Research group">{% for g in groups %}<option value="{{ g.slug }}">{{ g.name }}</option>{% endfor %}</select><button class="sm">Link</button></form></td></tr>{% endfor %}</table></div></section>{% endif %}
 {% endblock %}

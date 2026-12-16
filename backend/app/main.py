@@ -1,10 +1,12 @@
 """FastAPI app: JSON API under /api, server-rendered dashboard pages from ui.py."""
 from __future__ import annotations
 
+from pathlib import Path
 from urllib.parse import quote, urlsplit
 
 from fastapi import Depends, FastAPI, Form
 from fastapi.responses import PlainTextResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
 from sqlalchemy.orm import Session
 
 from .api.research_routes import router as research_router
@@ -42,12 +44,14 @@ def create_app(run_migrations: bool = True) -> FastAPI:
     app.include_router(router)
     app.include_router(research_router)
     app.include_router(ui_router)
+    # Stylesheet, script and icons for the dashboard (no build step, no third-party files).
+    app.mount("/static", StaticFiles(directory=str(Path(__file__).parent / "static")), name="static")
 
     # Developer Policies III.A.2: agree to the privacy policy before using the dashboard.
     @app.middleware("http")
     async def privacy_gate(request, call_next):
         path = request.url.path
-        open_paths = ("/privacy", "/ui/privacy/accept", "/api", "/docs", "/openapi.json", "/redoc")
+        open_paths = ("/privacy", "/ui/privacy/accept", "/static/", "/api", "/docs", "/openapi.json", "/redoc")
         if get_settings().require_privacy_acceptance and not path.startswith(open_paths):
             from .db import session_scope
             from .ui import privacy_accepted

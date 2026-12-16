@@ -1,14 +1,14 @@
-{% extends "base.html" %}{% from "_macros.html" import dt %}{% block title %}Topic coverage{% endblock %}{% block body %}
-<p><a href="/topics">← Topics</a></p>
-<h1>Coverage of your open topics</h1>
-{% if help %}<p class="help">{{ help }}</p>{% endif %}
-<p class="muted">For every search in every open topic: whether any of your own uploads <strong>in the topic's research group</strong> contain all of its words. A tech upload is never checked against a firearms topic. A plain word match on stored titles and descriptions; nothing is scored, ranked or estimated, and there is no demand figure.</p>
-<div class="tbl"><table><tr><th>Topic</th><th>Group</th><th>Search</th><th>Your stored uploads with every word</th><th>Why</th></tr>
-{% for t, rows in overview %}{% for cv in rows %}<tr>{% if loop.first %}<td rowspan="{{ rows|length }}"><a href="/topics/{{ t.id }}">{{ t.title }}</a></td><td rowspan="{{ rows|length }}">{{ cv.group.name if cv.group else "none" }}</td>{% endif %}
-<td>"{{ cv.query.query_text }}" <span class="muted">{{ cv.query.region_code or "any" }} · searched {{ dt(cv.run_at) if cv.run_at else "not yet" }}</span><br><a href="{{ cv.search_url }}" rel="noopener">open on YouTube</a></td>
-<td>{% if not cv.checked %}<span class="muted">not checked</span>{% elif cv.your_uploads %}{% for v in cv.your_uploads %}<a href="https://www.youtube.com/watch?v={{ v.youtube_video_id }}" rel="noopener">{{ v.title }}</a> <span class="muted">{{ dt(v.published_at) }}</span>{% if not loop.last %}<br>{% endif %}{% endfor %}
-{% else %}<strong>none</strong>{% endif %}</td><td class="muted">{{ cv.reason }}</td></tr>
-{% else %}<tr><td><a href="/topics/{{ t.id }}">{{ t.title }}</a></td><td colspan="4" class="muted">no searches</td></tr>{% endfor %}
-{% else %}<tr><td colspan="5" class="muted">No open topics{% if current_group %} in {{ current_group.name }}{% endif %}. Save one on Topic Research.</td></tr>{% endfor %}</table></div>
-<h2>Limitations</h2><ul>{% for l in (overview[0][1][0].limitations if overview and overview[0][1] else []) %}<li>{{ l }}</li>{% else %}<li>Plain word match on stored titles and descriptions only; no search volume or demand figure exists.</li><li>Stored YouTube data is deleted after 30 days, so an older video of yours on the subject won't show here.</li>{% endfor %}</ul>
+{% extends "base.html" %}{% from "_macros.html" import dt %}{% from "_ui.html" import icon, page_head, empty %}
+{% block title %}Content Opportunities{% endblock %}{% block body %}
+{% call page_head("Content Opportunities", help, ("/topics", "Topic Research")) %}{% endcall %}
+<p class="muted">Coverage of your open topics. For every search in every open topic: whether any of your own uploads <strong>in the topic's research group</strong> contain all of its words. A tech upload is never checked against a firearms topic. A plain word match on stored titles and descriptions; nothing is scored, ranked or estimated, and there is no demand figure.</p>
+<section class="panel"><div class="panel-h">{{ icon('bulb') }}<h2>Topic coverage</h2></div>
+<div class="tbl"><table class="stack"><tr class="head"><th>Topic</th><th>Group</th><th>Search</th><th>Your stored uploads with every word</th><th>Why</th></tr>
+{% for t, rows in overview %}{% for cv in rows %}<tr>{% if loop.first %}<td rowspan="{{ rows|length }}" data-label="Topic"><a href="/topics/{{ t.id }}">{{ t.title }}</a></td><td rowspan="{{ rows|length }}" data-label="Group">{{ cv.group.name if cv.group else "none" }}</td>{% endif %}
+<td data-label="Search">"{{ cv.query.query_text }}" <span class="muted">{{ cv.query.region_code or "any" }} · searched {{ dt(cv.run_at) if cv.run_at else "not yet" }}</span><br><a href="{{ cv.search_url }}" rel="noopener">{{ icon('external') }} open on YouTube</a></td>
+<td data-label="Your uploads">{% if not cv.checked %}<span class="badge muted">not checked</span>{% elif cv.your_uploads %}{% for v in cv.your_uploads %}<a href="https://www.youtube.com/watch?v={{ v.youtube_video_id }}" rel="noopener">{{ v.title }}</a> <span class="muted">{{ dt(v.published_at) }}</span>{% if not loop.last %}<br>{% endif %}{% endfor %}
+{% else %}<span class="badge warn"><strong>none</strong></span>{% endif %}</td><td class="muted" data-label="Why">{{ cv.reason }}</td></tr>
+{% else %}<tr><td data-label="Topic"><a href="/topics/{{ t.id }}">{{ t.title }}</a></td><td colspan="4" class="muted">no searches</td></tr>{% endfor %}
+{% else %}<tr><td colspan="5" class="muted">No open topics{% if current_group %} in {{ current_group.name }}{% endif %}. Save one on Topic Research.</td></tr>{% endfor %}</table></div></section>
+<section class="panel"><div class="panel-h">{{ icon('alert') }}<h2>Limitations</h2></div><ul class="panel-b">{% for l in (overview[0][1][0].limitations if overview and overview[0][1] else []) %}<li>{{ l }}</li>{% else %}<li>Plain word match on stored titles and descriptions only; no search volume or demand figure exists.</li><li>Stored YouTube data is deleted after 30 days, so an older video of yours on the subject won't show here.</li>{% endfor %}</ul></section>
 {% endblock %}

@@ -1,185 +1,37 @@
-<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><title>{% block title %}YT Intelligence{% endblock %}</title>
+{% from "_ui.html" import icon, sprite %}<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>{% block title %}YT Intelligence{% endblock %} · YT Intelligence</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<style>
-/* Design tokens. One bold brand gradient (violet -> pink -> orange), calm neutrals,
-   and a dark sidebar in both modes. Text always uses the text tokens, never the gradient. */
-:root{
-  --bg:#f4f5fb;--card:#ffffff;--card-2:#f8f8fd;--fg:#14152b;--muted:#5b5f7e;--line:#e3e5f0;
-  --brand:#5b3df5;--brand-ink:#4a2ee0;--pink:#e2397f;--orange:#f97316;
-  --grad:linear-gradient(135deg,#5b3df5 0%,#b13be8 45%,#e2397f 75%,#f97316 100%);
-  --ok:#0f7b53;--ok-bg:#e3f6ee;--warn:#9a4a06;--warn-bg:#fff1e2;
-  --side:#0f1026;--side-2:#1a1442;--side-fg:#c7c9e8;--side-muted:#7f83ad;
-  --shadow:0 1px 2px rgba(20,21,43,.06),0 6px 20px -8px rgba(20,21,43,.18);
-  --radius:14px;--chart-line:#5b3df5;--chart-fill:rgba(91,61,245,.10);--grid:#e8e9f3;
-}
-@media (prefers-color-scheme:dark){:root{
-  --bg:#0a0b17;--card:#14162b;--card-2:#1a1c35;--fg:#eceefc;--muted:#a3a7cc;--line:#2a2d4a;
-  --brand:#9a88ff;--brand-ink:#b3a6ff;--ok:#4ade9b;--ok-bg:#0f2e22;--warn:#fbbf72;--warn-bg:#33210c;
-  --side:#07081a;--side-2:#140f36;--shadow:0 1px 2px rgba(0,0,0,.4),0 8px 24px -10px rgba(0,0,0,.7);
-  --chart-line:#9a88ff;--chart-fill:rgba(154,136,255,.14);--grid:#25284a;
-}}
-*{box-sizing:border-box}
-html{-webkit-text-size-adjust:100%}
-body{font:15px/1.55 "Segoe UI Variable","Segoe UI",Inter,ui-sans-serif,system-ui,-apple-system,sans-serif;
-  background:var(--bg);color:var(--fg);margin:0}
-a{color:var(--brand);text-decoration:none}a:hover{text-decoration:underline}
-code,pre{font-family:ui-monospace,"Cascadia Code",Consolas,monospace;font-size:.88em}
-code{background:var(--card-2);border:1px solid var(--line);border-radius:6px;padding:.05rem .35rem}
-pre{background:var(--side);color:#e7e8ff;border-radius:10px;padding:.8rem 1rem;overflow:auto}
-pre code{background:none;border:0;color:inherit;padding:0}
-.wrap{display:flex;min-height:100vh}
-
-/* Sidebar */
-nav.side{width:236px;flex:none;padding:1rem .75rem 1.5rem;position:sticky;top:0;height:100vh;overflow:auto;
-  background:linear-gradient(180deg,var(--side) 0%,var(--side-2) 100%);color:var(--side-fg)}
-nav.side .brand{display:flex;align-items:center;gap:.65rem;padding:.35rem .5rem 1rem;margin-bottom:.25rem;
-  border-bottom:1px solid rgba(255,255,255,.08)}
-nav.side .logo{width:36px;height:36px;border-radius:10px;background:var(--grad);display:grid;place-items:center;
-  color:#fff;font-weight:800;font-size:.8rem;letter-spacing:.02em;box-shadow:0 6px 18px -6px rgba(226,57,127,.7)}
-nav.side .brand b{display:block;color:#fff;font-size:.98rem;line-height:1.15}
-nav.side .brand small{display:block;color:var(--side-muted);font-size:.72rem}
-nav.side .grp{font-size:.68rem;text-transform:uppercase;letter-spacing:.09em;color:var(--side-muted);
-  padding:1rem .7rem .3rem;font-weight:600}
-nav.side a{display:flex;align-items:center;gap:.6rem;padding:.42rem .7rem;margin:.08rem 0;border-radius:9px;
-  color:var(--side-fg);font-size:.92rem;transition:background .15s,color .15s}
-nav.side a::before{content:"";width:7px;height:7px;border-radius:50%;background:rgba(255,255,255,.18);flex:none}
-nav.side a:hover{background:rgba(255,255,255,.07);color:#fff;text-decoration:none}
-nav.side a.on{background:var(--grad);color:#fff;font-weight:600;box-shadow:0 8px 20px -10px rgba(226,57,127,.9)}
-nav.side a.on::before{background:#fff}
-nav.side .dot{margin-left:auto;background:var(--orange);color:#fff;font-size:.65rem;font-weight:700;
-  border-radius:999px;padding:0 .4rem}
-
-/* Page */
-main{flex:1;min-width:0;padding:1.6rem 2rem 2rem;max-width:1240px}
-h1{font-size:1.75rem;line-height:1.2;font-weight:800;letter-spacing:-.02em;margin:.2rem 0 .9rem}
-h2{font-size:1.12rem;font-weight:700;letter-spacing:-.01em;margin:2.1rem 0 .7rem}
-h3{font-size:1rem;margin:1.4rem 0 .5rem}
-.scope{margin:0 0 1rem;font-size:.9rem}
-.help{color:var(--muted);margin:-.4rem 0 1.3rem;max-width:72ch;font-size:.98rem}
-.muted{color:var(--muted);font-size:.86rem}
-.num{text-align:right;font-variant-numeric:tabular-nums}
-
-/* Cards and messages */
-.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:1rem 1.15rem;
-  margin:.9rem 0;box-shadow:var(--shadow)}
-.card.hero{position:relative;overflow:hidden;border:0;color:#fff;background:var(--grad);
-  box-shadow:0 18px 40px -18px rgba(91,61,245,.75)}
-.card.hero a{color:#fff;text-decoration:underline}.card.hero .muted{color:rgba(255,255,255,.85)}
-.card.hero code{background:rgba(0,0,0,.25);border-color:rgba(255,255,255,.25);color:#fff}
-.card.hero pre{background:rgba(10,8,40,.55)}
-.msg{padding:.7rem .95rem;border-radius:12px;border:1px solid color-mix(in srgb,var(--brand) 28%,transparent);
-  background:color-mix(in srgb,var(--brand) 9%,var(--card));margin:.6rem 0 1rem}
-.msg.warn{border-color:color-mix(in srgb,var(--orange) 40%,transparent);background:var(--warn-bg)}
-.empty{padding:1.2rem;border:1.5px dashed var(--line);border-radius:12px;color:var(--muted);background:var(--card-2)}
-
-/* Stat tiles */
-.stats{display:grid;grid-template-columns:repeat(auto-fill,minmax(178px,1fr));gap:.85rem;margin:.6rem 0 1.4rem}
-.stat{position:relative;display:block;background:var(--card);border:1px solid var(--line);border-radius:var(--radius);
-  padding:1rem 1.05rem .9rem;box-shadow:var(--shadow);color:var(--fg);overflow:hidden}
-.stat::before{content:"";position:absolute;inset:0 0 auto 0;height:4px;background:var(--grad)}
-a.stat:hover{text-decoration:none;transform:translateY(-1px);border-color:color-mix(in srgb,var(--brand) 40%,var(--line))}
-.stat .k{font-size:.72rem;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);font-weight:600}
-.stat .v{font-size:1.9rem;font-weight:800;letter-spacing:-.02em;line-height:1.15;margin:.25rem 0 .1rem;
-  font-variant-numeric:tabular-nums}
-.stat .s{font-size:.8rem;color:var(--muted)}
-.progress{height:10px;border-radius:999px;background:var(--card-2);border:1px solid var(--line);overflow:hidden;margin:.5rem 0}
-.progress > span{display:block;height:100%;background:var(--grad);border-radius:999px}
-.card.hero .progress{background:rgba(255,255,255,.2);border-color:rgba(255,255,255,.3)}
-.card.hero .progress > span{background:#fff}
-
-/* Tables */
-.tbl{overflow-x:auto;background:var(--card);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);margin:.6rem 0}
-table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
-th,td{text-align:left;padding:.6rem .8rem;border-bottom:1px solid var(--line);vertical-align:top}
-.tbl tr:last-child td{border-bottom:0}
-th{font-weight:600;color:var(--muted);font-size:.72rem;text-transform:uppercase;letter-spacing:.06em;background:var(--card-2);white-space:nowrap}
-.tbl tr:hover td{background:color-mix(in srgb,var(--brand) 4%,transparent)}
-th.num,td.num{text-align:right}
-
-/* Badges */
-.tag{display:inline-flex;align-items:center;gap:.3rem;font-size:.74rem;font-weight:600;padding:.12rem .55rem;
-  border-radius:999px;color:var(--brand-ink);background:color-mix(in srgb,var(--brand) 12%,transparent);
-  border:1px solid color-mix(in srgb,var(--brand) 22%,transparent)}
-.ok{color:var(--ok);font-weight:600}.todo{color:var(--warn);font-weight:700}
-.pill-ok,.pill-todo,.pill-skip{display:inline-block;font-size:.72rem;font-weight:700;padding:.12rem .55rem;border-radius:999px;margin-right:.4rem}
-.pill-ok{background:var(--ok-bg);color:var(--ok)}.pill-todo{background:var(--warn-bg);color:var(--warn)}
-.pill-skip{background:var(--card-2);color:var(--muted);border:1px solid var(--line)}
-
-/* Forms and buttons */
-form.inline{display:inline}
-input,select,textarea{font:inherit;padding:.5rem .7rem;max-width:100%;color:var(--fg);background:var(--card);
-  border:1px solid var(--line);border-radius:10px;outline:none;transition:border-color .15s,box-shadow .15s}
-input:focus,select:focus,textarea:focus{border-color:var(--brand);box-shadow:0 0 0 3px color-mix(in srgb,var(--brand) 22%,transparent)}
-input[type=checkbox],input[type=radio]{accent-color:var(--brand);padding:0}
-textarea{width:100%;min-height:4.5rem}
-label{display:inline-flex;align-items:center;flex-wrap:wrap;gap:.4rem;font-weight:600;font-size:.88rem;margin:.2rem .4rem .2rem 0}
-label:has(textarea){display:block;margin:.8rem 0 .3rem}label:has(textarea) textarea{margin-top:.3rem}
-button,.btn{font:inherit;font-weight:600;font-size:.9rem;cursor:pointer;display:inline-flex;align-items:center;gap:.35rem;
-  padding:.48rem .9rem;border-radius:10px;color:var(--brand-ink);
-  background:color-mix(in srgb,var(--brand) 11%,var(--card));border:1px solid color-mix(in srgb,var(--brand) 28%,transparent);
-  transition:background .15s,transform .05s,box-shadow .15s}
-button:hover,.btn:hover{background:color-mix(in srgb,var(--brand) 18%,var(--card));text-decoration:none}
-button:active{transform:translateY(1px)}
-button.primary,.btn.primary{color:#fff;border:0;background:var(--grad);box-shadow:0 8px 20px -10px rgba(226,57,127,.9)}
-button.primary:hover,.btn.primary:hover{filter:brightness(1.07)}
-button[disabled]{opacity:.6;cursor:progress}
-.card.hero .btn{background:#fff;color:#2b1a8f;border:0}
-
-/* Layout helpers */
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:.9rem}
-.grid img{width:100%;border-radius:10px}
-.row{display:flex;flex-wrap:wrap;gap:.55rem;align-items:center}
-.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:1rem}
-details{margin:.5rem 0}summary{cursor:pointer;color:var(--brand);font-weight:600}
-ul.questions{padding-left:1.1rem}ul.questions li{margin:.5rem 0}.qtext{white-space:pre-wrap;overflow-wrap:anywhere}
-.steps{list-style:none;padding:0;margin:0}
-.steps li{display:flex;gap:.8rem;align-items:flex-start;background:var(--card);border:1px solid var(--line);
-  border-radius:12px;padding:.75rem .9rem;margin:.5rem 0;box-shadow:var(--shadow)}
-.steps .n{flex:none;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:.82rem;
-  background:var(--card-2);border:1px solid var(--line);color:var(--muted)}
-.steps li.done .n{background:var(--ok-bg);color:var(--ok);border-color:transparent}
-.steps li.next{border-color:color-mix(in srgb,var(--brand) 45%,var(--line));box-shadow:0 0 0 3px color-mix(in srgb,var(--brand) 14%,transparent)}
-.steps li.next .n{background:var(--grad);color:#fff;border:0}
-
-/* Raw-value line charts */
-.charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:1rem}
-.chart h3{margin:0 0 .2rem;font-size:.95rem}
-.chart svg{width:100%;height:auto;display:block;overflow:visible}
-.chart .gridline{stroke:var(--grid);stroke-width:1}
-.chart .line{fill:none;stroke:var(--chart-line);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
-.chart .area{fill:var(--chart-fill)}
-.chart .pt{fill:var(--chart-line);stroke:var(--card);stroke-width:2}
-.chart .hit{fill:transparent;cursor:pointer}
-.chart .hit:hover + .pt,.chart .pt:hover{r:6}
-.chart .axis{fill:var(--muted);font-size:11px}
-.chart .tip{min-height:1.3em;font-size:.84rem;color:var(--muted);margin:.3rem 0 0}
-
-footer.foot{margin-top:3rem;border-top:1px solid var(--line);padding-top:.9rem;color:var(--muted);font-size:.8rem}
-
-@media (max-width:820px){
-  .wrap{display:block}
-  nav.side{width:auto;height:auto;position:static;display:flex;flex-wrap:wrap;gap:.2rem;padding:.7rem}
-  nav.side .brand{width:100%;padding-bottom:.6rem}
-  nav.side .grp{width:100%;padding:.5rem .4rem .1rem}
-  nav.side a{padding:.35rem .6rem}
-  main{padding:1.1rem}
-  h1{font-size:1.45rem}
-}
-</style></head><body><div class="wrap">
-<nav class="side" aria-label="Sections"><div class="brand"><span class="logo" aria-hidden="true">YT</span><span><b>YT Intelligence</b><small>Niche and competitor research</small></span></div>
+<script>/* Theme before first paint: saved choice, else the system setting. */
+(function(){try{var t=localStorage.getItem("yti_theme");if(t!=="light"&&t!=="dark")t=matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";document.documentElement.dataset.theme=t;}catch(e){}document.documentElement.classList.add("js");})();</script>
+<link rel="stylesheet" href="/static/app.css?v={{ asset_v }}">
+</head><body>{{ sprite() }}
+<div class="app">
+<aside class="side" id="side" aria-label="Sections">
+<a class="brand" href="/"><span class="logo" aria-hidden="true">YT</span><span><b>YT Intelligence</b><small>Niche and competitor research</small></span></a>
 {% for group, items in nav_groups %}<div class="grp">{{ group }}</div>
-{% for href, label in items %}<a href="{{ href }}" class="{{ 'on' if path == href or (href != '/' and path.startswith(href)) else '' }}">{{ label }}{% if href == '/' and has_unread %} <span class="dot" title="Unread alerts">new</span>{% endif %}</a>{% endfor %}{% endfor %}
-</nav>
-<main>
-<form method="post" action="/ui/group" class="row scope" aria-label="Research group">
-<label>Research group <select name="group" onchange="this.form.submit()">
+{% for href, label in items %}<a href="{{ href }}" class="nav{{ ' on' if href == active_href else '' }}"{% if href == active_href %} aria-current="page"{% endif %}>{{ icon(nav_icons.get(href, 'list')) }}<span>{{ label }}</span>{% if href == '/emerging' and review_count %}<span class="count" title="Channels your searches found that you haven't reviewed{{ ' in this group' if current_group else '' }}">{{ review_count }}</span>{% endif %}</a>{% endfor %}{% endfor %}
+<div class="side-foot">Local tool. Your data stays on this computer.</div>
+</aside>
+<div class="main">
+<header class="topbar">
+<button type="button" class="icon-btn menu-btn" data-nav-toggle aria-controls="side" aria-expanded="false" aria-label="Open menu">{{ icon('menu') }}</button>
+<form method="post" action="/ui/group" class="group-pick" aria-label="Research group">
+<label for="group-select" class="lbl muted">Research group</label>
+<select id="group-select" name="group" onchange="this.form.submit()" title="Pages show this group only. All research keeps groups apart and never adds them together.">
 <option value="all" {{ 'selected' if not current_group else '' }}>All research (each group kept apart)</option>
 {% for g in groups %}<option value="{{ g.slug }}" {{ 'selected' if current_group and current_group.id == g.id else '' }}>{{ g.name }}</option>{% endfor %}
-</select></label><input type="hidden" name="back" value="{{ path }}"><noscript><button>Show</button></noscript>
-<span class="muted">{% if current_group %}Showing {{ current_group.name }} only.{% else %}Groups are shown side by side, never added together.{% endif %}</span></form>
-{% if msg %}<p class="msg" role="status">{{ msg }}</p>{% endif %}
-{% if not has_key %}<p class="msg warn">No YouTube API key yet, so the app can show stored data but can't fetch anything new. <a href="/start">See Start here</a> for the 2-minute fix.</p>{% endif %}
+</select><input type="hidden" name="back" value="{{ path }}"><noscript><button>Show</button></noscript></form>
+<form method="get" action="/search" class="search" role="search" id="top-search">{{ icon('search') }}<label class="sr-only" for="q">Search stored research</label>
+<input id="q" name="q" type="search" placeholder="Search channels, topics, searches, videos" value="{{ search_q or '' }}" autocomplete="off"></form>
+<span class="spacer"></span>
+<button type="button" class="icon-btn search-toggle" data-search-toggle aria-label="Search">{{ icon('search') }}</button>
+<a class="icon-btn" href="/#alerts" title="{{ 'Unread alerts' if has_unread else 'Alerts' }}" aria-label="{{ 'Alerts, some unread' if has_unread else 'Alerts' }}">{{ icon('bell') }}{% if has_unread %}<span class="pip"></span>{% endif %}</a>
+<button type="button" class="icon-btn" data-theme-toggle aria-label="Switch between light and dark" title="Light or dark">{{ icon('moon') }}</button>
+</header>
+<p class="scope-note">{% if current_group %}Showing <strong>{{ current_group.name }}</strong> only.{% else %}All research: groups are shown side by side, never added together.{% endif %}</p>
+<main class="content" id="content">
+{% if msg %}<p class="msg" role="status">{{ icon('check') }}<span>{{ msg }}</span></p>{% endif %}
+{% if not has_key %}<p class="msg warn">{{ icon('alert') }}<span>No YouTube API key yet, so the app can show stored data but can't fetch anything new. <a href="/start">See Start here</a> for the 2-minute fix.</span></p>{% endif %}
 {% block body %}{% endblock %}
 <footer class="foot">
 This tool uses YouTube API Services. By using it you agree to be bound by the
@@ -189,11 +41,16 @@ This tool uses YouTube API Services. By using it you agree to be bound by the
 Numbers marked † are calculated by this tool from YouTube data; they are not provided by YouTube.
 Figures without † are raw values from the YouTube Data API, shown with the time we collected them.
 <br>Database file: <code>{{ db_path or "unknown" }}</code>
-</footer></main></div>
+</footer></main></div></div>
+<dialog class="confirm" id="confirm-dialog" aria-labelledby="confirm-title"><form method="dialog">
+<div class="d-b"><h2 id="confirm-title">Are you sure?</h2><p id="confirm-text" class="muted"></p></div>
+<div class="d-f"><button value="cancel" class="ghost">Cancel</button><button value="ok" class="danger" id="confirm-ok">Yes, go ahead</button></div>
+</form></dialog>
 <script>
 // Loading state: while the server works (API calls can take a minute), disable every
 // form button so a second job can't start, and show how long the request has run.
 document.addEventListener("submit", e => {
+  if (e.defaultPrevented) return;
   if ((e.target.method || "get").toLowerCase() !== "post") return;
   const b = e.submitter || e.target.querySelector("button");
   // Disable after this event: the browser builds the form data once the event returns and
@@ -207,19 +64,15 @@ document.addEventListener("submit", e => {
     document.querySelector("main").prepend(box); }
   const t0 = Date.now();
   const tick = () => { const s = Math.round((Date.now() - t0) / 1000);
-    box.textContent = "Working on \u201c" + b.dataset.label.trim() + "\u201d for " + s +
+    box.textContent = "Working on “" + b.dataset.label.trim() + "” for " + s +
       " s. Calls to YouTube can take a minute. Leave this tab open; the page reloads when it's done."; };
   tick(); window._busy = setInterval(tick, 1000);
 });
-// Chart dots: show the exact raw value of the dot under the pointer (or the focused one).
-["mouseover","focusin","click"].forEach(ev => document.addEventListener(ev, e => {
-  const g = e.target.closest && e.target.closest(".chart g[data-tip]"); if (!g) return;
-  const tip = g.closest(".chart").querySelector(".tip"); if (tip) tip.textContent = g.dataset.tip;
-}));
 window.addEventListener("pageshow", () => {
   clearInterval(window._busy); const box = document.getElementById("busy"); if (box) box.remove();
   document.querySelectorAll("button[disabled]").forEach(b => {
     b.disabled = false; if (b.dataset.label) b.textContent = b.dataset.label; });
 });
 </script>
+<script src="/static/app.js?v={{ asset_v }}" defer></script>
 </body></html>

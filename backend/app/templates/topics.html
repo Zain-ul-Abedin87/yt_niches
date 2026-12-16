@@ -1,16 +1,33 @@
-{% extends "base.html" %}{% from "_macros.html" import dt %}{% block title %}Topic Research{% endblock %}{% block body %}
-<h1>Topic Research</h1>
-{% if help %}<p class="help">{{ help }}</p>{% endif %}
-<p><a href="/topics/gaps">Coverage of all open topics</a>: which searches none of your stored uploads cover yet (a plain word match).</p>
-<form method="post" action="/ui/topics" class="card">
-<div class="row"><input name="title" placeholder="topic, e.g. 72-hour kit" size="30" required>
-<input name="query_text" placeholder="search words (default: the title)" size="30">
-<input name="niche" placeholder="niche" list="niches"><datalist id="niches">{% for n in niches %}<option value="{{ n }}">{% endfor %}</datalist></div>
-<textarea name="description" placeholder="what you want to find out (optional)"></textarea>
+{% extends "base.html" %}{% from "_macros.html" import dt %}{% from "_ui.html" import icon, badge, page_head, empty %}
+{% block title %}Topic Research{% endblock %}{% block body %}
+{% call page_head("Topic Research", help) %}<a class="btn" href="/topics/gaps">{{ icon('bulb') }} Coverage of open topics</a>{% endcall %}
+<p class="muted"><a href="/topics/gaps">Coverage of all open topics</a>: which searches none of your stored uploads cover yet (a plain word match). A topic stores your search, the results it returns, your notes, and research briefs built from them. The tool does not invent topics, demand or opportunity scores.</p>
+
+<details class="filters"{% if not topics %} open{% endif %}><summary>{{ icon('plus') }} New topic</summary>
+<form method="post" action="/ui/topics">
+<label>Topic <input name="title" placeholder="topic, e.g. 72-hour kit" size="30" required></label>
+<label>Search words <input name="query_text" placeholder="default: the title" size="30"></label>
+<label>Niche <input name="niche" placeholder="niche" list="niches"></label><datalist id="niches">{% for n in niches %}<option value="{{ n }}">{% endfor %}</datalist>
 <label>Research group <select name="group"><option value="">none (no coverage check)</option>{% for g in groups %}<option value="{{ g.slug }}" {{ 'selected' if current_group and current_group.id == g.id else '' }}>{{ g.name }}</option>{% endfor %}</select></label>
-<button>Save topic</button></form>
-<p class="muted">A topic stores your search, the results it returns, your notes, and research briefs built from them. The tool does not invent topics, demand or opportunity scores.</p>
-<div class="tbl"><table><tr><th>Topic</th><th>Search</th><th>Niche</th><th>Last search</th><th>Created</th></tr>
-{% for t in topics %}<tr><td><a href="/topics/{{ t.id }}">{{ t.title }}</a></td><td>{{ t.query.query_text if t.query else "—" }}</td><td>{{ t.niche.name if t.niche else "—" }}</td><td>{{ dt(t.query.last_run_at) if t.query else "—" }}</td><td>{{ dt(t.created_at) }}</td></tr>
-{% else %}<tr><td colspan="5" class="muted">No topics yet. Type a video idea above (for example "best PCP air rifle") to start one.</td></tr>{% endfor %}</table></div>
+<label style="flex-basis:100%">What you want to find out (optional) <textarea name="description" placeholder="what you want to find out (optional)"></textarea></label>
+<button class="primary">Save topic</button></form>
+</details>
+
+{% if topics %}
+<div class="toolbar"><input class="search-in" type="search" placeholder="Filter topics" aria-label="Filter topics" data-filter="#topic-list"><span class="muted" data-filter-count="#topic-list"></span></div>
+<div class="cards" id="topic-list">
+{% for t in topics %}
+<article class="tcard" data-item data-text="{{ (t.title ~ ' ' ~ (t.query.query_text if t.query else '') ~ ' ' ~ (t.niche.name if t.niche else ''))|lower }}">
+<a class="title" href="/topics/{{ t.id }}">{{ icon('hash') }} {{ t.title }}</a>
+<div class="chips">{% if t.niche %}{{ badge(t.niche.name, "muted") }}{% endif %}</div>
+<dl class="kv"><dt>Search</dt><dd>{{ t.query.query_text if t.query else "?" }}</dd>
+<dt>Last search</dt><dd>{{ dt(t.query.last_run_at) if t.query and t.query.last_run_at else "?" }}</dd>
+<dt>Created</dt><dd>{{ dt(t.created_at) }}</dd></dl>
+<div class="foot"><a class="btn sm" href="/topics/{{ t.id }}">Open</a></div>
+</article>
+{% endfor %}
+</div>
+{% else %}
+{{ empty("No topics yet.", "Type a video idea above (for example \"best PCP air rifle\") to start one.") }}
+{% endif %}
 {% endblock %}

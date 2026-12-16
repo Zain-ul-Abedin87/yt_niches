@@ -19,7 +19,7 @@
 <h3>"{{ q.query_text }}" <span class="muted">{{ q.region_code or "any region" }} · {{ q.relevance_language or "any language" }} · last run {{ dt(q.last_run_at) if q.last_run_at else "never" }}</span></h3>
 <div class="row">
 <form method="post" action="/ui/queries/{{ q.id }}/run"><input type="hidden" name="back" value="/topics/{{ t.id }}"><input type="hidden" name="force" value="1"><button>Run this search now (1 search unit)</button></form>
-<form method="post" action="/ui/topics/{{ t.id }}/searches/{{ q.id }}/remove"><button>Remove from topic</button></form>
+<form method="post" action="/ui/topics/{{ t.id }}/searches/{{ q.id }}/remove" data-confirm="Remove this search from the topic? The search itself stays saved." data-confirm-ok="Remove"><button>Remove from topic</button></form>
 <a href="/videos?search={{ q.id }}">full results</a></div>
 <div class="cols">
 <div><h4>What the search returned (other channels, YouTube's order)</h4>
@@ -49,7 +49,7 @@
 <td>{% if p.video_snapshot %}{{ n(p.video_snapshot.view_count) }} views · {{ n(p.video_snapshot.like_count) }} likes · {{ n(p.video_snapshot.comment_count) }} comments<br><span class="muted">collected {{ dt(p.video_snapshot.collected_at) }}</span>
 {% elif p.channel_snapshot %}{{ "hidden" if p.channel_snapshot.subscriber_count_hidden else n(p.channel_snapshot.subscriber_count) }} subscribers · {{ n(p.channel_snapshot.view_count) }} views<br><span class="muted">collected {{ dt(p.channel_snapshot.collected_at) }}</span>{% else %}—{% endif %}</td>
 <td>{{ ev.note or "" }}</td>
-<td><form method="post" action="/ui/topics/{{ t.id }}/evidence/{{ ev.id }}/remove"><button>Unpin</button></form></td></tr>
+<td><form method="post" action="/ui/topics/{{ t.id }}/evidence/{{ ev.id }}/remove" data-confirm="Unpin this item and its note from the topic?" data-confirm-ok="Unpin"><button>Unpin</button></form></td></tr>
 {% else %}<tr><td colspan="5" class="muted">Nothing pinned yet. Pin videos or channels from the search results above or from Video Research.</td></tr>{% endfor %}</table></div>
 
 {% set aq_action = "/ui/topics/" ~ t.id ~ "/questions" %}{% set aq_what = "this topic's " ~ n_question_videos ~ " video" ~ ("s" if n_question_videos != 1 else "") %}
