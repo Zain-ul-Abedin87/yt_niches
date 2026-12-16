@@ -659,7 +659,12 @@ def save_research_brief(group: str, topic: str, report_markdown: str, titles: li
     the brief is then marked incomplete. Never pad to seven with weak ideas.
     Each title must cite at least one V, P, C, Q, G or A item (S and N alone are not evidence). Evidence older
     than 30 days is refused; titles sharing no words with their evidence are saved with a warning.
-    Each title: {"title", "hook", "angle", "why_this_channel", "evidence_ids": ["V2", "A1", ...]}.
+    Each title: {"title", "hook", "angle", "why_this_channel", "audience_problem_id": "A1",
+    "evidence_ids": ["V2", ...]}. audience_problem_id is the A (problem the owner recorded) or Q (viewer question)
+    item the title answers, and the title must also cite at least one other supporting item. If the brief has no
+    A or Q item, or the evidence supports fewer ideas, save fewer titles (zero is allowed) with
+    insufficient_evidence_reason. The app only checks that IDs exist and whether words overlap: each saved title
+    carries support_check.factually_verified false. Never describe a title as verified.
     Every evidence ID must exist in the current get_research_brief result for this group and topic (checked
     here). target_channel: an owned channel of the SAME group (list_owned_channels). Write in your own words:
     the save is refused if the report copies a stored YouTube title, because saved briefs are kept beyond 30

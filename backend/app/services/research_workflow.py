@@ -347,6 +347,13 @@ def check_evidence(clean: list[dict], evidence: dict, now: datetime) -> list[str
                 warnings.append(f"title {i}: {x} was collected {age} days ago; refresh before relying on it")
         own = _words(" ".join((t["title"], t["hook"], t["angle"], t.get("why_this_channel") or "")))
         linked = [x for x in ids if own & _words(evidence[x].get("_text", ""))]
+        prob = t.get("audience_problem_id")
+        t["support_check"] = {"ids_exist_in_brief": True, "ids_sharing_words": linked,
+                              "problem_shares_words": bool(prob and prob in linked),
+                              "factually_verified": False, "note": NOT_VERIFIED}
+        if prob and prob not in linked:
+            warnings.append(f"title {i}: shares no words with its audience problem {prob}; check that it really "
+                            "answers that problem")
         if not linked:
             warnings.append(f"title {i}: shares no words with the evidence it cites ({', '.join(ids)}); "
                             "check that the evidence really supports it")
@@ -365,7 +372,14 @@ def _api_titles(brief: dict) -> list[str]:
     return [t for t in out if len(t.strip()) >= MIN_TITLE_CHARS_TO_GUARD]
 
 
+PROBLEM_PREFIXES = ("A", "Q")  # an owner-recorded audience problem, or a viewer's question shown in the brief
+NOT_VERIFIED = ("not fact-checked: the app only confirmed that the cited IDs exist in the brief and whether they share "
+                "words with the title. That is not proof the evidence supports the claim; read the sources.")
+
+
 def validate_titles(titles: list[dict], evidence: dict, *, allow_fewer: bool = False) -> list[dict]:
+    if allow_fewer and isinstance(titles, list) and not titles:
+        return []  # an incomplete report: the evidence supports no title yet, and the reason says why
     if not isinstance(titles, list) or not titles:
         raise WorkflowError(f"a saved brief needs exactly {TITLES_REQUIRED} title ideas")
     if len(titles) > TITLES_REQUIRED or (len(titles) < TITLES_REQUIRED and not allow_fewer):
@@ -390,8 +404,21 @@ def validate_titles(titles: list[dict], evidence: dict, *, allow_fewer: bool = F
         unknown = [x for x in ids if x not in evidence]
         if unknown:
             raise WorkflowError(f"title {i} cites IDs that are not in the current brief: {', '.join(unknown)}")
+        prob = str(t.get("audience_problem_id") or "").strip().upper()
+        if not prob:
+            raise WorkflowError(f"title {i} names no audience problem: set audience_problem_id to the A (problem "
+                                "you recorded) or Q (viewer question) item it answers. If the brief has none, save "
+                                "fewer titles, or none, with insufficient_evidence_reason.")
+        if prob[0] not in PROBLEM_PREFIXES or prob not in evidence:
+            raise WorkflowError(f"title {i}: audience_problem_id {prob} is not an audience problem (A) or viewer "
+                                "question (Q) in the current brief")
+        if not any(x != prob and x[0] in SUPPORTING_PREFIXES for x in ids):
+            raise WorkflowError(f"title {i} cites only its audience problem {prob}; add at least one other "
+                                "supporting item (a video, pinned item, competitor, gap check or another "
+                                "problem or question) showing why this answer fits")
         clean.append({"title": title, "hook": hook, "angle": angle, "why_this_channel": why or None,
-                      "evidence_ids": list(dict.fromkeys(ids))})
+                      "audience_problem_id": prob,
+                      "evidence_ids": list(dict.fromkeys([prob] + ids))})
     return clean
 
 
@@ -447,7 +474,8 @@ def save_brief(session: Session, group_ref, topic_ref, *, report_markdown: str, 
     kept = {i: {"section": evidence[i]["section"], "source_url": evidence[i]["source_url"],
                 "collected_at": evidence[i]["collected_at"], "key": evidence[i]["key"]}
             for i in sorted(cited) if i in evidence}
-    check = {"warnings": warnings, "expired": False, "checked_at": iso(now)}
+    check = {"warnings": warnings, "expired": False, "checked_at": iso(now), "factually_verified": False,
+             "verification_note": NOT_VERIFIED}
     sb = SavedBrief(topic_id=brief["topic"]["id"], group_id=grp.id, topic_title=brief["topic"]["title"],
                     target_channel_id=target, report_markdown=report, titles_json=json.dumps(clean),
                     evidence_json=json.dumps(kept), status="draft", created_by=created_by,

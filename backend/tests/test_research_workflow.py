@@ -28,10 +28,10 @@ def _setup(session, client, fake):
     return w, t
 
 
-def _titles(ids, n=7):
+def _titles(ids, n=7, prob="Q1"):
     return [{"title": f"Idea {i}: picking a lever gun scope without wasting money",
              "hook": f"Hook {i} in my own words", "angle": f"Angle {i}",
-             "why_this_channel": "Survival Pulse Zone covers lever guns", "evidence_ids": ids}
+             "why_this_channel": "Survival Pulse Zone covers lever guns", "audience_problem_id": prob, "evidence_ids": ids}
             for i in range(1, n + 1)]
 
 
@@ -129,7 +129,7 @@ def test_save_brief_needs_seven_distinct_titles_with_real_evidence(session, clie
     session.commit()
     d = W.brief_dict(sb)
     assert d["status"] == "draft" and d["target_channel_id"] == SPZ and len(d["titles"]) == 7
-    assert set(d["evidence"]) == {"V1", "S1", "P1"} and d["evidence"]["V1"]["source_url"].endswith("NNNNNNNNNN1")
+    assert set(d["evidence"]) == {"V1", "S1", "P1", "Q1"} and d["evidence"]["V1"]["source_url"].endswith("NNNNNNNNNN1")
     blob = json.dumps(d)
     assert "view_count" not in blob and TECH not in blob and FUT not in blob
     W.review_brief(session, sb.id, "used", "Filmed idea 3")
@@ -185,10 +185,13 @@ def test_mcp_workflow_tools(session, client, fake, writes):
     refused = _call("create_research_note", {"body": "x", "kind": "audience_problem", "subject_type": "topic",
                                              "subject_id": t.id})
     assert refused.is_error and "owner's own notes" in str(refused.content)
+    # Viewer questions are off over MCP by default, so the title answers a problem the owner recorded (A1).
+    W.record_audience_problem(session, t.id, "Which scope fits a lever gun", match_words="lever action")
+    session.commit()
     fp = _payload(_call("get_research_brief", {"group": "firearms-survival", "topic": "Lever guns"}))["evidence_fingerprint"]
     saved = _payload(_call("save_research_brief", {"group": "firearms-survival", "topic": "Lever guns",
                                                    "report_markdown": "Report citing V1.",
-                                                   "titles": _titles(["V1"]), "evidence_fingerprint": fp}))
+                                                   "titles": _titles(["V1"], prob="A1"), "evidence_fingerprint": fp}))
     assert saved["saved"] and saved["status"] == "draft"
     session.expire_all()
     assert session.scalar(select(SavedBrief)).created_by == "mcp"

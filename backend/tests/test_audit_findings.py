@@ -23,9 +23,9 @@ from backend.tests.test_groups_phase2 import FUT, SPZ, TSL, _iso
 from backend.tests.test_research_workflow import _setup
 
 
-def _titles(ids, n=7):
+def _titles(ids, n=7, prob="Q1"):
     return [{"title": f"Idea {i}: choosing a lever gun scope on a budget", "hook": f"Hook {i}, own words",
-             "angle": f"Angle {i}: scope fit for lever guns", "evidence_ids": ids} for i in range(1, n + 1)]
+             "angle": f"Angle {i}: scope fit for lever guns", "audience_problem_id": prob, "evidence_ids": ids} for i in range(1, n + 1)]
 
 
 # 1. Group isolation at the service layer --------------------------------------------------------------
@@ -143,7 +143,7 @@ def test_saved_evidence_keeps_the_video_it_meant(session, client, fake):
 def test_title_citing_only_a_search_definition_is_unsupported(session, client, fake):
     _setup(session, client, fake)
     b = build_research_brief(session, "firearms-survival", "lever guns")
-    with pytest.raises(W.WorkflowError, match="supporting evidence"):
+    with pytest.raises(W.WorkflowError, match="supporting"):
         W.save_brief(session, "firearms-survival", "lever guns", report_markdown="r",
                      titles=_titles(["S1"]), evidence_fingerprint=b["evidence_fingerprint"])
 
@@ -167,7 +167,7 @@ def test_weak_links_are_recorded_as_warnings(session, client, fake):
     b = build_research_brief(session, "firearms-survival", "lever guns")
     t = _titles(["V1"])
     t[0] = {"title": "Why kayaks flip in cold water", "hook": "Cold water, fast", "angle": "Boating safety",
-            "evidence_ids": ["V1"]}
+            "audience_problem_id": "Q1", "evidence_ids": ["V1"]}
     sb = W.save_brief(session, "firearms-survival", "lever guns", report_markdown="r", titles=t,
                       evidence_fingerprint=b["evidence_fingerprint"])
     warnings = W.brief_dict(sb)["evidence_check"]["warnings"]

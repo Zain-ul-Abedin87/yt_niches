@@ -148,13 +148,23 @@ Use this when the owner asks for a brief, video ideas or titles on a topic.
 2. Write the brief with the evidence-rule sections (section 2). Put every figure with its
    evidence ID and collection date, e.g. "V3: 48,200 views (collected 2026-12-14)". Quote the
    brief's `limitations` that bear on your conclusions.
-3. Give exactly **7 titles**. For each title:
+0. Without an owned channel or competitor yet, start from `get_research_workflow(phrase, group)`:
+   it joins automated discovery (dated search runs) with the owner's manual research (keyword
+   evidence, audience problems, opportunities), lists `missing_evidence` and proposes
+   `next_actions`. Keep its provenance labels: never call a manual record "discovered".
+3. Give **7 titles** when the evidence supports them. For each title:
    - the title;
+   - **Answers:** the audience problem (A#) or viewer question (Q#) it addresses. A title that
+     answers no recorded problem or question is not ready: leave it out;
    - **Evidence:** the IDs it rests on (e.g. `V2, V5, Q3, G1`) and one or two sentences on *why*
      that evidence supports it (what the videos show, what viewers asked, which gap it fills);
    - **Claims to verify:** any factual claim in the title that needs a primary source;
-   - if nothing in the brief supports it, write **Evidence: no evidence** and label the title a
-     hypothesis. Never guess, never pad a title with an ID that doesn't support it.
+   - at least one supporting item besides the problem itself (V, P, C, G, or another A or Q);
+   - if the brief can't support seven such titles, give fewer, or none, and say what evidence is
+     missing. Never guess, never pad a title with an ID that doesn't support it.
+   - An ID existing in the brief, or a word shared with it, is **not** verification. Don't
+     write "verified" or "confirmed" about a title; say what each source shows and what still
+     needs checking.
 4. Never fabricate numbers. Use only figures that appear in the brief, exactly as given. No
    search volume, CTR, RPM, growth rates, averages, ratios, scores or rankings (derived metrics
    are off until Google approves them; `policy.derived_metrics_approved` is false). Don't count
@@ -183,13 +193,14 @@ Use this when the owner asks for a brief, video ideas or titles on a topic.
    first next step. Never promise views or virality.
 8. Save the work when the owner wants it kept (or asks for a brief "to review later"):
    `save_research_brief(group, topic, report_markdown, titles=[7 × {title, hook, angle,
-   why_this_channel, evidence_ids}], evidence_fingerprint=<from the get_research_brief result you
+   why_this_channel, audience_problem_id, evidence_ids}], evidence_fingerprint=<from the get_research_brief result you
    wrote from>, target_channel=<owned channel of the same group>)`. It refuses the save if the
    brief's evidence changed since you read it (fetch it again and recheck the IDs), if a title
-   cites only S or N items (cite at least one V, P, C, Q, G or A), if cited YouTube data is
+   names no audience_problem_id (an A or Q item in the brief) or cites nothing besides it,
+   if a title cites only S or N items, if cited YouTube data is
    older than 30 days, if the report copies a stored YouTube title, or if it quotes view,
    subscriber, like or comment figures (saved briefs outlive the 30-day limit). When the
-   evidence can't honestly support seven distinct titles, save fewer with
+   evidence can't honestly support seven distinct titles, save fewer (zero is allowed) with
    `insufficient_evidence_reason` and say so in the report; never pad to seven. Read any
    `warnings` it returns (evidence that shares no words with a title, or is aging) to the owner. It only works if the owner set YTI_MCP_ALLOW_WRITES=true; if refused, give the
    report in chat and say how to enable saving. `list_saved_research_briefs` /

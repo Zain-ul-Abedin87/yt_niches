@@ -5,7 +5,9 @@
 <form method="post" action="/ui/briefs/{{ b.id }}/review" class="inline"><select name="status">{% for s in statuses %}<option value="{{ s }}"{% if s == b.status %} selected{% endif %}>{{ s }}</option>{% endfor %}</select>
 <input name="note" value="{{ b.owner_note or '' }}" placeholder="your review note" size="40"><button>Save review</button></form>
 <h2>Seven title ideas</h2>
-<ol>{% for t in b.titles %}<li><b>{{ t.title }}</b><br>Hook: {{ t.hook }}<br>Angle: {{ t.angle }}{% if t.why_this_channel %}<br>Why this channel: {{ t.why_this_channel }}{% endif %}<br><span class="muted">Evidence: {% for e in t.evidence_ids %}{% set ev = b.evidence.get(e) %}{% if ev and ev.source_url %}<a href="{{ ev.source_url }}" rel="noopener">{{ e }}</a>{% else %}{{ e }}{% endif %}{% if not loop.last %}, {% endif %}{% endfor %}</span></li>{% endfor %}</ol>
+<p class="muted">Each title names the audience problem (A) or viewer question (Q) it answers. The app only checks that the cited IDs exist in the brief and whether they share words with the title; that is not fact-checking. Read the sources before you use an idea.</p>
+{% if not b.titles %}<p><b>No titles yet:</b> the evidence wasn't enough for any. {{ b.insufficient_evidence_reason or "" }}</p>{% endif %}
+<ol>{% for t in b.titles %}<li><b>{{ t.title }}</b>{% if t.audience_problem_id %}<br>Answers: {{ t.audience_problem_id }}{% endif %}<br>Hook: {{ t.hook }}<br>Angle: {{ t.angle }}{% if t.why_this_channel %}<br>Why this channel: {{ t.why_this_channel }}{% endif %}<br><span class="muted">Evidence: {% for e in t.evidence_ids %}{% set ev = b.evidence.get(e) %}{% if ev and ev.source_url %}<a href="{{ ev.source_url }}" rel="noopener">{{ e }}</a>{% else %}{{ e }}{% endif %}{% if not loop.last %}, {% endif %}{% endfor %}</span></li>{% endfor %}</ol>
 <h2>Report</h2>
 <pre class="report">{{ b.report_markdown }}</pre>
 <h2>Evidence kept</h2>
