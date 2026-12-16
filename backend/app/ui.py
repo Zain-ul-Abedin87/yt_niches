@@ -71,7 +71,7 @@ NAV_GROUPS = [
                   ("/videos", "Global Discovery"), ("/emerging", "Emerging Channels"), ("/topics", "Topic Research"),
                   ("/topics/gaps", "Content Opportunities"), ("/audience", "Audience Intelligence"),
                   ("/reports", "Research Reports"), ("/briefs", "Saved Briefs"),
-                  ("/opportunities", "Opportunities")]),
+                  ("/opportunities", "Opportunities"), ("/research-workflow", "Research workflow")]),
     ("Workspace", [("/start", "Start here"), ("/suggestions", "Suggestions"), ("/groups", "Research groups"),
                    ("/compare", "Compare channels"), ("/keywords", "Keyword Research"), ("/trends", "Trends"),
                    ("/saved", "Saved Research"), ("/creative", "Creative References")]),
@@ -79,7 +79,7 @@ NAV_GROUPS = [
 ]
 NAV_ICONS = {
     "/": "home", "/my-channels": "user", "/competitors": "target", "/videos": "globe", "/emerging": "sprout",
-    "/topics": "hash", "/topics/gaps": "bulb", "/audience": "message", "/reports": "file", "/briefs": "file", "/opportunities": "bulb", "/keyword-evidence": "list", "/start": "flag",
+    "/topics": "hash", "/topics/gaps": "bulb", "/audience": "message", "/reports": "file", "/briefs": "file", "/opportunities": "bulb", "/keyword-evidence": "list", "/research-workflow": "search", "/start": "flag",
     "/suggestions": "sparkle", "/groups": "layers", "/compare": "columns", "/keywords": "list", "/trends": "clock",
     "/saved": "bookmark", "/creative": "palette", "/automation": "play", "/quota": "gauge", "/settings": "settings",
 }
@@ -110,6 +110,8 @@ PAGE_HELP = {
                "rests on. Mark each one reviewed, used or rejected.",
     "/opportunities": "Video opportunities you or Claude proposed: the audience problem, the evidence behind it, "
                       "what competitors and your channels already cover, and the idea. Approve or reject each one.",
+    "/research-workflow": "Research any phrase or niche without an owned channel: what your searches found "
+                          "automatically, what you recorded by hand, what's missing and what to do next.",
     "/keyword-evidence": "What a named source showed for a phrase, typed by you: Google Trends, Keyword Planner, "
                          "your Studio, a third-party tool. Each source type stays separate. The app computes nothing.",
     "/groups": "Research groups keep niches apart. Your survival channels and FuturesTech never share "
@@ -827,6 +829,22 @@ def ui_opportunity_status(opp_id: int, status: str = Form(...), note: str = Form
     return _back("/opportunities", msg)
 
 
+@router.get("/research-workflow", response_class=HTMLResponse)
+def research_workflow_page(request: Request, phrase: str = "", group: str = "global", market: str = "",
+                           session: Session = Depends(get_session)):
+    from .services import groups as G
+    from .services import intelligence as I
+    result, error = None, None
+    if phrase.strip():
+        try:
+            result = I.research_workflow(session, phrase, group=group or "global", region_code=_opt(market))
+        except Exception as exc:
+            error = str(exc)
+    return _page(request, "research_workflow.html", {"phrase": phrase, "group": group or "global",
+                                                     "market": market, "result": result, "error": error,
+                                                     "groups": [g.slug for g in G.list_groups(session)]}, session)
+
+
 @router.get("/keyword-evidence", response_class=HTMLResponse)
 def keyword_evidence_page(request: Request, phrase: str = "", session: Session = Depends(get_session)):
     from .models import KEYWORD_SOURCE_TYPES, SEARCH_INTENTS
@@ -876,15 +894,30 @@ def ui_review_brief(brief_id: int, status: str = Form(...), note: str = Form("")
 
 
 @router.get("/keywords", response_class=HTMLResponse)
-def keywords(request: Request, session: Session = Depends(get_session)):
+def keywords(request: Request, phrase: str = "", market: str = "", session: Session = Depends(get_session)):
+    from .services import intelligence as I
+    from .services.providers import providers_status
     grp = _scope(request, session)
     stmt = select(DiscoveryQuery).order_by(DiscoveryQuery.created_at.desc())
     if grp is not None:
         stmt = stmt.where(DiscoveryQuery.group_id == grp.id)
+    lookup, lookup_error = None, None
+    if phrase.strip():
+        try:
+            lookup = I.keyword_research(session, phrase, group=grp.slug if grp is not None else None,
+                                        region_code=_opt(market))
+        except Exception as exc:
+            lookup_error = str(exc)
+    try:
+        providers = providers_status(get_settings(), session)["items"]
+    except Exception:  # the page still works if the status check can't run
+        providers = []
     return _page(request, "keywords.html", {
         "queries": session.scalars(stmt).all(),
         "niches": niche_names(session), "schedules": SCHEDULES, "market_groups": MARKET_GROUPS,
-        "market_searches": market_search_texts(session)}, session)
+        "market_searches": market_search_texts(session), "phrase": phrase, "market": market,
+        "lookup": lookup, "lookup_error": lookup_error, "providers": providers,
+        "source_text": I.SOURCE_TYPE_TEXT}, session)
 
 
 @router.get("/keywords/markets", response_class=HTMLResponse)

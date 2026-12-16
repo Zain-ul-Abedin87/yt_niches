@@ -1,0 +1,27 @@
+{% extends "base.html" %}{% from "_ui.html" import page_head %}{% block title %}Research workflow{% endblock %}{% block body %}
+{% call page_head("Research workflow", help) %}{% endcall %}
+<form method="get" class="inline">
+<label>Phrase or niche <input name="phrase" value="{{ phrase }}" required placeholder="e.g. lever action scope"></label>
+<label>Scope <select name="group"><option value="global"{% if group == 'global' %} selected{% endif %}>global (records in no group)</option>{% for g in groups %}<option value="{{ g }}"{% if g == group %} selected{% endif %}>{{ g }}</option>{% endfor %}</select></label>
+<label>Market <input name="market" value="{{ market }}" size="4" placeholder="US"></label>
+<button>Research</button></form>
+<p class="muted">No owned channel is needed. Groups are never mixed. <b>Automated</b> means the app's own YouTube searches found it, with the run date. <b>Manual</b> means you (or Claude, if you switched writes on) recorded it by hand. The app produces no search volume, demand, growth or difficulty figure.</p>
+{% if error %}<p class="flash">{{ error }}</p>{% endif %}
+{% if result %}{% set r = result %}
+<div class="card"><h3>Where this research stands: {{ r.stage }}</h3><p class="muted">Scope: {{ r.scope }}{% if r.other_groups_with_matching_material %} · matching material also in: {{ r.other_groups_with_matching_material|join(', ') }} (not shown){% endif %}</p>
+{% if r.missing_evidence %}<p><b>Missing evidence</b></p><ul>{% for m in r.missing_evidence %}<li>{{ m }}</li>{% endfor %}</ul>{% endif %}
+{% if r.next_actions %}<p><b>Next research actions</b></p><ol>{% for a in r.next_actions %}<li>{{ a.action }} <span class="muted">({{ a.kind }}; who: {{ a.who }}; cost: {{ a.cost }}; how: <code>{{ a.how }}</code>)</span></li>{% endfor %}</ol>{% endif %}
+</div>
+<div class="card"><h3>Discovery <span class="muted">(automated)</span></h3>
+<p><b>Searches used:</b></p><ul>{% for s in r.discovery.searches %}<li>{{ s.text }} · {{ s.market or 'any market' }} · {% if s.searched_at %}ran {{ s.searched_at }}{% else %}never run{% endif %}</li>{% else %}<li class="muted">none in this scope</li>{% endfor %}</ul>
+<p><b>Newly discovered channels:</b></p><ul>{% for c in r.discovery.newly_discovered_channels %}<li><a href="{{ c.source_url }}" rel="noopener noreferrer" target="_blank">{{ c.title }}</a> · created {{ c.channel_created_at or 'unknown' }} · {% if c.subscriber_count_hidden %}subscribers hidden{% else %}{{ c.subscriber_count }} subscribers{% endif %} · {{ c.video_count }} videos · values from {{ c.values_collected_at }}</li>{% else %}<li class="muted">none</li>{% endfor %}</ul>
+<p class="muted">{{ r.discovery.why_no_fast_growing_list }}</p></div>
+<div class="card"><h3>Keyword evidence <span class="muted">(manual, by source type)</span></h3>
+{% for st, rows in r.keyword.evidence.by_source_type.items() %}<p><b>{{ st }}</b></p><ul>{% for e in rows %}<li>{{ e.observation }}{% if e.value_as_shown_by_source %} · shown by the source as "{{ e.value_as_shown_by_source }}"{% endif %} · {{ e.observed_on }}{% if e.source_url %} · <a href="{{ e.source_url }}" rel="noopener noreferrer" target="_blank">source</a>{% endif %} · recorded by {{ e.recorded_by }}</li>{% endfor %}</ul>{% else %}<p class="muted">Nothing recorded. <a href="/keyword-evidence">Record evidence</a>.</p>{% endfor %}
+{% if r.keyword.related_phrases_from_your_searches %}<p><b>Longer phrases from your own searches:</b> {{ r.keyword.related_phrases_from_your_searches|join(', ') }}</p>{% endif %}</div>
+<div class="card"><h3>Competitors you classified <span class="muted">(owner decision on automated finds)</span></h3><ul>{% for c in r.competitors %}<li><a href="{{ c.source_url }}" rel="noopener noreferrer" target="_blank">{{ c.title }}</a> · {{ c.classification }} · appeared in: {{ c.found_by_searches|join(', ') }}</li>{% else %}<li class="muted">none in this scope</li>{% endfor %}</ul></div>
+<div class="card"><h3>Audience problems <span class="muted">(manual)</span></h3><ul>{% for p in r.audience_problems %}<li>{{ p.problem }} · topic {{ p.topic }}{% if p.source_url %} · <a href="{{ p.source_url }}" rel="noopener noreferrer" target="_blank">source</a>{% endif %} · {{ p.recorded_at }}</li>{% else %}<li class="muted">none recorded</li>{% endfor %}</ul></div>
+<div class="card"><h3>Opportunities <span class="muted">(manual)</span></h3><ul>{% for o in r.opportunities %}<li><a href="/opportunities">#{{ o.id }} {{ o.title }}</a> · {{ o.status }}</li>{% else %}<li class="muted">none</li>{% endfor %}</ul></div>
+<div class="card"><h3>Limits</h3><ul>{% for l in r.limitations %}<li>{{ l }}</li>{% endfor %}</ul></div>
+{% endif %}
+{% endblock %}

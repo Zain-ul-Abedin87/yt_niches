@@ -750,6 +750,22 @@ def get_niche_research(phrase: str, region: str | None = None, language: str | N
 
 
 @tool
+def get_research_workflow(phrase: str, group: str = "global", region: str | None = None,
+                          language: str | None = None, created_within_days: int | None = None) -> dict:
+    """The one research workflow for a phrase or niche. Needs no owned channel or competitor. group: a research
+    group slug, or "global" for records in no group (groups are never mixed; other groups with matching
+    material are only named). Returns discovery (automated YouTube searches), keyword evidence (manual, by
+    source type), competitors the owner classified, audience problems the owner recorded, opportunities,
+    missing_evidence and next_actions. Each section states its provenance: never describe a manual record as
+    automatically discovered. Use next_actions to tell the owner what to research next; when evidence is
+    missing, say the report is incomplete instead of filling the gap."""
+    from .services.intelligence import research_workflow
+    with session_scope() as s:
+        return research_workflow(s, phrase, group=group, region_code=region, language=language,
+                                 created_within_days=created_within_days)
+
+
+@tool
 def list_opportunities(group: str | None = "all", status: str | None = None) -> dict:
     """Content opportunities: each links an audience problem to evidence, competitor coverage, the owner's own
     coverage, a hypothesis and a recommendation. status: proposed | researching | approved | rejected | produced."""
@@ -783,7 +799,7 @@ def propose_opportunity(title: str, evidence: list[dict], group: str | None = No
 
 
 TOOL_NAMES = TOOL_NAMES + ("get_competitor_research", "get_keyword_research", "list_keyword_evidence",
-                           "get_niche_research", "list_opportunities", "propose_opportunity")
+                           "get_niche_research", "get_research_workflow", "list_opportunities", "propose_opportunity")
 WRITE_TOOLS = WRITE_TOOLS + ("propose_opportunity",)
 # --- end research intelligence ---
 

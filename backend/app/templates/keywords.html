@@ -1,8 +1,28 @@
 {% extends "base.html" %}{% from "_macros.html" import dt %}{% from "_ui.html" import icon, badge, page_head, panel_head, empty %}
 {% block title %}Keyword Research{% endblock %}{% block body %}
 {% call page_head("Keyword Research", help) %}<a class="btn" href="/videos">{{ icon('globe') }} Search YouTube now</a>{% endcall %}
-<p><a href="/keyword-evidence">Keyword evidence</a>: what Google Trends, Keyword Planner, your Studio or another named source showed for a phrase, kept by source.</p>
-<p class="msg">{{ icon('alert') }}<span>Search volume: <strong>not available</strong>. YouTube's public API does not provide search volume, and this tool does not estimate it. What you get here is which public videos and channels YouTube returns for your words, when, and in what order. Third-party estimates (vidIQ, Google Keyword Planner, Google Trends) are not stored or shown here; why is in <code>docs/KEYWORD_SOURCES_AND_AUDIENCE_QUESTIONS.md</code>.</span></p>
+<p class="msg">{{ icon('alert') }}<span>Search volume: <strong>not available</strong>. YouTube's public API gives no search volume and this tool never estimates one. Below, <b>automated</b> means the app's own YouTube searches found it, with the run date; <b>manual</b> means you typed what a named source showed (Google Trends, Keyword Planner, your Studio, vidIQ). The two are never mixed or turned into a score.</span></p>
+
+<section class="panel">{{ panel_head("Look up a phrase", icon_name="search") }}
+<div class="panel-b"><form method="get" action="/keywords" class="row"><label>Phrase <input name="phrase" value="{{ phrase }}" size="40" required placeholder="e.g. lever action scope"></label><label>Market <input name="market" value="{{ market }}" size="3" placeholder="US"></label><button class="primary">{{ icon('search') }} Look up (reads stored data, free)</button></form>
+{% if lookup_error %}<p class="flash">{{ lookup_error }}</p>{% endif %}
+{% if lookup %}{% set k = lookup %}
+<h3>"{{ k.phrase }}" <span class="muted">({{ k.group }}{% if k.market %}, {{ k.market }}{% endif %})</span></h3>
+<h4>Your YouTube searches for this phrase <span class="muted">(automated, dated runs)</span></h4>
+<ul>{% for s in k.saved_youtube_searches %}<li>#{{ s.search_id }} · {{ s.market or 'any market' }} · {{ s.language or 'any language' }} · {{ s.group }} · runs stored: {% for r in s.dated_runs_stored %}{{ r }}{% if not loop.last %}, {% endif %}{% else %}none yet{% endfor %} · <a href="{{ s.source_url }}" rel="noopener noreferrer" target="_blank">open on YouTube</a></li>{% else %}<li class="muted">Not a saved search yet. Add it below; each run costs 100 quota units.</li>{% endfor %}</ul>
+<h4>Related phrases <span class="muted">(your own saved searches that share words; not suggestions from YouTube or Google)</span></h4>
+<p>{% for r in k.longer_related_phrases_from_your_searches %}<a href="/keywords?phrase={{ r|urlencode }}">{{ r }}</a>{% if not loop.last %} · {% endif %}{% else %}<span class="muted">none</span>{% endfor %}</p>
+<h4>Market evidence <span class="muted">(manual, newest first; each row is a dated observation)</span></h4>
+{% for st, rows in k.evidence.by_source_type.items() %}<p><b>{{ source_text[st] }}</b></p><ul>{% for e in rows %}<li>{{ e.observed_on }} · {{ e.observation }}{% if e.value_as_shown_by_source %} · shown by the source as "{{ e.value_as_shown_by_source }}"{% endif %}{% if e.market %} · {{ e.market }}{% endif %}{% if e.source_url %} · <a href="{{ e.source_url }}" rel="noopener noreferrer" target="_blank">source</a>{% endif %} · recorded by {{ e.recorded_by }}</li>{% endfor %}</ul>{% else %}<p class="muted">Nothing recorded for this phrase. <a href="/keyword-evidence">Record what a source showed</a>.</p>{% endfor %}
+{% if k.missing_evidence %}<h4>Missing</h4><ul>{% for m in k.missing_evidence %}<li>{{ m }}</li>{% endfor %}</ul>{% endif %}
+<p class="muted">Rising topics: {{ k.rising_topics }} For the whole picture (discovery, competitors, audience problems, next actions) open the <a href="/research-workflow?phrase={{ k.phrase|urlencode }}&group={{ k.group }}">research workflow</a>.</p>
+{% endif %}</div></section>
+
+<section class="panel">{{ panel_head("External keyword sources", icon_name="layers") }}
+<div class="tbl"><table class="stack"><thead><tr class="head"><th>Source</th><th>What it measures</th><th>Status here</th><th>How to get access</th></tr></thead><tbody>
+{% for p in providers %}<tr><td data-label="Source">{{ p.name }}</td><td data-label="Measures">{{ p.demand_type }}</td><td data-label="Status"><code>{{ p.access }}</code></td><td data-label="Access" class="muted">{{ p.how_to_get_access }}</td></tr>{% else %}<tr><td colspan="4" class="muted">Status not available.</td></tr>{% endfor %}
+</tbody></table></div>
+<p class="muted panel-b">"configured" means a key or flag is set, not that a call worked; only "working" means a call succeeded. Sources marked manual_only are read by you and recorded on the <a href="/keyword-evidence">Keyword evidence</a> page.</p></section>
 
 <details class="filters"{% if not queries %} open{% endif %}><summary>{{ icon('plus') }} Add a search</summary>
 <form method="post" action="/ui/queries">

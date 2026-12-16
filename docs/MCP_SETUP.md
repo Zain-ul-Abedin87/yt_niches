@@ -37,6 +37,7 @@ on that before registering the server. The privacy policy page discloses it.
 | `get_keyword_research` | read | One phrase: evidence you recorded, kept by source type (YouTube search results, Google Search demand, Trends relative interest, your analytics, third-party estimate), saved searches with dated runs, longer related phrases from your searches, and which source types are missing |
 | `list_keyword_evidence` | read | Your recorded keyword evidence, by source type. There is no tool to add it: only you record it. |
 | `get_niche_research` | read | Global niche research from your saved searches: newly discovered channels with age, subscribers and uploads as stored. Needs no owned channel or group. Nothing is labelled fast-growing. |
+| `get_research_workflow` | read | The one research workflow for a phrase or niche, owned channel optional: automated discovery, manual keyword evidence, competitors you classified, audience problems, opportunities, missing evidence and next actions. Scope is one group or `global`; groups are never mixed. Each section says whether it was found automatically or recorded by hand. |
 | `list_opportunities` | read | Opportunities: problem, evidence, competitor and owned coverage, hypothesis, recommendation, status |
 | `propose_opportunity` | write | Proposes one opportunity (status `proposed`; you approve or reject it). Needs real evidence; a gap check or a search definition alone is refused. |
 

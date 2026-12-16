@@ -902,6 +902,14 @@ def _phase_a_add_parsers(sub) -> None:
     nr.add_argument("--subs-max", type=int)
     nr.add_argument("--videos-min", type=int)
     nr.add_argument("--videos-max", type=int)
+    wf = rsub.add_parser("workflow", help="One research workflow for a phrase or niche, no owned channel needed: "
+                                          "discovery (automated), keyword evidence, competitors, audience problems, "
+                                          "opportunities, missing evidence and next actions")
+    wf.add_argument("phrase")
+    wf.add_argument("--group", default="global", help="research group slug, or global (records in no group)")
+    wf.add_argument("--market")
+    wf.add_argument("--language")
+    wf.add_argument("--created-within-days", type=int)
     cr = rsub.add_parser("competitor", help="One competitor: recent uploads, your searches it appeared in, and "
                                             "your notes as facts / hypotheses / recommendations")
     cr.add_argument("channel", help="channel ID, @handle or exact title")
@@ -978,7 +986,7 @@ def _research_cli(args, settings) -> int:
             print(_json.dumps(W.channel_research(s, W.owned_channel(s, args.channel)), indent=2,
                               ensure_ascii=False, default=str))
             return 0
-        if c in ("keyword-add", "keyword", "niche", "competitor", "opportunity-add", "opportunities",
+        if c in ("keyword-add", "keyword", "niche", "workflow", "competitor", "opportunity-add", "opportunities",
                  "opportunity-status"):
             return _intel_cli(s, args, _json)
     raise ValueError(f"unknown research command {args.research_cmd}")
@@ -1003,6 +1011,9 @@ def _intel_cli(s, args, _json) -> int:
         out = I.niche_research(s, args.phrase, region_code=args.market, language=args.language,
                                created_within_days=args.created_within_days, subscribers_min=args.subs_min,
                                subscribers_max=args.subs_max, videos_min=args.videos_min, videos_max=args.videos_max)
+    elif c == "workflow":
+        out = I.research_workflow(s, args.phrase, group=args.group, region_code=args.market,
+                                  language=args.language, created_within_days=args.created_within_days)
     elif c == "competitor":
         from .mcp_server import _find_channel
         out = I.competitor_research(s, _find_channel(s, args.channel))

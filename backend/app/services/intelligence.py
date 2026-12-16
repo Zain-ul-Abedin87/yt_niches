@@ -22,7 +22,7 @@ from sqlalchemy.orm import Session
 
 from ..models import (
     KEYWORD_SOURCE_TYPES, OPPORTUNITY_STATUSES, SEARCH_INTENTS, Channel, DiscoveryHit, DiscoveryQuery,
-    KeywordEvidence, Opportunity, ResearchNote, Video, utcnow,
+    KeywordEvidence, Opportunity, ResearchNote, ResearchTopic, Video, utcnow,
 )
 from ..serializers import iso
 
@@ -218,8 +218,11 @@ def keyword_research(session: Session, phrase: str, *, group=None, region_code: 
     from . import groups as G
     slugs = {g.id: g.slug for g in G.list_groups(session)}
     searches, related = [], set()
+    global_only = group is not None and grp is None  # "global" asked for explicitly: ungrouped searches only
     for q in session.scalars(select(DiscoveryQuery).order_by(DiscoveryQuery.query_text)):
         if grp is not None and q.group_id not in (None, grp.id):
+            continue
+        if global_only and q.group_id is not None:
             continue
         qwords = set(search_words(q.query_text))
         if q.query_text.lower() == text.lower() and (not region_code or q.region_code == region_code.upper()) \
@@ -357,7 +360,7 @@ def list_opportunities(session: Session, *, group=None, status: str | None = Non
 def niche_research(session: Session, phrase: str, *, region_code: str | None = None, language: str | None = None,
                    created_within_days: int | None = None, subscribers_min: int | None = None,
                    subscribers_max: int | None = None, videos_min: int | None = None,
-                   videos_max: int | None = None) -> dict:
+                   videos_max: int | None = None, group=None, scoped: bool = False) -> dict:
     """Research a niche on its own: no owned channel, competitor or group is needed. Uses the owner's saved
     searches whose text shares words with the phrase (any group or none), the channels those searches found
     with their raw public values, and keyword evidence. Channels found are 'newly discovered'; none is called
@@ -368,10 +371,13 @@ def niche_research(session: Session, phrase: str, *, region_code: str | None = N
     words = set(search_words(text))
     if not words:
         raise IntelligenceError("phrase is empty")
+    grp = _group(session, group) if scoped else None
     searches = []
     for q in session.scalars(select(DiscoveryQuery)):
         if not words & set(search_words(q.query_text)):
             continue
+        if scoped and q.group_id != (grp.id if grp else None):
+            continue  # scoped: this group's searches only, or only ungrouped ones for global research
         if region_code and q.region_code != region_code.upper():
             continue
         if language and (q.relevance_language or "") != language.lower():
@@ -404,7 +410,8 @@ def niche_research(session: Session, phrase: str, *, region_code: str | None = N
             "first_discovered": iso(v.first_discovered), "status": "newly discovered",
             "growth_status": "not assessed: needs derived metrics, which are off until Google approves them",
             "evidence_statement": v.evidence_statement})
-    kw = keyword_research(session, text, region_code=region_code, language=language) if searches else None
+    kw = (keyword_research(session, text, region_code=region_code, language=language,
+                           group=(grp.slug if grp else "global") if scoped else None) if searches else None)
     missing = []
     if not searches:
         missing.append("No saved search shares words with this phrase. Add one (any group, or none for global "
@@ -455,3 +462,166 @@ def profile_questions(profile_key: str, path=None) -> list[str]:
         elif v.upper().startswith("DRAFT"):
             out.append(f"{label}: still a DRAFT. Keep it as written, or change it?")
     return out
+
+
+# ---- one research workflow, owned channel optional ---------------------------------------------------------
+MANUAL = "manual: recorded by you (or by Claude through a write tool you switched on); the app did not discover it"
+AUTOMATED = "automated: found by the app's own YouTube Data API search runs, with the run date"
+OWNER_LABEL = "owner decision: your own classification or review of an automatically found item"
+
+
+def research_workflow(session: Session, phrase: str, *, group=None, region_code: str | None = None,
+                      language: str | None = None, created_within_days: int | None = None) -> dict:
+    """One place for researching a phrase or niche. Needs no owned channel and no competitor.
+
+    Scope: a research group slug keeps the work inside that group; "global" (the default) uses only records
+    that belong to no group. Groups are never mixed; matching material in other groups is named so the owner
+    can switch scope, but none of it is shown or compared here.
+
+    Every section says whether its items were found automatically (the app's YouTube searches) or recorded by
+    hand, and the result ends with what evidence is missing and the next research actions, each saying who
+    does it, what it costs and the command or page to use."""
+    from . import groups as G
+    from .research_workflow import audience_problems
+    from .topics import search_words
+    text = " ".join((phrase or "").split())
+    words = set(search_words(text))
+    if not words:
+        raise IntelligenceError("phrase is empty")
+    grp = _group(session, group)
+    scope = grp.slug if grp else "global"
+    gid = grp.id if grp else None
+
+    def shares(t: str | None) -> bool:
+        return bool(t) and bool(words & set(search_words(t)))
+
+    niche = niche_research(session, text, region_code=region_code, language=language,
+                           created_within_days=created_within_days, group=scope, scoped=True)
+    kw = keyword_research(session, text, group=scope, region_code=region_code, language=language)
+
+    # Competitors: channels the owner already classified, in this scope, that appeared in a matching search run.
+    hits_by_channel: dict[str, list[str]] = {}
+    for s in niche["searches_used"]:
+        q = session.get(DiscoveryQuery, s["search_id"])
+        if q is None or q.last_run_at is None:
+            continue
+        for h in session.scalars(select(DiscoveryHit).where(DiscoveryHit.query_id == q.id,
+                                                             DiscoveryHit.observed_at == q.last_run_at)):
+            hits_by_channel.setdefault(h.youtube_channel_id, []).append(q.query_text)
+    competitors = []
+    if hits_by_channel:
+        chans = list(session.scalars(select(Channel).where(
+            Channel.youtube_channel_id.in_(list(hits_by_channel)))))
+        links = G.links_of(session, [c.id for c in chans])
+        for ch in chans:
+            if ch.is_owned or not (ch.classification or "").endswith("competitor"):
+                continue
+            ch_groups = {l.group_id for l in links.get(ch.id, [])}
+            if gid is not None and gid not in ch_groups:
+                continue
+            if gid is None and ch_groups:
+                continue  # global research leaves grouped competitors in their groups
+            competitors.append({"title": ch.title, "youtube_channel_id": ch.youtube_channel_id,
+                                "classification": ch.classification,
+                                "found_by_searches": sorted(set(hits_by_channel[ch.youtube_channel_id])),
+                                "source_url": f"https://www.youtube.com/channel/{ch.youtube_channel_id}",
+                                "provenance": OWNER_LABEL,
+                                "deeper": f"research competitor {ch.youtube_channel_id}"})
+
+    topics = [t for t in session.scalars(select(ResearchTopic).where(
+        ResearchTopic.group_id.is_(None) if gid is None else ResearchTopic.group_id == gid))
+        if shares(t.title) or (t.query is not None and shares(t.query.query_text))]
+    problems = []
+    for t in topics:
+        for n in audience_problems(session, t):
+            problems.append({"note_id": n.id, "topic": t.title, "problem": n.body, "source_url": n.source_url,
+                             "recorded_by": n.created_by, "recorded_at": iso(n.created_at), "provenance": MANUAL})
+    opps = [opportunity_dict(o) for o in list_opportunities(session, group=scope)
+            if shares(o.title) or shares(o.audience_problem) or (o.topic_id in {t.id for t in topics})]
+
+    # Matching material elsewhere: named, never shown.
+    elsewhere = set()
+    for q in session.scalars(select(DiscoveryQuery).where(DiscoveryQuery.group_id.is_not(None))):
+        if q.group_id != gid and shares(q.query_text):
+            elsewhere.add(q.group_id)
+    for t in session.scalars(select(ResearchTopic).where(ResearchTopic.group_id.is_not(None))):
+        if t.group_id != gid and shares(t.title):
+            elsewhere.add(t.group_id)
+    names = {g.id: g.slug for g in G.list_groups(session)}
+
+    # What is missing, and what to do next.
+    missing, actions = [], []
+    searches_run = [s for s in niche["searches_used"] if s["searched_at"]]
+    if not niche["searches_used"]:
+        missing.append("No saved YouTube search in this scope shares words with the phrase.")
+        actions.append({"action": f"Save and run a YouTube search for \"{text}\" in scope {scope}",
+                        "who": "you (the app runs it)", "cost": "100 quota units per market per run",
+                        "how": f'research_topic or: cli add-query "{text}"' + (f" --group {scope}" if grp else ""),
+                        "kind": "automated discovery"})
+    elif not searches_run:
+        missing.append("Matching searches are saved but have never run, so nothing was discovered yet.")
+        actions.append({"action": "Run the saved searches (daily run or Run now on the Searches page)",
+                        "who": "you (the app runs them)", "cost": "100 quota units per search per market",
+                        "how": "cli daily  /  Searches page", "kind": "automated discovery"})
+    if searches_run and not niche["newly_discovered_channels"]:
+        missing.append("The searches ran but found no new channels within these filters.")
+    present = set(kw["evidence"]["by_source_type"])
+    for st in ("google_trends_relative", "google_search_demand", "other_public_source"):
+        if st not in present:
+            missing.append(f"No {SOURCE_TYPE_TEXT[st]} recorded for this phrase.")
+            actions.append({"action": f"Read {SOURCE_TYPE_TEXT[st].split(' (')[0]} for \"{text}\" and record what "
+                                      "it showed, with the link and date",
+                            "who": "you", "cost": "free (your time)",
+                            "how": "Keyword evidence page, or cli research keyword-add",
+                            "kind": "manual research"})
+    if not topics:
+        missing.append("No research topic in this scope matches the phrase, so no audience problems can be attached.")
+        actions.append({"action": f"Create a research topic for \"{text}\"", "who": "you",
+                        "cost": "free", "how": "Topics page or cli topic-add", "kind": "manual research"})
+    elif not problems:
+        missing.append("No audience problem is recorded on the matching topics.")
+        actions.append({"action": "Read comments, forums or Q&A sites and record the problems people describe, "
+                                  "in your words with a source link",
+                        "who": "you", "cost": "free (comment fetch: 1 quota unit per video)",
+                        "how": "topic page, Audience problems", "kind": "manual research"})
+    if niche["newly_discovered_channels"] and not competitors:
+        actions.append({"action": "Review the newly discovered channels and mark the real competitors",
+                        "who": "you", "cost": "free", "how": "Emerging / Review pages",
+                        "kind": "owner decision on automated finds"})
+    if problems and not opps:
+        actions.append({"action": "Propose an opportunity that answers one recorded audience problem, citing its "
+                                  "evidence", "who": "you or Claude (propose_opportunity needs writes switched on)",
+                        "cost": "free", "how": "Opportunities page or cli research opportunity-add",
+                        "kind": "manual research"})
+    if elsewhere:
+        actions.append({"action": "Matching material exists in other research groups: "
+                                  + ", ".join(sorted(names.get(g, str(g)) for g in elsewhere))
+                                  + ". Run this workflow with that group if you want it; groups are never mixed.",
+                        "who": "you", "cost": "free", "how": "--group SLUG", "kind": "scope"})
+    ready = bool(problems) and bool(searches_run) and bool(present - {"youtube_search_results"})
+    return {
+        "phrase": text, "scope": scope,
+        "needs_owned_channel": False,
+        "filters": niche["filters"],
+        "stage": "ready for a research brief" if ready else "evidence incomplete",
+        "provenance_key": {"automated": AUTOMATED, "manual": MANUAL, "owner_decision": OWNER_LABEL},
+        "discovery": {"provenance": AUTOMATED, "searches": niche["searches_used"],
+                      "newly_discovered_channels": niche["newly_discovered_channels"],
+                      "verified_fast_growing_channels": [],
+                      "why_no_fast_growing_list": niche["why_no_fast_growing_list"]},
+        "keyword": {"provenance": "manual evidence by source type, plus automated saved-search run dates",
+                    "evidence": kw["evidence"], "saved_youtube_searches": kw["saved_youtube_searches"],
+                    "related_phrases_from_your_searches": kw["longer_related_phrases_from_your_searches"]},
+        "competitors": competitors,
+        "audience_problems": problems,
+        "opportunities": opps,
+        "other_groups_with_matching_material": sorted(names.get(g, str(g)) for g in elsewhere),
+        "missing_evidence": missing,
+        "next_actions": actions,
+        "limitations": niche["limitations"] + [
+            "Nothing here is a demand, volume, growth or difficulty figure; the app produces none.",
+            "Matching is by shared words, which finds candidates, not proof that two things are about the same "
+            "subject.",
+            "The research expert (Claude) can only use what is listed here and the links' current pages; it "
+            "can't verify a claim just because an evidence ID exists."],
+    }
