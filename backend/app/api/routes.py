@@ -42,8 +42,15 @@ def to_out(ch: Channel) -> ChannelOut:
 
 
 @router.get("/channels", response_model=list[ChannelOut])
-def list_channels(session: Session = Depends(get_session)):
-    return [to_out(c) for c in session.scalars(select(Channel).order_by(Channel.added_at)).all()]
+def list_channels(group: str | None = None, session: Session = Depends(get_session)):
+    """group: optional research group slug; only that group's channels are returned."""
+    from . import group_scope as GS
+    grp = GS.resolve(session, group)
+    stmt = select(Channel).order_by(Channel.added_at)
+    if grp is not None:
+        ids = GS.channel_ids(session, grp)
+        stmt = stmt.where(Channel.id.in_(ids or {-1}))
+    return [to_out(c) for c in session.scalars(stmt).all()]
 
 
 @router.post("/channels", response_model=ChannelOut, status_code=201)
@@ -82,19 +89,24 @@ def delete_channel(channel_id: int, session: Session = Depends(get_session)):
 
 
 @router.get("/channels/{channel_id}/performance")
-def channel_performance(channel_id: int, session: Session = Depends(get_session)):
+def channel_performance(channel_id: int, group: str | None = None, session: Session = Depends(get_session)):
+    from . import group_scope as GS
     if session.get(Channel, channel_id) is None:
         raise HTTPException(404, "channel not found")
+    GS.require_channel(session, GS.resolve(session, group), channel_id)
     approved = derived_approved()
     return [public_dict(p, approved) for p in channel_video_performance(session, channel_id, include_derived=approved)]
 
 
 @router.get("/channels/{channel_id}/video-observations")
-def channel_video_observations(channel_id: int, dates: int = 7, session: Session = Depends(get_session)):
+def channel_video_observations(channel_id: int, dates: int = 7, group: str | None = None,
+                               session: Session = Depends(get_session)):
     """Raw view counts of the channel's latest uploads, one column per UTC collection date. No differences."""
     from ..services.observations import video_observations
+    from . import group_scope as GS
     if session.get(Channel, channel_id) is None:
         raise HTTPException(404, "channel not found")
+    GS.require_channel(session, GS.resolve(session, group), channel_id)
     obs = video_observations(session, channel_id, max_dates=max(1, min(30, dates)))
     return {"dates": [d.isoformat() for d in obs.dates],
             "videos": [{"youtube_video_id": r.video.youtube_video_id, "title": r.video.title,
@@ -103,11 +115,22 @@ def channel_video_observations(channel_id: int, dates: int = 7, session: Session
 
 
 @router.get("/compare")
-def compare_channels_api(ids: str, uploads: int = 10, as_of: str | None = None,
+def compare_channels_api(ids: str, uploads: int = 10, as_of: str | None = None, group: str | None = None,
                          session: Session = Depends(get_session)):
-    """Raw side-by-side figures for 2-5 channels (ids=3,7,9), in the given order. No differences or ratios."""
+    """Raw side-by-side figures for 2-5 channels (ids=3,7,9), in the given order. No differences or ratios.
+    group: every channel must belong to that research group (404 otherwise)."""
     from datetime import date
     from ..services.compare import CompareError, compare_channels, parse_ids
+    from . import group_scope as GS
+    grp = GS.resolve(session, group)
+    if grp is not None:
+        try:
+            wanted = parse_ids(ids)
+        except CompareError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        outside = [i for i in wanted if i not in GS.channel_ids(session, grp)]
+        if outside:
+            raise HTTPException(404, f"channel(s) {outside} not found in research group {grp.slug!r}")
     try:
         day = date.fromisoformat(as_of) if as_of else None
     except ValueError as exc:

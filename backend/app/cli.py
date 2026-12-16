@@ -20,6 +20,7 @@
     python -m backend.app.cli db-info                # which database file is in use, and what it holds
     python -m backend.app.cli doctor                 # check the setup (read-only), with the fix for each problem
     python -m backend.app.cli live-check             # live API check, Day 1 now and Day 2 20+ hours later
+    python -m backend.app.cli register-owned-channel --profile KEY [--apply]   # add a new channel of yours (Phase A)
 """
 from __future__ import annotations
 
@@ -285,6 +286,7 @@ def _main(argv: list[str] | None) -> int:
     srv = sub.add_parser("serve", help="Run the dashboard")
     srv.add_argument("--host", default="127.0.0.1")
     srv.add_argument("--port", type=int, default=8000)
+    _phase_a_add_parsers(sub)  # --- phase A backend --- (commands defined at the end of this file)
     args = parser.parse_args(argv)
 
     settings = get_settings()
@@ -334,6 +336,9 @@ def _main(argv: list[str] | None) -> int:
     if args.cmd == "init-db":
         print("Database is at the latest migration.")
         return 0
+
+    if args.cmd in PHASE_A_COMMANDS:  # --- phase A backend ---
+        return _phase_a_dispatch(args, settings, db_path)
 
     if args.cmd == "fix-ownership":
         return _fix_ownership(args, settings, db_path)
@@ -425,7 +430,8 @@ def _main(argv: list[str] | None) -> int:
         print(f"database: {db_path or settings.database_url}", file=sys.stderr)
         try:
             with session_scope() as s:
-                r = run_daily(s, client, settings, weekly_report=args.weekly_report)
+                r = run_daily(s, client, settings, weekly_report=args.weekly_report,
+                              backup_dir=default_backup_dir())  # --- phase A backend --- (auto backup clean-up)
         except JobAlreadyRunning as exc:
             print(f"not started: {exc}", file=sys.stderr)
             return 3
@@ -658,5 +664,68 @@ def _offline(args) -> int:
     return 1
 
 
+# --- phase A backend ---------------------------------------------------------------------
+# Commands added in Phase A (2026-12-16). Kept in one block so parallel edits to cli.py don't clash.
+PHASE_A_COMMANDS = ("register-owned-channel",)
+
+
+def _phase_a_add_parsers(sub) -> None:
+    ro = sub.add_parser("register-owned-channel",
+                        help="Register a new channel of yours from config/channel_profiles.json: checks its ID "
+                             "through the YouTube API (1 unit). Preview by default; --apply backs up first.")
+    ro.add_argument("--profile", required=True, help="the profile's \"key\" in config/channel_profiles.json")
+    ro.add_argument("--apply", action="store_true", help="store it (a database backup is made first)")
+    ro.add_argument("--file", help="another profiles file (default: config/channel_profiles.json)")
+    ro.add_argument("--dir", default=str(default_backup_dir()), help="where the backup goes")
+
+
+def _phase_a_dispatch(args, settings, db_path) -> int:
+    if args.cmd == "register-owned-channel":
+        return _register_owned_channel(args, settings, db_path)
+    raise ValueError(f"unknown command {args.cmd}")
+
+
+def _register_owned_channel(args, settings, db_path) -> int:
+    from pathlib import Path
+
+    from .services.channels import ChannelIdentityMismatch, ChannelNotFound
+    from .services.owned_registration import (
+        RegistrationError, apply_registration, plan_registration, verify_registration,
+    )
+    from .services.runtime import build_client
+    cfg = Path(args.file) if args.file else None
+    print(f"database: {db_path or settings.database_url}")
+    try:
+        client = build_client(settings)
+        with session_scope() as s:
+            plan = plan_registration(s, args.profile, cfg)
+            s.rollback()  # the preview writes nothing
+        verify_registration(client, plan)
+    except (RegistrationError, ChannelIdentityMismatch, ChannelNotFound) as exc:
+        print(f"Not registered, nothing written: {exc}", file=sys.stderr)
+        return 2
+    if not args.apply:
+        print("\n".join(plan.lines(applied=False)))
+        return 0
+    snap = _snapshot_or_stop(settings, args.dir)
+    if snap is None:
+        return 2
+    print(f"backup: {snap.name}")
+    try:
+        with session_scope() as s:
+            checked = plan
+            plan = plan_registration(s, args.profile, cfg)
+            # same profile, same ID: add_owned_channel checks the API's answer against it again
+            plan.verified, plan.resolved_title = checked.verified, checked.resolved_title
+            apply_registration(s, client, plan)
+    except (RegistrationError, ChannelIdentityMismatch, ChannelNotFound) as exc:
+        print(f"Not registered, nothing written: {exc}", file=sys.stderr)
+        return 2
+    print("\n".join(plan.lines(applied=True)))
+    return 0
+# --- end phase A backend -----------------------------------------------------------------
+
+
 if __name__ == "__main__":
     sys.exit(main())
+

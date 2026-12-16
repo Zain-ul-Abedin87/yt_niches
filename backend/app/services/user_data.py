@@ -246,6 +246,13 @@ class ImportResult:
     filled: dict[str, int] = field(default_factory=dict)
     unchanged: dict[str, int] = field(default_factory=dict)
     warnings: list[str] = field(default_factory=list)
+    # Ownership claims in the file that were not applied (A3): only channels listed as owned in
+    # config/channel_profiles.json can be made owned by an import. Each is also in `warnings`.
+    skipped: list[str] = field(default_factory=list)
+
+    def skip(self, msg: str) -> None:
+        self.skipped.append(msg)
+        self.warnings.append(f"skipped: {msg}")
 
     def _bump(self, bucket: str, table: str) -> None:
         d = getattr(self, bucket)
@@ -403,14 +410,34 @@ def _import(session: Session, data: dict, r: ImportResult) -> None:
                 channels[yt] = ch
         return channels.get(yt)
 
+    # Ownership (A3): an import file can never make a channel owned unless config/channel_profiles.json
+    # lists it as owned (with its expected channel ID), and it never demotes an owned channel.
+    from .groups import configured_owned_ids
+    allowed_owned = set(configured_owned_ids())
+
+    def claims_owned(item: dict) -> bool:
+        return bool(item.get("is_owned")) or item.get("classification") == "owned" \
+            or item.get("tracking_status") == "owned"
+
     for item in data.get("channels", []):
         yt = item["youtube_channel_id"].strip()
         ch = get_channel(yt)
+        claim = claims_owned(item)
+        if claim and yt not in allowed_owned and not (ch is not None and ch.is_owned):
+            r.skip(f"channel {yt}: the file marks it as owned, but it isn't one of your channels in "
+                   "config/channel_profiles.json; imported as not owned. Register a new channel of yours "
+                   "with `register-owned-channel` instead.")
         if ch is None:
-            ch = Channel(youtube_channel_id=yt, title=RESTORED_TITLE, is_owned=bool(item.get("is_owned")),
-                         is_enabled=bool(item.get("is_enabled", True)),
-                         tracking_status=item.get("tracking_status") or "reviewed",
-                         classification=item.get("classification") or "unclassified",
+            owned = yt in allowed_owned  # your config file decides, whatever the file says
+            if owned and not claim:
+                r.skip(f"channel {yt}: the file lists it as not owned, but config/channel_profiles.json lists it "
+                       "as yours; kept as owned.")
+            cls = item.get("classification") or "unclassified"
+            status = item.get("tracking_status") or "reviewed"
+            ch = Channel(youtube_channel_id=yt, title=RESTORED_TITLE, is_owned=owned,
+                         is_enabled=True if owned else bool(item.get("is_enabled", True)),
+                         tracking_status="owned" if owned else ("reviewed" if status == "owned" else status),
+                         classification="owned" if owned else ("unclassified" if cls == "owned" else cls),
                          discovered_at=_parse_ts(item.get("discovered_at"), "channel"),
                          added_at=_parse_ts(item.get("added_at"), "channel") or utcnow())
             for f in CHANNEL_LABEL_FIELDS:
@@ -421,13 +448,20 @@ def _import(session: Session, data: dict, r: ImportResult) -> None:
             r._bump("added", "channels")
             continue
         changed = False
-        if item.get("is_owned") and not ch.is_owned:
+        mine = ch.is_owned or yt in allowed_owned
+        if claim and not ch.is_owned and yt in allowed_owned:
             ch.is_owned, ch.classification, ch.tracking_status, ch.is_enabled = True, "owned", "owned", True
             changed = True
-        if ch.classification == "unclassified" and item.get("classification") not in (None, "unclassified"):
+        if mine and not claim and (item.get("classification") not in (None, "unclassified", "owned")
+                                   or "is_owned" in item):
+            r.skip(f"channel {yt}: the file lists it as not owned ({item.get('classification') or 'no class'}), "
+                   "but it is one of your channels; left as it is.")
+        if (not mine and ch.classification == "unclassified"
+                and item.get("classification") not in (None, "unclassified", "owned")):
             ch.classification = item["classification"]
             changed = True
-        if ch.tracking_status == "discovered" and item.get("tracking_status") not in (None, "discovered"):
+        if (not mine and ch.tracking_status == "discovered"
+                and item.get("tracking_status") not in (None, "discovered", "owned")):
             ch.tracking_status = item["tracking_status"]
             ch.is_enabled = bool(item.get("is_enabled", ch.is_enabled))
             changed = True
@@ -460,7 +494,7 @@ def _import(session: Session, data: dict, r: ImportResult) -> None:
         if a is None or b is None:
             r.warnings.append("relationship skipped: a channel is missing from the file and the database")
             continue
-        if b.is_owned:
+        if b.is_owned or b.youtube_channel_id in allowed_owned:
             r.warnings.append(f"relationship skipped: {b.title or b.youtube_channel_id} is one of your own channels, "
                               "so it can't be a competitor or reference of another of your channels")
             continue

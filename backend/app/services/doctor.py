@@ -197,8 +197,10 @@ def _newest(folder: Path, pattern: str) -> Path | None:
 
 
 def check_backups(repo: Path = REPO_ROOT, now: datetime | None = None,
-                  backup_dir: Path | None = None) -> list[Check]:
-    """backup_dir: where `cli backup` writes (YTI_BACKUP_DIR, else database/backups)."""
+                  backup_dir: Path | None = None, auto_prune: bool | None = None) -> list[Check]:
+    """backup_dir: where `cli backup` writes (YTI_BACKUP_DIR, else database/backups).
+    auto_prune: YTI_AUTO_PRUNE_BACKUPS (None = not known: treated as off). When on, the result of
+    the daily run's automatic clean-up is read from auto-prune-status.json in the backup folder."""
     now = now or datetime.now(timezone.utc)
     out = []
     bdir = backup_dir or repo / "database" / "backups"
@@ -213,13 +215,41 @@ def check_backups(repo: Path = REPO_ROOT, now: datetime | None = None,
         recent = now - when < timedelta(days=2)
         out.append(Check(name, "PASS" if recent else "WARN", f"newest {_age(when, now)}",
                          "" if recent else "Run .venv\\Scripts\\python -m backend.app.cli backup"))
-    # Old backups are no longer cleaned automatically: say when one may hold API data past 30 days.
     old = [p for p in bdir.glob("*.db") if p.is_file()
            and now - datetime.fromtimestamp(p.stat().st_mtime, tz=timezone.utc) > timedelta(days=30)] \
         if bdir.is_dir() else []
+    manual = ("Clean them yourself: .venv\\Scripts\\python -m backend.app.cli backup --no-create --no-export "
+              "--prune-old (preview), then the same with --apply")
+    if auto_prune:
+        from .backup import read_auto_prune_status
+        st = read_auto_prune_status(bdir)
+        ran = None
+        if st:
+            try:
+                ran = datetime.fromisoformat(st.get("ran_at", ""))
+                ran = ran if ran.tzinfo else ran.replace(tzinfo=timezone.utc)
+            except ValueError:
+                ran = None
+        if st and st.get("failed"):
+            out.append(Check("Backup clean-up", "WARN",
+                             f"the automatic 30-day clean-up could not clean {len(st['failed'])} backup(s) "
+                             f"(left untouched): " + "; ".join(f"{k}: {v}" for k, v in list(st["failed"].items())[:3]),
+                             "Close any program using those files and run the daily job again. " + manual))
+        elif ran is not None and now - ran < timedelta(days=2):
+            out.append(Check("Backup clean-up", "PASS",
+                             f"expired YouTube data is removed from backups automatically after each daily run "
+                             f"(last run {_age(ran, now)}, {len(st.get('cleaned', []))} cleaned, "
+                             f"{len(st.get('unchanged', []))} needed nothing)"))
+        elif old or ran is not None:
+            out.append(Check("Backup clean-up", "WARN",
+                             "the automatic 30-day clean-up of backups has not run in the last 2 days"
+                             + (f"; {len(old)} backup(s) are older than 30 days" if old else ""),
+                             "Run .venv\\Scripts\\python -m backend.app.cli daily (or scripts\\run_daily.ps1). " + manual))
+        return out
     if old:
         out.append(Check("Old backups", "WARN",
-                         f"{len(old)} backup(s) in {bdir} older than 30 days may hold YouTube data past the 30-day limit",
+                         f"{len(old)} backup(s) in {bdir} older than 30 days may hold YouTube data past the 30-day limit"
+                         + (" (automatic clean-up is off: YTI_AUTO_PRUNE_BACKUPS=false)" if auto_prune is False else ""),
                          "Preview: .venv\\Scripts\\python -m backend.app.cli backup --no-create --no-export --prune-old "
                          "(add --apply only when you decide to clean them)"))
     return out
@@ -302,9 +332,9 @@ def run_doctor(settings: Settings, *, repo: Path = REPO_ROOT, platform: str = sy
     checks += check_database(settings, repo, now)
     if repo == REPO_ROOT:
         from ..migrate import default_backup_dir
-        checks += check_backups(repo, now, default_backup_dir())
+        checks += check_backups(repo, now, default_backup_dir(), settings.auto_prune_backups)
     else:
-        checks += check_backups(repo, now)
+        checks += check_backups(repo, now, auto_prune=settings.auto_prune_backups)
     checks += check_scheduled_task(platform, runner, repo)
     checks += check_mcp(repo, home)
     return checks
