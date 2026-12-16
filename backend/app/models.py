@@ -381,7 +381,7 @@ class AudienceQuestion(Base):
 
 # fact = verified fact with a primary source URL (required); observation = what the user saw;
 # hypothesis / recommendation / question are labelled as such in briefs.
-NOTE_KINDS = ("note", "fact", "observation", "hypothesis", "recommendation", "question")
+NOTE_KINDS = ("note", "fact", "observation", "hypothesis", "recommendation", "question", "audience_problem")
 
 
 class ResearchNote(Base):
@@ -398,6 +398,39 @@ class ResearchNote(Base):
     source_url: Mapped[str | None] = mapped_column(String(1024))
     created_by: Mapped[str] = mapped_column(String(16), default="user")  # user | mcp
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    # Owner-chosen words used for the literal coverage check of an audience problem (kind=audience_problem).
+    # Owner's own words, never generated from YouTube text.
+    match_words: Mapped[str | None] = mapped_column(String(256))
+
+
+SAVED_BRIEF_STATUSES = ("draft", "reviewed", "used", "rejected")
+
+
+class SavedBrief(Base):
+    """A research brief result saved for later review: the report and seven title ideas written by Claude or
+    the owner, plus the evidence IDs each title cited and their source URLs as they stood when saved.
+
+    Kept beyond 30 days as the owner's record, so it holds no YouTube API text or figures of its own:
+    evidence is referenced by ID + URL only, and save_brief refuses reports that copy stored video titles."""
+
+    __tablename__ = "saved_briefs"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    topic_id: Mapped[int | None] = mapped_column(ForeignKey("research_topics.id", ondelete="SET NULL"), index=True)
+    group_id: Mapped[int | None] = mapped_column(ForeignKey("research_groups.id", ondelete="SET NULL"), index=True)
+    topic_title: Mapped[str] = mapped_column(String(256))  # the owner's topic title, kept if the topic is deleted
+    target_channel_id: Mapped[str | None] = mapped_column(String(64))  # an owned channel of the same group
+    report_markdown: Mapped[str] = mapped_column(Text)
+    titles_json: Mapped[str] = mapped_column(Text)
+    evidence_json: Mapped[str] = mapped_column(Text)  # {"V1": {"source_url":..., "collected_at":...}, ...}
+    status: Mapped[str] = mapped_column(String(16), default="draft")
+    owner_note: Mapped[str | None] = mapped_column(Text)
+    created_by: Mapped[str] = mapped_column(String(16), default="user")  # user | mcp
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    topic: Mapped[ResearchTopic | None] = relationship()
+    group: Mapped[ResearchGroup | None] = relationship()
 
 
 class Report(Base):

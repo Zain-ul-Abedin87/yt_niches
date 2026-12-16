@@ -1,0 +1,7 @@
+{% extends "base.html" %}{% from "_macros.html" import dt %}{% from "_ui.html" import page_head %}{% block title %}Saved Briefs{% endblock %}{% block body %}
+{% call page_head("Saved research briefs", help) %}{% endcall %}
+<form method="get" class="inline"><select name="status"><option value="">any status</option>{% for s in statuses %}<option value="{{ s }}"{% if s == status %} selected{% endif %}>{{ s }}</option>{% endfor %}</select><button>Show</button></form>
+<div class="tbl"><table><tr><th>Brief</th><th>Topic</th><th>Group</th><th>Status</th><th>Saved</th></tr>
+{% for b in items %}<tr><td><a href="/briefs/{{ b.id }}">Brief {{ b.id }}</a></td><td>{{ b.topic_title }}</td><td>{{ b.group.name if b.group else "" }}</td><td>{{ b.status }}</td><td>{{ dt(b.created_at) }}</td></tr>
+{% else %}<tr><td colspan="5" class="muted">No saved briefs yet. Ask Claude for a research brief on a topic; it can save the finished report and seven title ideas here for you to review.</td></tr>{% endfor %}</table></div>
+{% endblock %}

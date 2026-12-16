@@ -54,6 +54,26 @@
 {% set aq_scope = "Your pinned videos and the latest top 10 results of each search (other channels)." %}
 {% include "_audience.html" %}
 
+<h2>Audience problems</h2>
+<p class="muted">Problems you found yourself: forum posts, comments you read, emails, the Google Trends website. Write them in your own words. Match words are what a video title or description must contain to count as covering the problem.</p>
+<form method="post" action="/ui/topics/{{ t.id }}/problems" class="stack">
+<input name="body" required placeholder="the problem, in your words" size="60">
+<input name="match_words" placeholder="match words, up to 6 (optional)" size="30">
+<input name="source_url" placeholder="where you saw it (link, optional)" size="40">
+<button>Save problem</button></form>
+{% for p in problems %}<div class="card"><p><b>{{ p.note.body }}</b>{% if p.note.source_url %} <a href="{{ p.note.source_url }}" rel="noopener">source</a>{% endif %} <span class="muted">{{ dt(p.note.created_at) }}</span></p>
+<p class="muted">{{ p.cov.status }}{% if p.cov.match_words %} Match words: {{ p.cov.match_words|join(", ") }}.{% endif %}</p>
+{% if p.cov.competitor_videos %}<p>Other channels' stored videos with these words:</p><ul>{% for v in p.cov.competitor_videos %}<li><a href="https://www.youtube.com/watch?v={{ v.youtube_video_id }}" rel="noopener">{{ v.title }}</a>{% if v.channel %} <span class="muted">{{ v.channel.title }}</span>{% endif %}</li>{% endfor %}</ul>{% endif %}
+{% if p.cov.your_uploads %}<p>Your uploads with these words:</p><ul>{% for v in p.cov.your_uploads %}<li><a href="https://www.youtube.com/watch?v={{ v.youtube_video_id }}" rel="noopener">{{ v.title }}</a></li>{% endfor %}</ul>{% endif %}</div>
+{% else %}<p class="muted">No audience problems saved for this topic yet.</p>{% endfor %}
+<ul class="muted">{% for l in coverage_limits %}<li>{{ l }}</li>{% endfor %}</ul>
+
+<h2>Search phrases to try</h2>
+<p class="muted">Built from your own words with fixed patterns. They are ideas, not search volume. Opening a link searches on YouTube in your browser and costs no API quota.</p>
+<ul>{% for ph in phrases %}<li><a href="{{ ph.search_url }}" rel="noopener">{{ ph.phrase }}</a>{% if ph.already_saved %} <span class="muted">already a saved search</span>{% endif %}</li>{% else %}<li class="muted">No phrases yet.</li>{% endfor %}</ul>
+
+<h2>Saved research briefs</h2><ul>{% for b in saved_briefs %}<li><a href="/briefs/{{ b.id }}">Brief {{ b.id }}</a> <span class="muted">{{ b.status }} · {{ dt(b.created_at) }}</span></li>{% else %}<li class="muted">None yet. Ask Claude for a research brief on this topic and it can save one here.</li>{% endfor %}</ul>
+
 <h2>Briefs</h2><ul>{% for r in briefs %}<li><a href="/reports/{{ r.id }}">{{ r.title }}</a> <span class="muted">{{ dt(r.created_at) }}</span></li>{% else %}<li class="muted">None yet.</li>{% endfor %}</ul>
 <h2>Notes</h2>
 {{ note_form("topic", t.id, "/topics/" ~ t.id, note_kinds) }}

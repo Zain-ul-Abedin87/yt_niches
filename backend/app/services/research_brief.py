@@ -59,16 +59,26 @@ REPORT_SECTIONS = (
 )
 
 
+def _presence(items) -> str:
+    return "present" if items else "none"
+
+
 def evidence_inventory(searches: list, videos: list, pinned: list, competitors: list, questions: list,
-                       gaps: list) -> tuple[dict, list[str]]:
-    """Counts of the evidence items in the brief (what was looked at, not a score) and the research
-    still missing before a recommendation can rest on evidence. Nothing here ranks or weights."""
+                       gaps: list, notes: list | None = None, problems: list | None = None, *,
+                       questions_shared: bool = True) -> tuple[dict, list[str]]:
+    """Which kinds of evidence the brief holds ("present" / "none"; nothing is counted, following the owner's
+    no-counting rule, POLICY_COMPLIANCE row 46) and the research still missing before a recommendation can rest
+    on evidence. Nothing here ranks or weights."""
+    notes, problems = notes or [], problems or []
     run = [s for s in searches if s.get("collected_at")]
     checked = [g for g in gaps if g.get("checked")]
-    inventory = {"saved_searches": len(searches), "searches_with_stored_results": len(run),
-                 "stored_videos": len(videos), "pinned_items": len(pinned), "competitors_in_group": len(competitors),
-                 "audience_questions": len(questions), "gap_checks": len(checked),
-                 "searches_with_no_upload_of_yours": sum(1 for g in checked if g.get("gap"))}
+    inventory = {"saved_searches": _presence(searches), "searches_with_stored_results": _presence(run),
+                 "stored_videos": _presence(videos), "pinned_items": _presence(pinned),
+                 "competitors_in_group": _presence(competitors),
+                 "audience_questions": _presence(questions) if questions_shared else "not shared with Claude",
+                 "audience_problems_you_recorded": _presence(problems), "your_notes": _presence(notes),
+                 "gap_checks": _presence(checked),
+                 "searches_with_no_upload_of_yours": _presence([g for g in checked if g.get("gap")])}
     missing = []
     if not searches:
         missing.append("No saved search on this topic: add one on Topic Research so YouTube results can be stored.")
@@ -77,14 +87,15 @@ def evidence_inventory(searches: list, videos: list, pinned: list, competitors: 
                        "competitor coverage.")
     if not videos:
         missing.append("No stored competitor videos: competitor coverage cannot be described yet.")
-    if not questions:
-        missing.append("No audience questions stored: the audience problem section can only be a hypothesis.")
+    if not problems and (not questions_shared or not questions):
+        missing.append("No audience problems recorded and no audience questions in this brief: the audience "
+                       "problem section can only be a hypothesis. Record what you see on the topic page or with `yti research problem-add`.")
     if not competitors:
         missing.append("No competitors or references linked to this research group.")
     if searches and not checked:
         missing.append("No content-gap check yet: it needs a stored search run and your channels' uploads.")
     missing.append("No keyword search volume or trend data: the YouTube Data API does not provide it, and no "
-                   "Google Trends or Keyword Planner access is connected.")
+                   "Google Trends or Keyword Planner access is connected (see docs/RESEARCH_PROVIDERS.md).")
     return inventory, missing
 
 
@@ -141,7 +152,7 @@ def find_topic(session: Session, group, topic: str | int) -> ResearchTopic:
 
 
 def build_research_brief(session: Session, group_ref, topic_ref, *, videos_per_search: int = VIDEOS_PER_SEARCH,
-                         questions_enabled: bool = True,
+                         questions_enabled: bool = True, share_question_text: bool = True,
                          derived_metrics_approved: bool = False) -> dict:
     from . import groups as G
     from .audience import comment_link, questions_for_videos, topic_video_ids
@@ -241,7 +252,11 @@ def build_research_brief(session: Session, group_ref, topic_ref, *, videos_per_s
 
     # -- audience questions (no author names are stored) ---------------------------------------------
     questions = []
-    if not questions_enabled:
+    if questions_enabled and not share_question_text:
+        limitations.append("Audience questions (YouTube comment text) are not shared with Claude: finding problems "
+                           "in comments with AI needs Google's approval (POLICY_COMPLIANCE rows 19, 53a). Read them "
+                           "on the topic page yourself and record what you see as audience problems.")
+    elif not questions_enabled:
         limitations.append("Audience questions are switched off (YTI_AUDIENCE_QUESTIONS_ENABLED=false).")
     else:
         for vq in questions_for_videos(session, topic_video_ids(session, topic)):
@@ -274,10 +289,42 @@ def build_research_brief(session: Session, group_ref, topic_ref, *, videos_per_s
                                                 "published_at": iso(v.published_at)} for v in cov.your_uploads],
                      "source_url": cov.search_url, "collected_at": iso(cov.run_at)})
 
-    inventory, missing = evidence_inventory(searches, videos, pinned, competitors, questions, gaps)
+    # -- the owner's own notes on this topic (his words; kept beyond 30 days) -------------------------
+    from .research_workflow import (
+        COVERAGE_LIMITATIONS, PHRASE_LIMITATIONS, audience_problems, next_steps, phrase_ideas, problem_coverage,
+        topic_result_video_ids,
+    )
+    from ..models import ResearchNote
+    notes = []
+    for n in session.scalars(select(ResearchNote).where(
+            ResearchNote.subject_type == "topic", ResearchNote.subject_id == topic.id,
+            ResearchNote.kind != "audience_problem").order_by(ResearchNote.created_at, ResearchNote.id)):
+        notes.append({"id": f"N{len(notes) + 1}", "kind": n.kind, "text": n.body, "source_url": n.source_url,
+                      "written_by": n.created_by, "collected_at": iso(n.created_at),
+                      "unproven": n.kind == "hypothesis"})
+    problems = []
+    result_ids = topic_result_video_ids(session, topic, grp)
+    for n in audience_problems(session, topic):
+        cov = problem_coverage(session, topic, grp, n, result_ids)
+        vid_ref = {v["youtube_video_id"]: v["id"] for v in videos}
+        problems.append({
+            "id": f"A{len(problems) + 1}", "problem": n.body, "source_url": n.source_url,
+            "recorded_by": n.created_by, "collected_at": iso(n.created_at), "match_words": cov["match_words"],
+            "checked": cov["checked"], "coverage": cov["status"],
+            "other_channels_videos_with_these_words": [
+                {"evidence_id": vid_ref.get(v.youtube_video_id), "youtube_video_id": v.youtube_video_id,
+                 "url": _video_url(v.youtube_video_id)} for v in cov["competitor_videos"][:15]],
+            "your_uploads_with_these_words": [
+                {"youtube_video_id": v.youtube_video_id, "url": _video_url(v.youtube_video_id)}
+                for v in cov["your_uploads"][:15]]})
+    if problems:
+        limitations.extend(COVERAGE_LIMITATIONS)
+
+    inventory, missing = evidence_inventory(searches, videos, pinned, competitors, questions, gaps, notes,
+                                            problems, questions_shared=share_question_text)
     owned = [{"title": c.title, "youtube_channel_id": c.youtube_channel_id,
               "source_url": _channel_url(c.youtube_channel_id)} for c in G.owned_channels(session, grp)]
-    return {
+    out = {
         "context": {"group": grp.slug, "group_name": grp.name,
                     "note": f"Only {grp.name} research. Other research groups are left out and never compared."},
         "topic": {"id": topic.id, "title": topic.title, "status": topic.status, "description": topic.description,
@@ -285,14 +332,19 @@ def build_research_brief(session: Session, group_ref, topic_ref, *, videos_per_s
         "your_channels_in_group": owned,
         "searches": searches, "videos": videos, "pinned": pinned, "competitors": competitors,
         "audience_questions": questions, "content_gaps": gaps,
+        "owner_notes": notes, "audience_problems": problems,
         "evidence_id_prefixes": {"S": "saved search", "V": "stored video from a search", "P": "pinned by the owner",
                                  "C": "competitor/reference in this group", "Q": "audience question",
-                                 "G": "content-gap check"},
+                                 "G": "content-gap check", "N": "your own note on the topic",
+                                 "A": "audience problem you recorded (your words, your source)"},
         "policy": {"derived_metrics_approved": derived_metrics_approved,
                    "derived_metrics_in_this_brief": False, "data": "public YouTube Data API values only",
                    "retention_days": 30},
         "evidence_inventory": inventory,
         "missing_evidence": missing,
         "report_sections": list(REPORT_SECTIONS),
-        "limitations": limitations,
+        "search_phrase_ideas": phrase_ideas(session, topic)[:24],
+        "limitations": limitations + list(PHRASE_LIMITATIONS),
     }
+    out["next_research_steps"] = next_steps(out, problems)
+    return out

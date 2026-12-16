@@ -55,6 +55,11 @@ class Settings(BaseSettings):
     # Read-only unless this is true. Write tools: create_research_note,
     # discover_emerging_channels (spends quota), generate_research_report.
     mcp_allow_writes: bool = False
+    # Comment text (audience questions) stays out of MCP results unless this is true. Sending YouTube
+    # users' comments to Claude so an AI can find "audience problems" in them is NLP on comments, which
+    # docs/POLICY_COMPLIANCE.md rows 19 and 53a keep off until Google approves it. While False, the
+    # brief tells Claude to use the owner's own audience-problem notes instead.
+    mcp_share_audience_questions: bool = False
     # Developer Policies III.A.2: users must agree to the privacy policy before using
     # the dashboard. Only switch off for automated tests.
     require_privacy_acceptance: bool = True

@@ -122,14 +122,16 @@ def test_mcp_tool_registered_and_errors_are_readable(session, client, fake):
     assert bad.is_error and "No research group" in bad.content[0].text
 
 
-def test_brief_lists_report_sections_evidence_counts_and_missing_research(session, client, fake):
+def test_brief_lists_report_sections_evidence_presence_and_missing_research(session, client, fake):
     _setup(session, client, fake)
     b = build_research_brief(session, "firearms-survival", "lever guns")
     assert len(b["report_sections"]) == 10
     assert b["report_sections"][6] == "Seven distinct video title ideas"
     inv = b["evidence_inventory"]
-    assert inv["saved_searches"] == 1 and inv["stored_videos"] == len(b["videos"]) >= 1
-    assert inv["audience_questions"] == 1 and inv["competitors_in_group"] == 1
+    # presence only, never counts (policy rows 46/62)
+    assert inv["saved_searches"] == "present" and inv["stored_videos"] == "present" and len(b["videos"]) >= 1
+    assert inv["audience_questions"] == "present" and inv["competitors_in_group"] == "present"
+    assert not any(isinstance(v, int) and not isinstance(v, bool) for v in inv.values())
     # search volume / trends are always named as missing: no source is connected
     assert any("search volume" in m for m in b["missing_evidence"])
     assert not any("audience questions stored" in m for m in b["missing_evidence"])
@@ -140,6 +142,6 @@ def test_brief_names_missing_research_when_a_topic_has_no_evidence(session, clie
     create_topic(session, "Empty idea", group="technology")
     session.commit()
     b = build_research_brief(session, "technology", "Empty idea")
-    assert b["evidence_inventory"]["stored_videos"] == 0
+    assert b["evidence_inventory"]["stored_videos"] == "none"
     joined = " ".join(b["missing_evidence"])
-    assert ("No saved search" in joined or "have not run yet" in joined) and "No audience questions" in joined
+    assert ("No saved search" in joined or "have not run yet" in joined) and "No audience problems recorded" in joined

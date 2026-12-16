@@ -70,7 +70,7 @@ NAV_GROUPS = [
     ("Research", [("/", "Overview"), ("/my-channels", "Owned Channels"), ("/competitors", "Competitor Intelligence"),
                   ("/videos", "Global Discovery"), ("/emerging", "Emerging Channels"), ("/topics", "Topic Research"),
                   ("/topics/gaps", "Content Opportunities"), ("/audience", "Audience Intelligence"),
-                  ("/reports", "Research Reports")]),
+                  ("/reports", "Research Reports"), ("/briefs", "Saved Briefs")]),
     ("Workspace", [("/start", "Start here"), ("/suggestions", "Suggestions"), ("/groups", "Research groups"),
                    ("/compare", "Compare channels"), ("/keywords", "Keyword Research"), ("/trends", "Trends"),
                    ("/saved", "Saved Research"), ("/creative", "Creative References")]),
@@ -78,7 +78,7 @@ NAV_GROUPS = [
 ]
 NAV_ICONS = {
     "/": "home", "/my-channels": "user", "/competitors": "target", "/videos": "globe", "/emerging": "sprout",
-    "/topics": "hash", "/topics/gaps": "bulb", "/audience": "message", "/reports": "file", "/start": "flag",
+    "/topics": "hash", "/topics/gaps": "bulb", "/audience": "message", "/reports": "file", "/briefs": "file", "/start": "flag",
     "/suggestions": "sparkle", "/groups": "layers", "/compare": "columns", "/keywords": "list", "/trends": "clock",
     "/saved": "bookmark", "/creative": "palette", "/automation": "play", "/quota": "gauge", "/settings": "settings",
 }
@@ -105,6 +105,8 @@ PAGE_HELP = {
                  "YouTube gives no search volume, so none is shown.",
     "/trends": "Recent videos from the channels you track, newest first.",
     "/saved": "Notes and research you saved for later.",
+    "/briefs": "Research briefs Claude saved for you: the report, seven title ideas and the evidence each one "
+               "rests on. Mark each one reviewed, used or rejected.",
     "/groups": "Research groups keep niches apart. Your survival channels and FuturesTech never share "
                "competitors, gaps or reports. Link a channel to a group here.",
     "/audience": "Questions viewers asked in comments on videos you collected, kept apart by research group, "
@@ -757,10 +759,66 @@ def topic_page(request: Request, topic_id: int, session: Session = Depends(get_s
     briefs = [r for r in session.scalars(select(Report).where(Report.report_type == "topic")
                                          .order_by(Report.created_at.desc())) if f'"topic:{topic_id}"' in (r.params_json or "")]
     coverage = topic_coverage(session, t)
+    from .services.research_workflow import (
+        COVERAGE_LIMITATIONS, audience_problems, list_briefs, phrase_ideas, problem_coverage,
+        topic_result_video_ids,
+    )
+    result_ids = topic_result_video_ids(session, t, t.group)
+    problems = [{"note": n, "cov": problem_coverage(session, t, t.group, n, result_ids)}
+                for n in audience_problems(session, t)]
     return _page(request, "topic.html", {"t": t, "coverage": coverage, "pinned": pinned_items(session, t.id),
+                                         "problems": problems, "coverage_limits": COVERAGE_LIMITATIONS,
+                                         "phrases": phrase_ideas(session, t)[:16],
+                                         "saved_briefs": list_briefs(session, topic_id=t.id, limit=20),
                                          "briefs": briefs, "notes": notes_for(session, "topic", topic_id),
                                          "note_kinds": NOTE_KINDS, "n_searches": len(coverage),
                                          **_audience_ctx(session, topic_video_ids(session, t))}, session)
+
+
+@router.post("/ui/topics/{topic_id}/problems")
+def ui_add_problem(topic_id: int, body: str = Form(...), match_words: str = Form(""), source_url: str = Form(""),
+                   session: Session = Depends(get_session)):
+    from .services.research_workflow import record_audience_problem
+    try:
+        record_audience_problem(session, topic_id, body, match_words=_opt(match_words), source_url=_opt(source_url))
+        msg = "Audience problem saved"
+    except Exception as exc:
+        session.rollback()
+        msg = str(exc)
+    return _back(f"/topics/{topic_id}", msg)
+
+
+@router.get("/briefs", response_class=HTMLResponse)
+def briefs_page(request: Request, status: str = "", session: Session = Depends(get_session)):
+    from .services.research_workflow import SAVED_BRIEF_STATUSES, list_briefs
+    grp = _scope(request, session)
+    st = status if status in SAVED_BRIEF_STATUSES else None
+    items = list_briefs(session, group=grp.slug if grp is not None else None, status=st, limit=100)
+    return _page(request, "briefs.html", {"items": items, "status": st or "", "statuses": SAVED_BRIEF_STATUSES},
+                 session)
+
+
+@router.get("/briefs/{brief_id}", response_class=HTMLResponse)
+def brief_page(request: Request, brief_id: int, session: Session = Depends(get_session)):
+    from .services.research_workflow import SAVED_BRIEF_STATUSES, brief_dict, get_brief
+    try:
+        b = brief_dict(get_brief(session, brief_id))
+    except ValueError:
+        return _back("/briefs", "Brief not found")
+    return _page(request, "brief.html", {"b": b, "statuses": SAVED_BRIEF_STATUSES}, session)
+
+
+@router.post("/ui/briefs/{brief_id}/review")
+def ui_review_brief(brief_id: int, status: str = Form(...), note: str = Form(""),
+                    session: Session = Depends(get_session)):
+    from .services.research_workflow import review_brief
+    try:
+        review_brief(session, brief_id, status, _opt(note))
+        msg = f"Marked {status}"
+    except Exception as exc:
+        session.rollback()
+        msg = str(exc)
+    return _back(f"/briefs/{brief_id}", msg)
 
 
 @router.get("/keywords", response_class=HTMLResponse)

@@ -157,7 +157,8 @@ def relationships_for(session: Session, channel_id: int) -> list[ChannelRelation
 
 
 def add_note(session: Session, body: str, *, subject_type: str = "general", subject_id: int | None = None,
-             kind: str = "note", source_url: str | None = None, created_by: str = "user") -> ResearchNote:
+             kind: str = "note", source_url: str | None = None, created_by: str = "user",
+             match_words: str | None = None) -> ResearchNote:
     body = (body or "").strip()
     if not body:
         raise ResearchError("note is empty")
@@ -174,8 +175,11 @@ def add_note(session: Session, body: str, *, subject_type: str = "general", subj
     source_url = (source_url or "").strip() or None
     if source_url and not is_web_url(source_url):
         raise ResearchError("source URL must start with http:// or https://")
+    match_words = " ".join((match_words or "").split())[:256] or None
+    if kind == "audience_problem" and subject_type != "topic":
+        raise ResearchError("an audience problem is recorded on a topic (subject_type=topic)")
     note = ResearchNote(subject_type=subject_type, subject_id=subject_id, kind=kind, body=body,
-                        source_url=source_url, created_by=created_by)
+                        source_url=source_url, created_by=created_by, match_words=match_words)
     session.add(note)
     session.flush()
     return note

@@ -829,7 +829,7 @@ def _offline(args) -> int:
 
 # --- phase A backend ---------------------------------------------------------------------
 # Commands added in Phase A (2026-12-16). Kept in one block so parallel edits to cli.py don't clash.
-PHASE_A_COMMANDS = ("register-owned-channel",)
+PHASE_A_COMMANDS = ("register-owned-channel", "research", "providers")
 
 
 def _phase_a_add_parsers(sub) -> None:
@@ -842,9 +842,100 @@ def _phase_a_add_parsers(sub) -> None:
     ro.add_argument("--dir", default=str(default_backup_dir()), help="where the backup goes")
 
 
+    rs = sub.add_parser("research", help="Research workflow: your audience problems, saved research briefs, "
+                                         "and one owned channel's research view. Never calls YouTube.")
+    rsub = rs.add_subparsers(dest="research_cmd", required=True)
+    pa = rsub.add_parser("problem-add", help="Save an audience problem you found yourself (your own words)")
+    pa.add_argument("--topic", type=int, required=True, help="topic id (see Topic Research)")
+    pa.add_argument("--text", required=True, help="the problem, in your words")
+    pa.add_argument("--words", help="up to 6 match words a video must contain to count as covering it")
+    pa.add_argument("--source", help="link to where you saw it")
+    pl = rsub.add_parser("problems", help="List a topic's audience problems and which stored videos contain "
+                                          "their match words")
+    pl.add_argument("--topic", type=int, required=True)
+    bl = rsub.add_parser("briefs", help="List saved research briefs")
+    bl.add_argument("--group", default="all")
+    bl.add_argument("--status", choices=["draft", "reviewed", "used", "rejected"])
+    bs = rsub.add_parser("brief", help="Show one saved research brief")
+    bs.add_argument("id", type=int)
+    br = rsub.add_parser("brief-review", help="Mark a saved brief reviewed, used or rejected")
+    br.add_argument("id", type=int)
+    br.add_argument("--status", required=True, choices=["draft", "reviewed", "used", "rejected"])
+    br.add_argument("--note")
+    rc = rsub.add_parser("channel", help="One of your channels: its group's open topics and which searches it "
+                                         "has an upload for")
+    rc.add_argument("channel", help="profile key, channel ID, @handle or title")
+    ph = rsub.add_parser("phrases", help="Search phrases to try, built from your topic title and problem notes")
+    ph.add_argument("--topic", type=int, required=True)
+    sub.add_parser("providers", help="External research sources and whether you have access (calls none of them)")
+
+
+def _research_cli(args, settings) -> int:
+    import json as _json
+
+    from .services import research_workflow as W
+    with session_scope() as s:
+        c = args.research_cmd
+        if c == "problem-add":
+            n = W.record_audience_problem(s, args.topic, args.text, match_words=args.words, source_url=args.source)
+            print(f"Saved audience problem #{n.id} on topic {args.topic}.")
+            return 0
+        if c in ("problems", "phrases"):
+            t = s.get(W.ResearchTopic, args.topic)
+            if t is None:
+                raise ValueError(f"topic {args.topic} not found")
+            if c == "phrases":
+                for ph in W.phrase_ideas(s, t):
+                    print(f"- {ph['phrase']}  ({ph['from']}{', already saved' if ph['already_saved'] else ''})")
+                print("\n".join("note: " + x for x in W.PHRASE_LIMITATIONS))
+                return 0
+            ids = W.topic_result_video_ids(s, t, t.group)
+            probs = W.audience_problems(s, t)
+            if not probs:
+                print("No audience problems saved for this topic yet.")
+            for n in probs:
+                cov = W.problem_coverage(s, t, t.group, n, ids)
+                print(f"#{n.id} {n.body}")
+                print(f"   {cov['status']}")
+                for v in cov["competitor_videos"]:
+                    print(f"   other channel: https://www.youtube.com/watch?v={v.youtube_video_id}")
+                for v in cov["your_uploads"]:
+                    print(f"   your upload:   https://www.youtube.com/watch?v={v.youtube_video_id}")
+            print("\n".join("note: " + x for x in W.COVERAGE_LIMITATIONS))
+            return 0
+        if c == "briefs":
+            items = W.list_briefs(s, group=args.group, status=args.status, limit=100)
+            if not items:
+                print("No saved briefs.")
+            for b in items:
+                print(f"#{b.id}  {b.status:9} {b.topic_title}  ({b.group.slug if b.group else '-'}, {b.created_at:%Y-%m-%d})")
+            return 0
+        if c == "brief":
+            print(_json.dumps(W.brief_dict(W.get_brief(s, args.id)), indent=2, ensure_ascii=False))
+            return 0
+        if c == "brief-review":
+            b = W.review_brief(s, args.id, args.status, args.note)
+            print(f"Brief {b.id} marked {b.status}.")
+            return 0
+        if c == "channel":
+            print(_json.dumps(W.channel_research(s, W.owned_channel(s, args.channel)), indent=2,
+                              ensure_ascii=False, default=str))
+            return 0
+    raise ValueError(f"unknown research command {args.research_cmd}")
+
+
 def _phase_a_dispatch(args, settings, db_path) -> int:
     if args.cmd == "register-owned-channel":
         return _register_owned_channel(args, settings, db_path)
+    if args.cmd == "research":
+        return _research_cli(args, settings)
+    if args.cmd == "providers":
+        from .services.providers import providers_status
+        st = providers_status(settings)
+        for p in st["items"]:
+            print(f"- {p['name']}: {p['access']}\n    measures: {p['demand_type']}\n    access: {p['how_to_get_access']}")
+        print("\n".join("rule: " + r for r in st["rules"]))
+        return 0
     raise ValueError(f"unknown command {args.cmd}")
 
 

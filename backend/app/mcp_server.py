@@ -446,6 +446,9 @@ def create_research_note(body: str, kind: str = "note", subject_type: str = "gen
     YouTube titles, descriptions, view/subscriber/like counts or other API figures into a note (YouTube
     API data may be stored for 30 days at most). Refer to a video or channel by subject_type/subject_id."""
     _writes_allowed()
+    if kind == "audience_problem":
+        raise PermissionError("Audience problems are the owner's own notes; he adds them on the topic page or with "
+                              "`yti research problem-add`. Claude does not record them.")
     from .services.research import add_note
     with session_scope() as s:
         n = add_note(s, body, subject_type=subject_type, subject_id=subject_id, kind=kind,
@@ -546,11 +549,96 @@ def get_research_brief(group: str, topic: str) -> dict:
     st = get_settings()
     with session_scope() as s:
         return build_research_brief(s, group, topic, questions_enabled=st.audience_questions_enabled,
+                                    share_question_text=st.mcp_share_audience_questions,
                                     derived_metrics_approved=st.derived_metrics_approved)
 
 
 TOOL_NAMES = TOOL_NAMES + ("get_research_brief",)
 # --- end phase A docs/tools ---
+
+
+# --- research workflow (Phase E, 16 Dec) ---
+@tool
+def list_owned_channels() -> dict:
+    """The owner's own channels (never competitors) with the research group(s) each belongs to. Use one of
+    these as target_channel when saving a brief; a title idea is only aimed at a channel of the same group."""
+    from .services import groups as G
+    from .services.research_workflow import owned_channel_groups
+    with session_scope() as s:
+        items = [{"title": c.title, "youtube_channel_id": c.youtube_channel_id, "handle": c.handle,
+                  "classification": "owned",
+                  "groups": [{"slug": g.slug, "name": g.name} for g in owned_channel_groups(s, c)]}
+                 for c in G.owned_channels(s)]
+        return {"items": items, "limitations": ["Owned channels are never listed or treated as competitors.",
+                                                "Groups stay separate unless the owner asks for a cross-niche view."]}
+
+
+@tool
+def get_owned_channel_research(channel: str, include_closed: bool = False) -> dict:
+    """ONE owned channel (profile key such as survivalpulsezone / thesurvivallegacy / futurestech, channel ID,
+    @handle or title): the open topics of its own research group(s), and per saved search whether THIS channel
+    already has an upload containing every word, plus saved brief IDs. Other groups are never included."""
+    from .services.research_workflow import channel_research, owned_channel
+    with session_scope() as s:
+        return channel_research(s, owned_channel(s, channel), include_closed=include_closed)
+
+
+@tool
+def list_saved_research_briefs(group: str | None = "all", topic_id: int | None = None, status: str | None = None,
+                               limit: int = 20) -> dict:
+    """Saved research briefs (report + seven title ideas + cited evidence IDs and links) for review.
+    status: draft | reviewed | used | rejected. Briefs hold no YouTube text or figures of their own."""
+    from .services.research_workflow import brief_dict, list_briefs
+    with session_scope() as s:
+        items = [brief_dict(b) for b in list_briefs(s, group=group, topic_id=topic_id, status=status,
+                                                     limit=max(1, min(int(limit or 20), 100)))]
+        for it in items:
+            it.pop("report_markdown", None)
+        return {"items": items, "note": "Use get_saved_research_brief for the full report."}
+
+
+@tool
+def get_saved_research_brief(brief_id: int) -> dict:
+    """One saved research brief in full, with its status and the owner's review note."""
+    from .services.research_workflow import brief_dict, get_brief
+    with session_scope() as s:
+        return brief_dict(get_brief(s, int(brief_id)))
+
+
+@tool
+def save_research_brief(group: str, topic: str, report_markdown: str, titles: list[dict],
+                        target_channel: str | None = None) -> dict:
+    """WRITE. Save a finished research report and EXACTLY seven title ideas for the owner to review later.
+    Each title: {"title", "hook", "angle", "why_this_channel", "evidence_ids": ["V2", "A1", ...]}.
+    Every evidence ID must exist in the current get_research_brief result for this group and topic (checked
+    here). target_channel: an owned channel of the SAME group (list_owned_channels). Write in your own words:
+    the save is refused if the report copies a stored YouTube title, because saved briefs are kept beyond 30
+    days. Do not put view, like or subscriber figures in the report. Saved as status 'draft'."""
+    _writes_allowed()
+    from .services.research_workflow import brief_dict, save_brief
+    st = get_settings()
+    with session_scope() as s:
+        sb = save_brief(s, group, topic, report_markdown=report_markdown, titles=titles,
+                        target_channel=target_channel, created_by="mcp",
+                        questions_enabled=st.audience_questions_enabled,
+                        share_question_text=st.mcp_share_audience_questions)
+        d = brief_dict(sb)
+        return {"id": d["id"], "status": d["status"], "saved": True, "evidence_kept": sorted(d["evidence"])}
+
+
+@tool
+def list_research_providers() -> dict:
+    """External research sources and their access state: which are connected (none beyond the YouTube Data
+    API), what each measures (Google Search demand vs YouTube search demand), and what the owner must do to
+    get access. No provider is ever called by this tool; vidIQ is never used without the owner's approval."""
+    from .services.providers import providers_status
+    return providers_status(get_settings())
+
+
+TOOL_NAMES = TOOL_NAMES + ("list_owned_channels", "get_owned_channel_research", "list_saved_research_briefs",
+                           "get_saved_research_brief", "save_research_brief", "list_research_providers")
+WRITE_TOOLS = WRITE_TOOLS + ("save_research_brief",)
+# --- end research workflow ---
 
 
 def run_stdio() -> None:

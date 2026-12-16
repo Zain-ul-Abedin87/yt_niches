@@ -1,0 +1,13 @@
+{% extends "base.html" %}{% from "_ui.html" import page_head %}{% block title %}Brief {{ b.id }}{% endblock %}{% block body %}
+{% call page_head("Brief " ~ b.id ~ ": " ~ b.topic, "", ("/briefs", "Saved briefs")) %}{% endcall %}
+<p class="muted">Group: {{ b.group or "none" }} · Status: <b>{{ b.status }}</b> · Saved by {{ b.created_by }} on {{ b.created_at }}{% if b.reviewed_at %} · Reviewed {{ b.reviewed_at }}{% endif %}</p>
+<p class="muted">{{ b.note }}</p>
+<form method="post" action="/ui/briefs/{{ b.id }}/review" class="inline"><select name="status">{% for s in statuses %}<option value="{{ s }}"{% if s == b.status %} selected{% endif %}>{{ s }}</option>{% endfor %}</select>
+<input name="note" value="{{ b.owner_note or '' }}" placeholder="your review note" size="40"><button>Save review</button></form>
+<h2>Seven title ideas</h2>
+<ol>{% for t in b.titles %}<li><b>{{ t.title }}</b><br>Hook: {{ t.hook }}<br>Angle: {{ t.angle }}{% if t.why_this_channel %}<br>Why this channel: {{ t.why_this_channel }}{% endif %}<br><span class="muted">Evidence: {% for e in t.evidence_ids %}{% set ev = b.evidence.get(e) %}{% if ev and ev.source_url %}<a href="{{ ev.source_url }}" rel="noopener">{{ e }}</a>{% else %}{{ e }}{% endif %}{% if not loop.last %}, {% endif %}{% endfor %}</span></li>{% endfor %}</ol>
+<h2>Report</h2>
+<pre class="report">{{ b.report_markdown }}</pre>
+<h2>Evidence kept</h2>
+<ul>{% for k, ev in b.evidence|dictsort %}<li>{{ k }} ({{ ev.section }}){% if ev.source_url %}: <a href="{{ ev.source_url }}" rel="noopener">{{ ev.source_url }}</a>{% endif %}{% if ev.collected_at %} <span class="muted">collected {{ ev.collected_at }}</span>{% endif %}</li>{% endfor %}</ul>
+{% endblock %}
