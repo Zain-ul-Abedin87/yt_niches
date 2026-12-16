@@ -357,6 +357,7 @@ def _main(argv: list[str] | None) -> int:
     cm = sub.add_parser("compare-markets", help="Latest stored results of one search in each market it was saved for")
     cm.add_argument("text")
     cm.add_argument("--language", default="en")
+    cm.add_argument("--group", default=None, help="research group, needed when the text is saved in two groups")
     cq = sub.add_parser("compare-queries", help="Latest stored results of 2 to 5 saved searches side by side")
     cq.add_argument("ids", nargs="+", help="search numbers from list-queries, e.g. 3 7 9")
     d = sub.add_parser("discover", help="Run due scheduled discovery queries (or --query ID ...)")
@@ -763,9 +764,14 @@ def _offline(args) -> int:
             print(f"Running these costs {search_cost(len(pairs))}.")
         return 0
     if args.cmd == "compare-markets":
+        from .services.discovery import InvalidQuery
         from .services.markets import compare_markets, market_name
         with session_scope() as s:
-            cmp = compare_markets(s, args.text, args.language)
+            try:
+                cmp = compare_markets(s, args.text, args.language, group=getattr(args, "group", None))
+            except InvalidQuery as exc:
+                print(f"Not compared: {exc}", file=sys.stderr)
+                return 2
             if not cmp.markets:
                 print(f'No stored search "{args.text}" ({args.language or "any language"}).', file=sys.stderr)
                 return 1
@@ -931,9 +937,16 @@ def _phase_a_dispatch(args, settings, db_path) -> int:
         return _research_cli(args, settings)
     if args.cmd == "providers":
         from .services.providers import providers_status
-        st = providers_status(settings)
+        with session_scope() as s:
+            st = providers_status(settings, s)
         for p in st["items"]:
-            print(f"- {p['name']}: {p['access']}\n    measures: {p['demand_type']}\n    access: {p['how_to_get_access']}")
+            extra = ""
+            if p["key"] == "youtube_data_api":
+                extra = f"\n    last successful call: {p.get('last_successful_call') or 'none on record'}"
+            if p["key"] == "youtube_analytics_own":
+                extra = (f"\n    flag on: {p.get('enabled')}; channels authorized and verified: "
+                         f"{p.get('authorized_channels')}/{p.get('owned_channels')}")
+            print(f"- {p['name']}: {p['access']}{extra}\n    measures: {p['demand_type']}\n    access: {p['how_to_get_access']}")
         print("\n".join("rule: " + r for r in st["rules"]))
         return 0
     raise ValueError(f"unknown command {args.cmd}")

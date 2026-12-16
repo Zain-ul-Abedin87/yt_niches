@@ -8,6 +8,7 @@ written against the documented interface. See docs/RESEARCH_PROVIDERS.md for the
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
+from datetime import datetime, timedelta, timezone
 
 SEARCH = "Google Search demand (web searches, not YouTube)"
 YOUTUBE = "YouTube search demand"
@@ -21,7 +22,7 @@ class ProviderInfo:
     measures: str
     demand_type: str
     official_docs: str
-    access: str          # connected | off_by_flag | not_connected | manual_only
+    access: str          # default before checking; see providers_status for the checked values
     how_to_get_access: str
     cost: str
     used_by_app: str
@@ -32,7 +33,7 @@ PROVIDERS: tuple[ProviderInfo, ...] = (
         key="youtube_data_api", name="YouTube Data API v3",
         measures="Public channel and video details, search results, comment threads (raw, as YouTube returns them).",
         demand_type=NONE, official_docs="https://developers.google.com/youtube/v3",
-        access="connected", how_to_get_access="Already set up with your API key.",
+        access="configured_not_verified", how_to_get_access="Set YTI_YOUTUBE_API_KEY in .env (already done on your PC).",
         cost="Free, 10,000 quota units a day.",
         used_by_app="Yes. All stored public data comes from here."),
     ProviderInfo(
@@ -82,14 +83,74 @@ PROVIDERS: tuple[ProviderInfo, ...] = (
 )
 
 
-def providers_status(settings=None) -> dict:
+VERIFY_WITHIN_DAYS = 30  # an own-channel authorization must have been re-verified this recently to count
+
+
+def _data_api_last_success(session):
+    """Finish time of the newest job that spent YouTube Data API quota and did not fail. None if never."""
+    from sqlalchemy import select
+
+    from ..models import ResearchJob
+    return session.scalar(select(ResearchJob.finished_at).where(
+        ResearchJob.status.in_(("succeeded", "partial")), ResearchJob.quota_units_used > 0,
+        ResearchJob.finished_at.is_not(None)).order_by(ResearchJob.finished_at.desc()).limit(1))
+
+
+def _own_authorizations(session, now):
+    from sqlalchemy import select
+
+    from ..models import OwnChannelAuthorization
+    rows = list(session.scalars(select(OwnChannelAuthorization)))
+    cutoff = now - timedelta(days=VERIFY_WITHIN_DAYS)
+
+    def verified(r):
+        v = r.last_verified_at
+        if v is not None and v.tzinfo is None:
+            v = v.replace(tzinfo=timezone.utc)
+        return r.status == "authorized" and v is not None and v >= cutoff
+    ok = [r for r in rows if verified(r)]
+    last = max((r.last_verified_at for r in ok), default=None)
+    return len(ok), len(rows), last
+
+
+def providers_status(settings=None, session=None, now: datetime | None = None) -> dict:
+    """Configuration, authorization and connectivity are reported separately (audit 16 Dec 2026, finding 3).
+    A flag or a key in .env only says something is configured; it is never reported as connected.
+
+    access values: not_configured, configured_not_verified (key set, no successful call on record),
+    working (a call succeeded; see last_successful_call), off_by_flag, enabled_not_authorized,
+    authorized_partly (some owned channels authorized and verified), authorized, not_connected, manual_only.
+    """
+    now = now or datetime.now(timezone.utc)
+    owned_total = 3
+    try:
+        from .own_analytics.channels import owned_channels
+        owned_total = len(owned_channels()) or owned_total
+    except Exception:
+        pass
     items = []
     for p in PROVIDERS:
         d = asdict(p)
+        if p.key == "youtube_data_api" and settings is not None:
+            configured = bool(getattr(settings, "youtube_api_key", ""))
+            last = _data_api_last_success(session) if (session is not None and configured) else None
+            d.update(configured=configured, enabled=configured, last_successful_call=last.isoformat() if last else None,
+                     access="not_configured" if not configured else ("working" if last else "configured_not_verified"))
         if p.key == "youtube_analytics_own" and settings is not None:
-            d["access"] = "connected" if getattr(settings, "own_analytics_enabled", False) else "off_by_flag"
-        if p.key == "youtube_data_api" and settings is not None and not getattr(settings, "youtube_api_key", ""):
-            d["access"] = "not_configured"
+            enabled = bool(getattr(settings, "own_analytics_enabled", False))
+            n_ok, n_rows, last = _own_authorizations(session, now) if session is not None else (0, 0, None)
+            if not enabled:
+                access = "off_by_flag"
+            elif n_ok == 0:
+                access = "enabled_not_authorized"
+            elif n_ok < owned_total:
+                access = "authorized_partly"
+            else:
+                access = "authorized"
+            d.update(enabled=enabled, configured=enabled, authorized_channels=n_ok, authorization_records=n_rows,
+                     owned_channels=owned_total, last_verified=last.isoformat() if last else None, access=access,
+                     note=("Authorized means signed in and re-verified within "
+                           f"{VERIFY_WITHIN_DAYS} days; it is not proof that today's API call will succeed."))
         items.append(d)
     return {
         "items": items,

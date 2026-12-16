@@ -143,7 +143,7 @@ def market_comparison(query_text: str, language: str | None = "en", group: str |
                       session: Session = Depends(get_session)):
     grp = GS.resolve(session, group)
     try:
-        cmp = compare_markets(session, query_text, language)
+        cmp = compare_markets(session, query_text, language, group=group)
     except InvalidQuery as exc:
         raise _bad(exc) from exc
     if grp is not None:

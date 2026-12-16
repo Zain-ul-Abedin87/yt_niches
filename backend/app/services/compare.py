@@ -94,7 +94,23 @@ def compare_channels(session: Session, channel_ids: list[int], uploads: int = 10
             for v in session.scalars(stmt.order_by(Video.published_at.desc()).limit(uploads)):
                 col.uploads.append(UploadRow(v, _newest(session, VideoSnapshot, VideoSnapshot.video_id, v.id, cutoff)))
         cols.append(col)
+    require_same_research(session, [c.channel for c in cols])
     return cols
+
+
+def require_same_research(session: Session, channels) -> None:
+    """Refuse a side-by-side of channels the owner put in different research groups with no group in
+    common: unrelated niches are never compared. Enforced here, in the service, so the dashboard, the CLI,
+    the API and any later caller get the same rule. Channels in no group yet don't block a comparison."""
+    from . import groups as G
+    links = G.links_of(session, [c.id for c in channels])
+    sets = {c.id: {l.group_id for l in links.get(c.id, [])} for c in channels}
+    grouped = [c for c in channels if sets[c.id]]
+    if len(grouped) >= 2 and not set.intersection(*(sets[c.id] for c in grouped)):
+        names = {g.id: g.name for g in G.list_groups(session)}
+        detail = "; ".join(f"{c.title}: {', '.join(sorted(names[i] for i in sets[c.id]))}" for c in grouped)
+        raise CompareError("These channels are in different research groups, so they aren't compared. "
+                           f"Pick channels from one group. ({detail})")
 
 
 def comparable_channels(session: Session) -> list[Channel]:

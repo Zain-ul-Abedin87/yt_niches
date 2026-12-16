@@ -35,6 +35,10 @@ def _titles(ids, n=7):
             for i in range(1, n + 1)]
 
 
+def _fp(session, group="firearms-survival", topic="Lever guns"):
+    return build_research_brief(session, group, topic)["evidence_fingerprint"]
+
+
 def _call(name, args):
     from mcp import Client
 
@@ -104,23 +108,23 @@ def test_question_text_not_shared_unless_owner_switches_it_on(session, client, f
 
 def test_save_brief_needs_seven_distinct_titles_with_real_evidence(session, client, fake):
     _setup(session, client, fake)
-    ok_ids = ["V1", "S1"]
-    with pytest.raises(ValueError, match="exactly 7"):
-        W.save_brief(session, "firearms-survival", "Lever guns", report_markdown="r", titles=_titles(ok_ids, 6))
+    ok_ids = ["V1", "S1"]  # S1 alone would be refused (no supporting evidence); with V1 it is fine
+    with pytest.raises(ValueError, match="exactly 7"):  # six titles and no stated reason
+        W.save_brief(session, "firearms-survival", "Lever guns", evidence_fingerprint=_fp(session), report_markdown="r", titles=_titles(ok_ids, 6))
     dup = _titles(ok_ids)
     dup[6]["title"] = dup[0]["title"]
     with pytest.raises(ValueError, match="distinct"):
-        W.save_brief(session, "firearms-survival", "Lever guns", report_markdown="r", titles=dup)
+        W.save_brief(session, "firearms-survival", "Lever guns", evidence_fingerprint=_fp(session), report_markdown="r", titles=dup)
     with pytest.raises(ValueError, match="not in the current brief: V99"):
-        W.save_brief(session, "firearms-survival", "Lever guns", report_markdown="r", titles=_titles(["V99"]))
+        W.save_brief(session, "firearms-survival", "Lever guns", evidence_fingerprint=_fp(session), report_markdown="r", titles=_titles(["V99"]))
     nohook = _titles(ok_ids)
     nohook[2]["hook"] = ""
     with pytest.raises(ValueError, match="hook"):
-        W.save_brief(session, "firearms-survival", "Lever guns", report_markdown="r", titles=nohook)
+        W.save_brief(session, "firearms-survival", "Lever guns", evidence_fingerprint=_fp(session), report_markdown="r", titles=nohook)
     with pytest.raises(ValueError, match="not in the firearms-survival group"):
-        W.save_brief(session, "firearms-survival", "Lever guns", report_markdown="r", titles=_titles(ok_ids),
+        W.save_brief(session, "firearms-survival", "Lever guns", evidence_fingerprint=_fp(session), report_markdown="r", titles=_titles(ok_ids),
                      target_channel="futurestech")
-    sb = W.save_brief(session, "firearms-survival", "Lever guns", report_markdown="See V1 and P1.",
+    sb = W.save_brief(session, "firearms-survival", "Lever guns", evidence_fingerprint=_fp(session), report_markdown="See V1 and P1.",
                       titles=_titles(ok_ids), target_channel="survivalpulsezone")
     session.commit()
     d = W.brief_dict(sb)
@@ -145,7 +149,7 @@ def test_save_brief_refuses_copied_youtube_titles(session, client, fake):
         session.commit()
         stored = v.title
     with pytest.raises(ValueError, match="copies a stored YouTube title"):
-        W.save_brief(session, "firearms-survival", "Lever guns", report_markdown=f"Top video: {stored}",
+        W.save_brief(session, "firearms-survival", "Lever guns", evidence_fingerprint=_fp(session), report_markdown=f"Top video: {stored}",
                      titles=_titles(["V1"]))
 
 
@@ -181,9 +185,10 @@ def test_mcp_workflow_tools(session, client, fake, writes):
     refused = _call("create_research_note", {"body": "x", "kind": "audience_problem", "subject_type": "topic",
                                              "subject_id": t.id})
     assert refused.is_error and "owner's own notes" in str(refused.content)
+    fp = _payload(_call("get_research_brief", {"group": "firearms-survival", "topic": "Lever guns"}))["evidence_fingerprint"]
     saved = _payload(_call("save_research_brief", {"group": "firearms-survival", "topic": "Lever guns",
                                                    "report_markdown": "Report citing V1.",
-                                                   "titles": _titles(["V1"])}))
+                                                   "titles": _titles(["V1"]), "evidence_fingerprint": fp}))
     assert saved["saved"] and saved["status"] == "draft"
     session.expire_all()
     assert session.scalar(select(SavedBrief)).created_by == "mcp"
@@ -200,7 +205,8 @@ def test_mcp_workflow_tools(session, client, fake, writes):
 def test_save_tool_refuses_without_write_flag(session, client, fake):
     _setup(session, client, fake)
     res = _call("save_research_brief", {"group": "firearms-survival", "topic": "Lever guns",
-                                        "report_markdown": "r", "titles": _titles(["V1"])})
+                                        "report_markdown": "r", "titles": _titles(["V1"]),
+                                        "evidence_fingerprint": "x"})
     assert res.is_error and "YTI_MCP_ALLOW_WRITES" in str(res.content)
 
 
@@ -221,7 +227,7 @@ def test_ui_problem_form_and_brief_pages(session, client, fake, tc):
     assert r.status_code in (302, 303)
     page = tc.get(f"/topics/{t.id}").text
     assert "Which scope fits" in page and "Search phrases to try" in page
-    sb = W.save_brief(session, "firearms-survival", "Lever guns", report_markdown="See V1.", titles=_titles(["V1"]))
+    sb = W.save_brief(session, "firearms-survival", "Lever guns", evidence_fingerprint=_fp(session), report_markdown="See V1.", titles=_titles(["V1"]))
     session.commit()
     assert "Brief" in tc.get("/briefs").text
     bp = tc.get(f"/briefs/{sb.id}").text
@@ -240,7 +246,7 @@ def test_full_pipeline_mocked(session, client, fake):
     session.commit()
     b = build_research_brief(session, "firearms-survival", "Lever guns")
     assert b["competitors"] and b["videos"] and b["audience_problems"] and b["content_gaps"]
-    sb = W.save_brief(session, "firearms-survival", "Lever guns", report_markdown="Built on V1, A1 and G1.",
+    sb = W.save_brief(session, "firearms-survival", "Lever guns", evidence_fingerprint=_fp(session), report_markdown="Built on V1, A1 and G1.",
                       titles=_titles(["V1", "A1"]), target_channel="thesurvivallegacy")
     session.commit()
     assert W.list_briefs(session, group="firearms-survival")[0].id == sb.id
@@ -300,7 +306,7 @@ def test_acceptance_script_stages(session, client, fake):
     rows = dict((r[0], r[1]) for r in acc.check_group(session, G.get_group(session, "firearms-survival")))
     assert rows["3. Competitor research"] == "PASS" and rows["4. Audience problems"] == "NOT YET"
     W.record_audience_problem(session, t.id, "Which scope fits", match_words="lever action")
-    W.save_brief(session, "firearms-survival", "Lever guns", report_markdown="V1", titles=_titles(["V1"]))
+    W.save_brief(session, "firearms-survival", "Lever guns", evidence_fingerprint=_fp(session), report_markdown="V1", titles=_titles(["V1"]))
     session.commit()
     rows = dict((r[0], r[1]) for r in acc.check_group(session, G.get_group(session, "firearms-survival")))
     assert rows["4. Audience problems"] == rows["6. Evidence brief"] == rows["7. Seven titles with hooks and angles"] == "PASS"

@@ -428,6 +428,12 @@ class SavedBrief(Base):
     created_by: Mapped[str] = mapped_column(String(16), default="user")  # user | mcp
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # audit 16 Dec 2026 (migration d4f6a8c0e2b3): the brief's evidence as the saver read it, the checks run at
+    # save time (warnings, expiry), and a stated reason when fewer than seven titles are saved.
+    evidence_fingerprint: Mapped[str | None] = mapped_column(String(64))
+    evidence_check_json: Mapped[str | None] = mapped_column(Text)
+    insufficient_evidence_reason: Mapped[str | None] = mapped_column(Text)
+    complete: Mapped[bool] = mapped_column(Boolean, default=True)
 
     topic: Mapped[ResearchTopic | None] = relationship()
     group: Mapped[ResearchGroup | None] = relationship()

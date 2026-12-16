@@ -99,7 +99,7 @@ def check_group(s, grp) -> list[tuple[str, str, str]]:
     if brief_ok is not None:
         rows.append(("6. Evidence brief", PASS if brief_ok else NOT_YET, detail))
     briefs = list(s.scalars(select(SavedBrief).where(SavedBrief.group_id == grp.id)))
-    seven = [b for b in briefs if len(W.brief_dict(b)["titles"]) == W.TITLES_REQUIRED]
+    seven = [b for b in briefs if len(W.brief_dict(b)["titles"]) == W.TITLES_REQUIRED and W.brief_dict(b)["complete"]]
     rows.append(("7. Seven titles with hooks and angles", PASS if seven else NOT_YET,
                  "A saved brief holds 7 titles, each with hook, angle and evidence IDs." if seven
                  else "No saved brief yet: ask Claude for a brief on a topic and to save it."))

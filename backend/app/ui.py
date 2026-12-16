@@ -547,19 +547,6 @@ def competitors(request: Request, session: Session = Depends(get_session)):
                                                "latest_by_channel": _latest_uploads(session, ids)}, session)
 
 
-def _same_research(session: Session, channels) -> None:
-    """Refuse a side-by-side of channels the owner put in different research groups with no group in
-    common: unrelated niches are never compared. Channels in no group yet don't block a comparison."""
-    links = G.links_of(session, [c.id for c in channels])
-    sets = {c.id: {l.group_id for l in links.get(c.id, [])} for c in channels}
-    grouped = [c for c in channels if sets[c.id]]
-    if len(grouped) >= 2 and not set.intersection(*(sets[c.id] for c in grouped)):
-        names = {g.id: g.name for g in G.list_groups(session)}
-        detail = "; ".join(f"{c.title}: {', '.join(sorted(names[i] for i in sets[c.id]))}" for c in grouped)
-        raise CompareError("These channels are in different research groups, so they aren't compared. "
-                           f"Pick channels from one group. ({detail})")
-
-
 @router.get("/search", response_class=HTMLResponse)
 def search_page(request: Request, q: str = "", session: Session = Depends(get_session)):
     """Look through what is already stored. Read-only, no YouTube call, no quota, scoped to the
@@ -600,8 +587,7 @@ def compare(request: Request, ids: list[str] = Query(default=[]), uploads: int =
         if as_of and day is None:
             raise CompareError(f"{as_of!r} is not a date (use YYYY-MM-DD).")
         if len(picked) >= 2:  # one channel = preselected from its page, waiting for the others
-            cols = compare_channels(session, picked, uploads=uploads, as_of=day)
-            _same_research(session, [c.channel for c in cols])
+            cols = compare_channels(session, picked, uploads=uploads, as_of=day)  # refuses two groups
     except CompareError as exc:
         error, cols = str(exc), []
     choices = comparable_channels(session)
@@ -837,10 +823,14 @@ def keywords(request: Request, session: Session = Depends(get_session)):
 
 
 @router.get("/keywords/markets", response_class=HTMLResponse)
-def markets_page(request: Request, text: str = "", lang: str = "en", session: Session = Depends(get_session)):
+def markets_page(request: Request, text: str = "", lang: str = "en", group: str = "",
+                 session: Session = Depends(get_session)):
     if not text.strip():
         return _back("/keywords", "Pick a search to compare across markets")
-    cmp = compare_markets(session, text, lang or None)
+    try:
+        cmp = compare_markets(session, text, lang or None, group=group or None)
+    except InvalidQuery as exc:
+        return _back("/keywords", str(exc))
     if not cmp.markets:
         return _back("/keywords", f"No stored search \"{text}\" ({lang or 'any language'})")
     return _page(request, "markets.html", {"cmp": cmp, "market_name": market_name,
@@ -1216,8 +1206,11 @@ def ui_add_market_queries(query_text: str = Form(...), markets: list[str] = Form
 
 @router.post("/ui/queries/markets/run")
 def ui_run_market_queries(text: str = Form(...), lang: str = Form("en"), force: str = Form(""),
-                          session: Session = Depends(get_session)):
-    cmp = compare_markets(session, text, lang or None)
+                          group: str = Form(""), session: Session = Depends(get_session)):
+    try:
+        cmp = compare_markets(session, text, lang or None, group=group or None)
+    except InvalidQuery as exc:
+        return _back("/keywords", str(exc))
     back = f"/keywords/markets?text={quote(cmp.query_text)}&lang={quote(cmp.language or '')}"
     if not cmp.markets:
         return _back("/keywords", "No stored search to run")

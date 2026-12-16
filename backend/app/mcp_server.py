@@ -449,13 +449,13 @@ def list_discovery_queries(group: str | None = "all", limit: int = 100, offset: 
 
 
 @tool
-def compare_search_markets(query: str, language: str | None = "en") -> dict:
+def compare_search_markets(query: str, language: str | None = "en", group: str | None = None) -> dict:
     """The latest stored results of one owner search in each market (regionCode) it was saved for,
     e.g. US, GB, CA, AU. Costs no quota. Positions are YouTube's order for that run, not a ranking,
     and regionCode results are not search volume, demand or audience location."""
     from .services.markets import compare_markets
     with session_scope() as s:
-        cmp = compare_markets(s, query, language)
+        cmp = compare_markets(s, query, language, group=group)  # refuses to merge two groups' runs
         if not cmp.markets:
             raise LookupError(f'No stored search "{query}" ({language or "any language"}).')
         return ser.market_comparison(cmp)
@@ -642,8 +642,15 @@ def get_saved_research_brief(brief_id: int) -> dict:
 
 @tool
 def save_research_brief(group: str, topic: str, report_markdown: str, titles: list[dict],
-                        target_channel: str | None = None) -> dict:
-    """WRITE. Save a finished research report and EXACTLY seven title ideas for the owner to review later.
+                        evidence_fingerprint: str, target_channel: str | None = None,
+                        insufficient_evidence_reason: str | None = None) -> dict:
+    """WRITE. Save a finished research report and seven title ideas for the owner to review later.
+    evidence_fingerprint: copy it from the get_research_brief result you wrote from. The save is refused if the
+    brief's evidence changed since (IDs such as V1 are positional and can point at another video after a new run).
+    Fewer than seven titles only with insufficient_evidence_reason saying why the evidence can't support seven;
+    the brief is then marked incomplete. Never pad to seven with weak ideas.
+    Each title must cite at least one V, P, C, Q, G or A item (S and N alone are not evidence). Evidence older
+    than 30 days is refused; titles sharing no words with their evidence are saved with a warning.
     Each title: {"title", "hook", "angle", "why_this_channel", "evidence_ids": ["V2", "A1", ...]}.
     Every evidence ID must exist in the current get_research_brief result for this group and topic (checked
     here). target_channel: an owned channel of the SAME group (list_owned_channels). Write in your own words:
@@ -655,10 +662,13 @@ def save_research_brief(group: str, topic: str, report_markdown: str, titles: li
     with session_scope() as s:
         sb = save_brief(s, group, topic, report_markdown=report_markdown, titles=titles,
                         target_channel=target_channel, created_by="mcp",
+                        evidence_fingerprint=evidence_fingerprint,
+                        insufficient_evidence_reason=insufficient_evidence_reason,
                         questions_enabled=st.audience_questions_enabled,
                         share_question_text=st.mcp_share_audience_questions)
         d = brief_dict(sb)
-        return {"id": d["id"], "status": d["status"], "saved": True, "evidence_kept": sorted(d["evidence"])}
+        return {"id": d["id"], "status": d["status"], "saved": True, "evidence_kept": sorted(d["evidence"]),
+                "complete": d["complete"], "warnings": d["evidence_check"]["warnings"]}
 
 
 @tool
@@ -667,7 +677,8 @@ def list_research_providers() -> dict:
     API), what each measures (Google Search demand vs YouTube search demand), and what the owner must do to
     get access. No provider is ever called by this tool; vidIQ is never used without the owner's approval."""
     from .services.providers import providers_status
-    return providers_status(get_settings())
+    with session_scope() as s:
+        return providers_status(get_settings(), s)
 
 
 TOOL_NAMES = TOOL_NAMES + ("list_owned_channels", "get_owned_channel_research", "list_saved_research_briefs",

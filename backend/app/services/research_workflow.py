@@ -267,15 +267,90 @@ def channel_research(session: Session, ch: Channel, *, include_closed: bool = Fa
 
 
 # ---- saved briefs -------------------------------------------------------------------------------------
+# Evidence that can support a title on its own. S (a saved search's definition) and N (the owner's free note)
+# describe what was searched or thought, not what the audience or YouTube showed, so they need company.
+SUPPORTING_PREFIXES = ("V", "P", "C", "Q", "G", "A")
+API_PREFIXES = ("V", "P", "C", "Q", "G")  # YouTube API data, subject to the 30-day rule
+STALE_DAYS = 30   # older stored API data is past the 30-day limit and can't back a new brief
+AGING_DAYS = 7    # older than this: saved with a warning to refresh first
+_RAW_FIGURE = None
+_STOP = {"with", "your", "this", "that", "from", "what", "when", "will", "have", "they", "their", "about", "into",
+         "without", "best", "most", "more", "than", "here", "just", "every", "should", "would", "could", "idea",
+         "hook", "angle", "words", "own"}
+
+
 def _evidence_index(brief: dict) -> dict:
+    keys = brief.get("evidence_keys") or {}
     idx = {}
     for section in ("searches", "videos", "pinned", "competitors", "audience_questions", "content_gaps",
                     "owner_notes", "audience_problems"):
         for item in brief.get(section) or []:
             if item.get("id"):
+                text = " ".join(str(item.get(f) or "") for f in ("title", "query", "text", "problem", "gap",
+                                                                    "match_words", "video_title", "owner_reason",
+                                                                    "handle", "kind"))
                 idx[item["id"]] = {"section": section, "source_url": item.get("source_url"),
-                                   "collected_at": item.get("collected_at")}
+                                   "collected_at": item.get("collected_at"), "key": keys.get(item["id"]),
+                                   "_text": text}
     return idx
+
+
+def _words(text: str) -> set[str]:
+    import re
+    out = set()
+    for w in re.findall(r"[a-zA-Z\u00c0-\u024f]{4,}", (text or "").lower()):
+        if w in _STOP:
+            continue
+        out.add(w[:-1] if w.endswith("s") and len(w) > 4 else w)
+    return out
+
+
+def _parse_time(value):
+    if not value:
+        return None
+    try:
+        t = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return t if t.tzinfo else t.replace(tzinfo=timezone.utc)
+
+
+def raw_figures(text: str) -> list[str]:
+    """Numbers quoted next to YouTube counts (views, subscribers, likes, comments). Saved briefs are kept past 30
+    days, so they may not carry API figures; refer to the evidence ID instead."""
+    import re
+    pat = re.compile(r"\b\d[\d,.]*\s*(?:k|m|thousand|million)?\s*(?:views?|subscribers?|subs|likes?|comments?)\b",
+                     re.IGNORECASE)
+    return [m.group(0) for m in pat.finditer(text or "")]
+
+
+def check_evidence(clean: list[dict], evidence: dict, now: datetime) -> list[str]:
+    """Refuse unsupported or expired evidence; return warnings for aging evidence and weak links."""
+    warnings = []
+    for i, t in enumerate(clean, 1):
+        ids = t["evidence_ids"]
+        if not any(x[0] in SUPPORTING_PREFIXES for x in ids):
+            raise WorkflowError(f"title {i} has no supporting evidence: {', '.join(ids)} only define a search or "
+                                "hold your own note. Cite at least one video, pinned item, competitor, audience "
+                                "question, gap check or audience problem (V, P, C, Q, G or A).")
+        for x in ids:
+            if x[0] not in API_PREFIXES:
+                continue
+            at = _parse_time(evidence[x].get("collected_at"))
+            if at is None:
+                continue
+            age = (now - at).days
+            if age > STALE_DAYS:
+                raise WorkflowError(f"title {i} cites {x}, collected {age} days ago: older than {STALE_DAYS} days. "
+                                    "Run the searches again, read the brief again, then save.")
+            if age > AGING_DAYS:
+                warnings.append(f"title {i}: {x} was collected {age} days ago; refresh before relying on it")
+        own = _words(" ".join((t["title"], t["hook"], t["angle"], t.get("why_this_channel") or "")))
+        linked = [x for x in ids if own & _words(evidence[x].get("_text", ""))]
+        if not linked:
+            warnings.append(f"title {i}: shares no words with the evidence it cites ({', '.join(ids)}); "
+                            "check that the evidence really supports it")
+    return warnings
 
 
 def _api_titles(brief: dict) -> list[str]:
@@ -290,9 +365,12 @@ def _api_titles(brief: dict) -> list[str]:
     return [t for t in out if len(t.strip()) >= MIN_TITLE_CHARS_TO_GUARD]
 
 
-def validate_titles(titles: list[dict], evidence: dict) -> list[dict]:
-    if not isinstance(titles, list) or len(titles) != TITLES_REQUIRED:
+def validate_titles(titles: list[dict], evidence: dict, *, allow_fewer: bool = False) -> list[dict]:
+    if not isinstance(titles, list) or not titles:
         raise WorkflowError(f"a saved brief needs exactly {TITLES_REQUIRED} title ideas")
+    if len(titles) > TITLES_REQUIRED or (len(titles) < TITLES_REQUIRED and not allow_fewer):
+        raise WorkflowError(f"a saved brief needs exactly {TITLES_REQUIRED} title ideas, or fewer with "
+                            "insufficient_evidence_reason saying why the evidence doesn't support seven")
     clean, seen = [], set()
     for i, t in enumerate(titles, 1):
         if not isinstance(t, dict):
@@ -319,22 +397,43 @@ def validate_titles(titles: list[dict], evidence: dict) -> list[dict]:
 
 def save_brief(session: Session, group_ref, topic_ref, *, report_markdown: str, titles: list[dict],
                target_channel: str | None = None, created_by: str = "user",
-               questions_enabled: bool = True, share_question_text: bool = True) -> SavedBrief:
-    """Validate against the brief as it stands now and save. The brief is rebuilt here so cited IDs are real."""
+               questions_enabled: bool = True, share_question_text: bool = True,
+               evidence_fingerprint: str | None = None, insufficient_evidence_reason: str | None = None,
+               now: datetime | None = None) -> SavedBrief:
+    """Validate against the brief as it stands now and save.
+
+    The brief is rebuilt here so cited IDs are real, and evidence_fingerprint (from the brief the writer read)
+    must still match: evidence IDs are positional, and a new search run can make V1 name another video."""
+    import re
+
     from . import groups as G
     from .research_brief import build_research_brief
+    now = now or datetime.now(timezone.utc)
     report = (report_markdown or "").strip()
     if not report:
         raise WorkflowError("the report is empty")
+    if not (evidence_fingerprint or "").strip():
+        raise WorkflowError("evidence_fingerprint is required: pass the evidence_fingerprint of the brief the "
+                            "report was written from, so the saved IDs mean what the writer meant")
+    reason = " ".join((insufficient_evidence_reason or "").split()) or None
     brief = build_research_brief(session, group_ref, topic_ref, questions_enabled=questions_enabled,
                                  share_question_text=share_question_text)
+    if brief["evidence_fingerprint"] != evidence_fingerprint.strip():
+        raise WorkflowError("the evidence in this brief changed since you read the brief (a search ran again or "
+                            "notes changed), so evidence IDs may now point at other items. Fetch the brief "
+                            "again, check the IDs, then save. Nothing was saved.")
     evidence = _evidence_index(brief)
-    clean = validate_titles(titles, evidence)
+    clean = validate_titles(titles, evidence, allow_fewer=bool(reason))
+    warnings = check_evidence(clean, evidence, now)
     blob = report.lower() + " " + " ".join(t["title"].lower() + " " + t["hook"].lower() for t in clean)
     copied = [t for t in _api_titles(brief) if t.lower() in blob]
     if copied:
         raise WorkflowError("the report copies a stored YouTube title word for word (" + copied[0][:80] + "). "
                             "Saved briefs are kept beyond 30 days, so refer to videos by evidence ID instead.")
+    figures = raw_figures(blob + " " + " ".join(t["angle"].lower() for t in clean))
+    if figures:
+        raise WorkflowError(f"the report quotes a YouTube figure ({figures[0]}). Saved briefs are kept beyond 30 "
+                            "days, so they may not hold API figures; cite the evidence ID instead.")
     grp = G.get_group(session, brief["context"]["group"])
     target = None
     if target_channel:
@@ -344,16 +443,46 @@ def save_brief(session: Session, group_ref, topic_ref, *, report_markdown: str, 
                                 "channels of the same research group")
         target = ch.youtube_channel_id
     cited = {i for t in clean for i in t["evidence_ids"]}
-    import re
     cited |= {m.upper() for m in re.findall(r"\b([SVPCQGNA]\d{1,3})\b", report)}
-    kept = {i: {k: v for k, v in evidence[i].items() if k != "section"} | {"section": evidence[i]["section"]}
+    kept = {i: {"section": evidence[i]["section"], "source_url": evidence[i]["source_url"],
+                "collected_at": evidence[i]["collected_at"], "key": evidence[i]["key"]}
             for i in sorted(cited) if i in evidence}
+    check = {"warnings": warnings, "expired": False, "checked_at": iso(now)}
     sb = SavedBrief(topic_id=brief["topic"]["id"], group_id=grp.id, topic_title=brief["topic"]["title"],
                     target_channel_id=target, report_markdown=report, titles_json=json.dumps(clean),
-                    evidence_json=json.dumps(kept), status="draft", created_by=created_by)
+                    evidence_json=json.dumps(kept), status="draft", created_by=created_by,
+                    evidence_fingerprint=brief["evidence_fingerprint"], evidence_check_json=json.dumps(check),
+                    insufficient_evidence_reason=reason if len(clean) < TITLES_REQUIRED else None,
+                    complete=len(clean) == TITLES_REQUIRED, created_at=now)
     session.add(sb)
     session.flush()
     return sb
+
+
+def expire_saved_brief_evidence(session: Session, days: int = STALE_DAYS, now: datetime | None = None) -> int:
+    """Retention for saved briefs: after `days`, drop collection times and keys from the cited evidence, keeping
+    only the ID, its section and the public link, and mark the brief's evidence expired. The owner's report and
+    titles stay (they hold no API text or figures; save_brief refuses both)."""
+    from datetime import timedelta
+    now = now or datetime.now(timezone.utc)
+    cutoff = now - timedelta(days=days)
+    n = 0
+    for sb in session.scalars(select(SavedBrief)):
+        created = sb.created_at if sb.created_at.tzinfo else sb.created_at.replace(tzinfo=timezone.utc)
+        if created >= cutoff:
+            continue
+        check = json.loads(sb.evidence_check_json or "{}")
+        if check.get("expired"):
+            continue
+        ev = json.loads(sb.evidence_json or "{}")
+        sb.evidence_json = json.dumps({k: {"section": v.get("section"), "source_url": v.get("source_url"),
+                                           "expired": True} for k, v in ev.items()})
+        check.update(expired=True, expired_at=iso(now))
+        check.setdefault("warnings", [])
+        sb.evidence_check_json = json.dumps(check)
+        n += 1
+    session.flush()
+    return n
 
 
 def list_briefs(session: Session, *, group=None, topic_id: int | None = None, status: str | None = None,
@@ -395,5 +524,9 @@ def brief_dict(sb: SavedBrief) -> dict:
             "created_at": iso(sb.created_at), "reviewed_at": iso(sb.reviewed_at),
             "titles": json.loads(sb.titles_json), "evidence": json.loads(sb.evidence_json),
             "report_markdown": sb.report_markdown,
+            "complete": bool(sb.complete) if sb.complete is not None else True,
+            "insufficient_evidence_reason": sb.insufficient_evidence_reason,
+            "evidence_fingerprint": sb.evidence_fingerprint,
+            "evidence_check": json.loads(sb.evidence_check_json or '{"warnings": [], "expired": false}'),
             "note": "Evidence is kept as IDs and links only. Open the links for current YouTube data; stored "
                     "YouTube data older than 30 days has been deleted."}

@@ -18,7 +18,7 @@ from . import OwnAnalyticsError, require_enabled
 from . import oauth as O
 from . import store as S
 from .channels import owned_channels, resolve_owned
-from .token_store import TokenStore, client_secrets_path
+from .token_store import TokenProtectionError, TokenStore, client_secrets_path
 
 REPORTS_ENDPOINT = "https://youtubeanalytics.googleapis.com/v2/reports"
 VIDEOS_ENDPOINT = "https://www.googleapis.com/youtube/v3/videos"
@@ -101,12 +101,21 @@ def authorize_channel(session: Session, settings, channel: str, deps: Deps, *, l
     except OwnAnalyticsError:
         O.revoke(deps.http, tok["refresh_token"])  # don't leave an unused grant behind
         raise
-    method = deps.store.save(target.channel_id, tok)
+    method = deps_store_save_or_revoke(deps, target.channel_id, tok)
     t = _now(now)
     S.upsert_auth(session, target.channel_id, status="authorized", scopes=tok.get("scope"),
                   token_protection=method, authorized_at=t, last_verified_at=t, last_attempt_at=t, last_error=None)
     session.commit()
     return {"channel_id": target.channel_id, "key": target.key, "token_protection": method}
+
+
+def deps_store_save_or_revoke(deps, channel_id: str, tok: dict) -> str:
+    """Store a new grant; if it can't be stored protected, revoke it so no usable grant is left behind."""
+    try:
+        return deps.store.save(channel_id, tok)
+    except TokenProtectionError as exc:
+        O.revoke(deps.http, tok["refresh_token"])
+        raise OwnAnalyticsError(f"{exc} The new authorization was revoked; nothing is stored.") from exc
 
 
 def _lose(session: Session, deps: Deps, channel_id: str, status: str, msg: str) -> None:
@@ -131,7 +140,10 @@ def access_token(session: Session, settings, channel_id: str, deps: Deps, now: d
         except O.AuthorizationLost as exc:
             _lose(session, deps, channel_id, "lost", str(exc))
             raise
-        deps.store.save(channel_id, tok)
+        try:
+            deps.store.save(channel_id, tok)
+        except TokenProtectionError as exc:
+            raise OwnAnalyticsError(f"{exc} The refreshed token was not stored; the old one is kept.") from exc
     return tok["access_token"]
 
 

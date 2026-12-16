@@ -7,8 +7,10 @@ Protection (honest trade-off):
 - Windows: the token JSON is encrypted with DPAPI (CryptProtectData, current-user scope) through
   ctypes. Only your Windows account on this PC can decrypt it; copying the file elsewhere is useless.
   It does NOT protect against malware running as your own Windows user.
-- Elsewhere, or if DPAPI fails: the JSON is stored in plain text with owner-only permissions
-  (0600 file, 0700 folder). Anyone with your user account, or admin/root, can read it.
+- If DPAPI fails, nothing is written: save() raises TokenProtectionError and the caller revokes the
+  new grant. On Windows a token is never written in plain text (audit 16 Dec 2026, finding 2).
+- Linux/macOS (tests and development only): the JSON is stored in plain text with owner-only
+  permissions (0600 file, 0700 folder). Anyone with your user account, or admin/root, can read it.
 Developer Policies III.E.4.a lets an API client keep authorization tokens as long as needed for the
 purpose you consented to; `own-analytics revoke` deletes them.
 """
@@ -60,6 +62,10 @@ def _dpapi(protect: bool, data: bytes) -> bytes:
         kernel32.LocalFree(out.pbData)
 
 
+class TokenProtectionError(OSError):
+    """Raised instead of writing an OAuth token without the protection this platform requires."""
+
+
 def dpapi_available() -> bool:
     return sys.platform == "win32"
 
@@ -96,17 +102,20 @@ class TokenStore:
 
     def save(self, channel_id: str, token: dict) -> str:
         """Write atomically; returns the protection used ('dpapi' or 'file-permissions')."""
-        self._ensure_dir()
         raw = json.dumps(token).encode("utf-8")
         method = self.method
         if self._protect is not None:
             try:
                 body = {"version": 1, "channel_id": channel_id, "protection": "dpapi",
                         "data": base64.b64encode(self._protect(raw)).decode("ascii")}
-            except OSError:
-                method = "file-permissions"  # fall back rather than lose the authorization
-        if method == "file-permissions":
+            except Exception as exc:  # fail closed: never fall back to plain text
+                raise TokenProtectionError(f"Encrypting the token failed ({exc}); nothing was written.") from exc
+        elif sys.platform == "win32":
+            raise TokenProtectionError("On Windows tokens are only stored DPAPI-encrypted; plain text is refused. "
+                                       "Nothing was written.")
+        else:
             body = {"version": 1, "channel_id": channel_id, "protection": "none", "token": token}
+        self._ensure_dir()
         target = self.path(channel_id)
         tmp = target.with_suffix(".tmp")
         fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)

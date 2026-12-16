@@ -115,8 +115,13 @@ class MarketComparison:
         return [(cid, self.channels.get(cid), self.presence[cid]) for cid in sorted(self.presence, key=key)]
 
 
-def compare_markets(session: Session, query_text: str, language: str | None = "en") -> MarketComparison:
-    """Latest stored run of every market that has this exact search text (and language)."""
+def compare_markets(session: Session, query_text: str, language: str | None = "en",
+                    group=None) -> MarketComparison:
+    """Latest stored run of every market that has this exact search text (and language).
+
+    The same text can be saved in two research groups (one market each). Those runs are never merged: pass
+    group= to pick one, otherwise the comparison is refused (audit 16 Dec 2026). Global searches (no group)
+    sit beside any one group's searches."""
     text = " ".join((query_text or "").split())
     if not text:
         raise InvalidQuery("Query is empty.")
@@ -125,6 +130,16 @@ def compare_markets(session: Session, query_text: str, language: str | None = "e
     stmt = stmt.where(DiscoveryQuery.relevance_language.is_(None) if lang is None
                       else DiscoveryQuery.relevance_language == lang)
     queries = list(session.scalars(stmt))
+    from . import groups as G
+    if group is not None and str(group).lower() != G.SCOPE_ALL:
+        gid = G.get_group(session, group).id
+        queries = [q for q in queries if q.group_id in (None, gid)]
+    groups = {q.group_id for q in queries if q.group_id is not None}
+    if len(groups) > 1:
+        names = {g.id: g.name for g in G.list_groups(session)}
+        raise InvalidQuery("This search text is saved in different research groups (" +
+                           ", ".join(sorted(names.get(i, str(i)) for i in groups)) +
+                           "), so its markets aren't merged. Choose one group.")
     order = list(KNOWN_MARKETS)
     queries.sort(key=lambda q: (order.index(q.region_code) if q.region_code in order else len(order),
                                 q.region_code or "", q.id))
@@ -191,6 +206,12 @@ def compare_queries(session: Session, query_ids) -> SideBySide:
     ids = parse_query_ids(query_ids)
     found = {q.id: q for q in session.scalars(select(DiscoveryQuery).where(DiscoveryQuery.id.in_(ids)))}
     queries = [found[i] for i in ids if i in found]
+    groups = {q.group_id for q in queries if q.group_id is not None}
+    if len(groups) > 1:  # global searches (no group) may sit beside one group's searches, never two groups
+        from . import groups as G
+        names = {g.id: g.name for g in G.list_groups(session)}
+        raise InvalidQuery("These searches belong to different research groups, so they aren't compared side "
+                           "by side. Pick searches of one group (" + ", ".join(sorted(names.get(i, str(i)) for i in groups)) + ").")
     results, presence, channels = _latest_runs(session, queries, lambda q: f"#{q.id}")
     return SideBySide(columns=results, presence=presence, channels=channels,
                       missing=[i for i in ids if i not in found])

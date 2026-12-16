@@ -347,4 +347,38 @@ def build_research_brief(session: Session, group_ref, topic_ref, *, videos_per_s
         "limitations": limitations + list(PHRASE_LIMITATIONS),
     }
     out["next_research_steps"] = next_steps(out, problems)
+    keys = evidence_keys(out)
+    out["evidence_keys"] = keys
+    out["evidence_fingerprint"] = evidence_fingerprint(keys)
     return out
+
+
+EVIDENCE_SECTIONS = ("searches", "videos", "pinned", "competitors", "audience_questions", "content_gaps",
+                     "owner_notes", "audience_problems")
+_IDENTITY_FIELDS = ("youtube_video_id", "youtube_channel_id", "youtube_id", "video_id", "query", "region",
+                    "language", "gap", "kind")
+
+
+def evidence_keys(brief: dict) -> dict[str, str]:
+    """What each evidence ID points at, independent of when it was collected: V1 -> the video's URL, and so on.
+    IDs are positional (V1 is the first result of the latest run), so the same ID can name another item after a
+    new search run. save_brief compares these keys to refuse a save built on a brief that has since changed."""
+    import hashlib
+    keys = {}
+    for section in EVIDENCE_SECTIONS:
+        for item in brief.get(section) or []:
+            if not item.get("id"):
+                continue
+            parts = [section, str(item.get("source_url") or "")]
+            parts += [f"{f}={item[f]}" for f in _IDENTITY_FIELDS if item.get(f) not in (None, "")]
+            text = item.get("text") or item.get("problem")
+            if text:
+                parts.append("text#" + hashlib.sha256(str(text).encode("utf-8")).hexdigest()[:12])
+            keys[item["id"]] = "|".join(parts)
+    return keys
+
+
+def evidence_fingerprint(keys: dict[str, str]) -> str:
+    import hashlib
+    blob = "\n".join(f"{k}={keys[k]}" for k in sorted(keys))
+    return hashlib.sha256(blob.encode("utf-8")).hexdigest()

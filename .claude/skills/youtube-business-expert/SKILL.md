@@ -157,10 +157,15 @@ Use this when the owner asks for a brief, video ideas or titles on a topic.
    first next step. Never promise views or virality.
 8. Save the work when the owner wants it kept (or asks for a brief "to review later"):
    `save_research_brief(group, topic, report_markdown, titles=[7 × {title, hook, angle,
-   why_this_channel, evidence_ids}], target_channel=<owned channel of the same group>)`. It
-   re-checks every evidence ID against the current brief and refuses copied YouTube titles, so
-   refer to videos by ID in the report and keep figures out of it (saved briefs outlive the
-   30-day limit). It only works if the owner set YTI_MCP_ALLOW_WRITES=true; if refused, give the
+   why_this_channel, evidence_ids}], evidence_fingerprint=<from the get_research_brief result you
+   wrote from>, target_channel=<owned channel of the same group>)`. It refuses the save if the
+   brief's evidence changed since you read it (fetch it again and recheck the IDs), if a title
+   cites only S or N items (cite at least one V, P, C, Q, G or A), if cited YouTube data is
+   older than 30 days, if the report copies a stored YouTube title, or if it quotes view,
+   subscriber, like or comment figures (saved briefs outlive the 30-day limit). When the
+   evidence can't honestly support seven distinct titles, save fewer with
+   `insufficient_evidence_reason` and say so in the report; never pad to seven. Read any
+   `warnings` it returns (evidence that shares no words with a title, or is aging) to the owner. It only works if the owner set YTI_MCP_ALLOW_WRITES=true; if refused, give the
    report in chat and say how to enable saving. `list_saved_research_briefs` /
    `get_saved_research_brief` show earlier work and the owner's review status.
 9. For one owned channel's view, use `list_owned_channels` and
