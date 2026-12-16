@@ -28,6 +28,7 @@ REPORT_TYPES = {
     "emerging_discovery": "Emerging channel discovery report",
     "topic": "Research brief",
     "quota": "API quota report",
+    "daily_run": "Daily run report",
 }
 COMPETITOR_CLASSES = ("direct_competitor", "niche_competitor", "emerging_competitor")
 SOURCE_LINE = "Source: YouTube Data API v3 (public data, API key). Figures are raw values as returned, with the time we collected them."
@@ -232,6 +233,131 @@ def daily_research_report(session: Session, group=None) -> Report:
             lines.append("- None.")
     lines += _missing([])
     return _save(session, "daily_research", title, lines, {"key": key, "group": key})
+
+
+DAILY_RUN_SECTIONS = (
+    "Research completed", "Newly discovered channels", "Updated research evidence", "Topic observations",
+    "Potential content opportunities", "Keyword and market findings", "Owned-channel updates",
+    "Provider availability", "Quota usage", "Missing evidence", "Failed or skipped operations",
+    "Recommended next actions",
+)
+
+
+def daily_run_report(session: Session, run: dict, *, run_start: datetime, day_start: datetime,
+                     settings=None) -> Report:
+    """The report of one daily run (master prompt P9), built only from what this run and today's records
+    show. Every section is always present; an empty one says so. It never makes up a content
+    recommendation: next actions come only from failures, skipped steps and missing evidence."""
+    from sqlalchemy import func
+
+    from ..collectors.quota import quota_day
+    from ..models import KeywordEvidence, Opportunity, OpportunityEvent, QuotaUsage
+    from .providers import providers_status
+    steps = run.get("steps", {})
+    title = REPORT_TYPES["daily_run"]
+    lines = [f"# {title}", "", f"Run status: **{run.get('status', '?')}** (started {_fmt(run_start)})", "",
+             SOURCE_LINE, "", "Each research group is listed on its own; nothing is totalled across groups."]
+    lines += ["", "## Research completed"]
+    for name, v in steps.items():
+        if isinstance(v, dict) and v.get("status") == "succeeded":
+            lines.append(f"- {name}: succeeded" + (f" ({_md(v['note'])})" if v.get("note") else ""))
+    for sec in run.get("groups", []):
+        if "error" in sec:
+            lines.append(f"- per-group summary: {_md(sec['error'])}")
+            continue
+        lines.append(f"- {_md(sec['name'])}: {sec['channels_collected']} channel(s) collected, "
+                     f"{sec['new_videos_stored']} new video(s) stored, {sec['new_channels_discovered']} new channel(s)")
+    if len(lines) and lines[-1] == "## Research completed":
+        lines.append("- Nothing completed.")
+
+    lines += ["", "## Newly discovered channels"]
+    new_ids = steps.get("discover", {}).get("new_channel_ids", []) if isinstance(steps.get("discover"), dict) else []
+    chans = list(session.scalars(select(Channel).where(Channel.youtube_channel_id.in_(new_ids or [""]))))
+    lines += [f"- [{_md(c.title)}](https://www.youtube.com/channel/{c.youtube_channel_id}): found today; "
+              "growth unknown (derived metrics are off)" for c in chans] or ["- None."]
+
+    lines += ["", "## Updated research evidence"]
+    kw = session.scalar(select(func.count(KeywordEvidence.id)).where(KeywordEvidence.created_at >= day_start)) or 0
+    probs = session.scalar(select(func.count(ResearchNote.id)).where(
+        ResearchNote.kind == "audience_problem", ResearchNote.created_at >= day_start)) or 0
+    lines.append(f"- Keyword evidence you recorded today: {kw}. Audience problems you recorded today: {probs}.")
+    lines.append("- The daily run never records evidence on your behalf.")
+
+    lines += ["", "## Topic observations"]
+    hits = list(session.execute(select(DiscoveryQuery.query_text, DiscoveryQuery.region_code, func.count(DiscoveryHit.id))
+                                .join(DiscoveryHit, DiscoveryHit.query_id == DiscoveryQuery.id)
+                                .where(DiscoveryHit.observed_at >= run_start)
+                                .group_by(DiscoveryQuery.id).order_by(DiscoveryQuery.query_text)))
+    lines += [f"- \"{_md(q)}\" ({r or 'any region'}): {n} search result(s) recorded" for q, r, n in hits] or [
+        "- No search results recorded in this run."]
+    lines.append("- Search results show what YouTube ranked, not demand and not a trend.")
+
+    lines += ["", "## Potential content opportunities"]
+    from . import groups as G
+    gnames = {g.id: g.name for g in G.list_groups(session)}
+    changed = list(session.execute(select(Opportunity.id, Opportunity.title, Opportunity.group_id, OpportunityEvent.field)
+                                   .join(OpportunityEvent, OpportunityEvent.opportunity_id == Opportunity.id)
+                                   .where(OpportunityEvent.changed_at >= day_start)
+                                   .order_by(Opportunity.group_id, Opportunity.id)))
+    seen: dict = {}
+    for oid, otitle, gid, field in changed:
+        seen.setdefault(oid, (otitle, gnames.get(gid, "no group"), set()))[2].add(field)
+    lines += [f"- [{_md(g)}] #{oid} {_md(t)}: changed today ({', '.join(sorted(f))})"
+              for oid, (t, g, f) in seen.items()] or [
+        "- None changed today. The daily run does not create opportunities; you or Claude propose them from evidence."]
+
+    lines += ["", "## Keyword and market findings"]
+    queries = steps.get("discover", {}).get("queries_run", []) if isinstance(steps.get("discover"), dict) else []
+    qrows = list(session.scalars(select(DiscoveryQuery).where(DiscoveryQuery.id.in_(queries or [0]))))
+    lines += [f"- \"{_md(q.query_text)}\" run for market {q.region_code or 'any'} ({q.relevance_language or 'any language'})"
+              for q in qrows] or ["- No saved search was due today."]
+    lines.append("- No search volume or difficulty: no provider you have access to returns it.")
+
+    lines += ["", "## Owned-channel updates"]
+    own = steps.get("own_analytics", {})
+    lines.append(f"- Own analytics: {own.get('status', 'not run')}" + (f" ({_md(own['note'])})" if own.get("note") else ""))
+    owned = session.scalar(select(func.count(Channel.id)).where(Channel.is_owned.is_(True))) or 0
+    lines.append(f"- Owned channels on record: {owned}; their public uploads are collected in the group passes above.")
+
+    lines += ["", "## Provider availability"]
+    try:
+        for p in providers_status(settings, session)["items"]:
+            lines.append(f"- {p['name']}: {p['connection_status']}; kind of figure {p['data_kind']}")
+    except Exception as exc:  # the report still lists everything else
+        lines.append(f"- Provider status could not be read: {exc}")
+
+    lines += ["", "## Quota usage"]
+    q = list(session.execute(select(QuotaUsage.endpoint, QuotaUsage.units).where(QuotaUsage.quota_day == quota_day())
+                             .order_by(QuotaUsage.endpoint)))
+    lines += [f"- {e}: {u} unit(s) today (Pacific day)" for e, u in q] or ["- No units used today (Pacific day)."]
+    if settings is not None:
+        lines.append(f"- Daily budget: {settings.daily_quota_budget} units; search budget {settings.search_daily_budget}.")
+
+    bad = {k: v for k, v in steps.items() if isinstance(v, dict) and v.get("status") in ("failed", "partial")}
+    skipped = {k: v for k, v in steps.items() if isinstance(v, dict) and v.get("status") == "skipped"}
+    extra = []
+    if not qrows:
+        extra.append("No saved search ran today, so there are no new search results.")
+    if not kw:
+        extra.append("No keyword evidence recorded today.")
+    lines += _missing(extra)
+
+    lines += ["", "## Failed or skipped operations"]
+    lines += [f"- {k}: {v['status']}: {_md(str(v.get('error') or '; '.join(v.get('errors', [])) or ''))[:300]}"
+              for k, v in bad.items()]
+    lines += [f"- {k}: skipped ({_md(v.get('note') or 'no reason recorded')})" for k, v in skipped.items()]
+    if not bad and not skipped:
+        lines.append("- None.")
+
+    lines += ["", "## Recommended next actions"]
+    actions = [f"Look at the error of '{k}' on the Automation page before the next run." for k in bad]
+    if any("API key" in str(v.get("error", "")) for v in bad.values()):
+        actions.append("Check YTI_YOUTUBE_API_KEY in .env (Claude never changes it).")
+    if not qrows:
+        actions.append("Save or schedule a search if you want new search results tomorrow.")
+    lines += [f"- {a}" for a in actions] or [
+        "- None from this run. No content recommendation is made here: there is no new evidence that supports one."]
+    return _save(session, "daily_run", title, lines, {"status": run.get("status"), "run_start": run_start.isoformat()})
 
 
 def topic_brief(session: Session, topic_id: int) -> Report:

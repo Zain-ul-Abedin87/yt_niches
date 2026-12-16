@@ -33,7 +33,7 @@ clipboard, and never writes `.env`, resets Day 1 or runs `--restart`.
 2. Only if step 1 has 0 failed: `.\scripts\validate.ps1` (read-only, full suite). Every failed test is listed
    and full tracebacks go to `logs\pytest-failures-<date>-<time>.txt`. Steps 3-5 refuse to start until this
    run has no FAIL line on the current commit. An unregistered Task Scheduler shows as NOT YET, not FAIL.
-3. `.\scripts\validate.ps1 -SkipTests -Migrate`: backup first, migration `c2e4a6b8d0f1` to `d4f6a8c0e2b3`,
+3. `.\scripts\validate.ps1 -SkipTests -Migrate`: backup first, migration `c2e4a6b8d0f1` to `f1b3d5e7a9c2`,
    then a restore-test. Writes your database.
 4. `.\scripts\validate.ps1 -SkipTests -LiveCheck` (20+ hours after Day 1): Day 2 live check, always
    `--no-seed`, so Day 1 is kept. Uses quota.

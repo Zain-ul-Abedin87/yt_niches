@@ -6,7 +6,7 @@ Updated 16 Dec 2026. Claude doesn't do any of these for you. Exact Windows comma
 ## On your PC (in order)
 1. `git pull origin claude/phase-a`, then the targeted encoding check (seconds, read-only).
 2. `.\scripts\validate.ps1` (read-only, full suite) only after step 1 shows 0 failed.
-3. `.\scripts\validate.ps1 -SkipTests -Migrate`: backup first, then your database moves to `e7a9c1d3f5b7`.
+3. `.\scripts\validate.ps1 -SkipTests -Migrate`: backup first, then your database moves to `f1b3d5e7a9c2`.
 4. `.\scripts\validate.ps1 -SkipTests -LiveCheck`: Day 2, keeps Day 1. Uses quota.
 5. `.\scripts\validate.ps1 -SkipTests -DailyRun`: one manual daily run. Uses quota.
 6. Only if step 5 passes: register Task Scheduler with `register_task.ps1`.

@@ -541,20 +541,46 @@ def _audience_ctx(session: Session, vids: list[str]) -> dict:
 
 
 @router.get("/competitors", response_class=HTMLResponse)
-def competitors(request: Request, session: Session = Depends(get_session)):
-    """Competitors per research group. "All" keeps each group as its own section, no combined totals."""
+def competitors(request: Request, tag: str = "", session: Session = Depends(get_session)):
+    """Competitors per research group. "All" keeps each group as its own section, no combined totals.
+    tag: only channels with your tag in that group (tags never cross groups)."""
     grp = _scope(request, session)
+    tag = " ".join(tag.split()).lower()
     sections = []
+    tags_by_section = {}
     for heading, g in G.scope_sections(session, grp, include_unassigned=False):
         chans = [c for c in G.competitor_channels(session, g) if c.classification in COMPETITOR_GROUPS]
+        tags = G.tags_of(session, [c.id for c in chans], g)
+        if tag:
+            chans = [c for c in chans if tag in tags.get(c.id, [])]
         links = G.links_of(session, [c.id for c in chans])
+        tags_by_section[g.id] = (tags, G.group_tags(session, g))
         sections.append((heading, g, {k: [c for c in chans if c.classification == k] for k in COMPETITOR_GROUPS},
                          {c.id: next((l for l in links[c.id] if l.group_id == g.id), None) for c in chans}))
     unassigned = [c for c in G.unassigned_competitors(session) if c.classification in COMPETITOR_GROUPS]
     ids = [c.id for _, _, by_class, _ in sections for chans in by_class.values() for c in chans]
     return _page(request, "competitors.html", {"sections": sections, "unassigned": unassigned,
+                                               "tags_by_section": tags_by_section, "tag": tag,
                                                "latest": _latest_snapshot, "niches": niche_names(session),
                                                "latest_by_channel": _latest_uploads(session, ids)}, session)
+
+
+@router.post("/ui/channels/{channel_id}/tags")
+def ui_channel_tag(channel_id: int, tag: str = Form(...), group: str = Form(...), action: str = Form("add"),
+                   back: str = Form("/competitors"), session: Session = Depends(get_session)):
+    """Adds or removes your tag on a channel in one research group. Logged in the channel's history."""
+    ch = session.get(Channel, channel_id)
+    if ch is None:
+        return _back(back, "Channel not found.")
+    try:
+        g = G.get_group(session, group)
+        changed = (G.remove_tag if action == "remove" else G.add_tag)(session, ch, tag, group=g)
+        session.commit()
+    except G.GroupError as exc:
+        session.rollback()
+        return _back(back, str(exc))
+    word = "removed" if action == "remove" else "added"
+    return _back(back, f"Tag {word}." if changed else "Nothing changed.")
 
 
 @router.get("/search", response_class=HTMLResponse)
@@ -642,7 +668,8 @@ def emerging(request: Request, niche: str = "", status: str = "", created_after:
              classification: str = "", candidate: str = "", found_after: str = "", found_before: str = "",
              subs_min: str = "", subs_max: str = "", history: str = "", page: int = 1,
              videos_min: str = "", videos_max: str = "", hidden: str = "", sort: str = "",
-             language: str = "", created_before: str = "",
+             language: str = "", created_before: str = "", cat_found: str = "", cat_created: str = "",
+             cat_small: str = "", cat_active: str = "",
              session: Session = Depends(get_session)):
     grp = _scope(request, session)
     per_page = 50
@@ -671,6 +698,23 @@ def emerging(request: Request, niche: str = "", status: str = "", created_after:
     n_tracked = len(session.scalars(select(Channel.id).where(
         Channel.discovered_at.is_not(None), Channel.is_owned.is_(False), Channel.tracking_status == "tracked")).all())
     s = get_settings()
+    from .services.discovery import CategoryWindows, emerging_categories
+    win = {}
+    for key, raw, name in (("discovered_within_days", cat_found, "Newly discovered days"),
+                           ("created_within_days", cat_created, "Recently created days"),
+                           ("small_max_subscribers", cat_small, "Small: most subscribers"),
+                           ("active_within_days", cat_active, "Recently active days")):
+        try:
+            n = _opt_int((raw or "").replace(",", ""), name)
+            if n is not None and n < 0:
+                raise ValueError(f"{name} can't be below 0")
+        except ValueError as exc:
+            filter_errors.append(str(exc))
+            n = None
+        win[key] = n
+    windows = CategoryWindows(**win)
+    categories = {v.channel.id: emerging_categories(v, windows, derived_metrics_approved=s.derived_metrics_approved)
+                  for v in views}
     return _page(request, "emerging.html", {
         "n_tracked": n_tracked, "uploads_per_channel": s.recent_uploads_per_channel,
         "tracking_units": tracking_quota_estimate(n_tracked, s.recent_uploads_per_channel),
@@ -680,7 +724,9 @@ def emerging(request: Request, niche: str = "", status: str = "", created_after:
         "label": label, "classification": classification, "candidate": candidate, "found_after": found_after,
         "found_before": found_before, "subs_min": subs_min, "subs_max": subs_max, "history": history,
         "videos_min": videos_min, "videos_max": videos_max, "hidden": hidden, "sort": sort,
-        "language": language, "created_before": created_before},
+        "language": language, "created_before": created_before, "cat_found": cat_found,
+        "cat_created": cat_created, "cat_small": cat_small, "cat_active": cat_active},
+        "categories": categories, "windows_set": windows.any_set(),
         "filter_errors": filter_errors, "sorts": EMERGING_SORTS, "hidden_choices": HIDDEN_CHOICES,
         "page": page, "has_more": has_more, "page_url": lambda n: "/emerging?" + urlencode(
             [(k, v) for k, v in request.query_params.multi_items() if k != "page"] + [("page", n)]), "methods": G_METHODS, "review_labels": G_LABELS,

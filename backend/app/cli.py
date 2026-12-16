@@ -581,6 +581,9 @@ def _main(argv: list[str] | None) -> int:
             if args.check:
                 return 0 if needed else 3
             if not needed:
+                from .services.automation import record_skipped_run
+                with session_scope() as s:
+                    record_skipped_run(s, reason)
                 return 0
         try:
             client = build_client(settings)
@@ -594,6 +597,9 @@ def _main(argv: list[str] | None) -> int:
                               backup_dir=default_backup_dir())  # --- phase A backend --- (auto backup clean-up)
         except JobAlreadyRunning as exc:
             print(f"not started: {exc}", file=sys.stderr)
+            from .services.automation import record_skipped_run
+            with session_scope() as s:
+                record_skipped_run(s, str(exc))
             return 3
         print(json.dumps(r, indent=2, default=str))
         return {"succeeded": 0, "partial": 2}.get(r["status"], 1)
@@ -1179,7 +1185,15 @@ def _phase_a_dispatch(args, settings, db_path) -> int:
             if p["key"] == "youtube_analytics_own":
                 extra = (f"\n    flag on: {p.get('enabled')}; channels authorized and verified: "
                          f"{p.get('authorized_channels')}/{p.get('owned_channels')}")
-            print(f"- {p['name']}: {p['access']}{extra}\n    measures: {p['demand_type']}\n    access: {p['how_to_get_access']}")
+            rec = p.get("recorded_by_you")
+            if rec:
+                extra += f"\n    recorded by you: {rec['rows']} rows, latest {rec['latest_reading'] or 'none'}"
+            print(f"- {p['name']}: {p['access']}{extra}\n    measures: {p['demand_type']}"
+                  f"\n    kind of figure: {p['data_kind']}; configured: {p['configuration_status']}; "
+                  f"authorized: {p['authorization_status']}; connection: {p['connection_status']}"
+                  f"\n    last verified call: {p['last_verified_successful_call'] or 'none on record'}"
+                  f"\n    limits: {' '.join(p['limitations'])}"
+                  f"\n    access: {p['how_to_get_access']}")
         print("\n".join("rule: " + r for r in st["rules"]))
         return 0
     raise ValueError(f"unknown command {args.cmd}")

@@ -27,3 +27,29 @@ database. 8 new tests in `test_master_milestone1.py`.
 
 **Scores** (method in `MASTER_EXECUTION_TRACKER.md`): built share 82%, live share 8%. These replace earlier
 estimates made with a looser method; they are not a drop in quality.
+
+## Milestone 2 (16 Dec 2026): provider status, emerging categories, daily report, tags
+**Built**
+- Provider status shows, per source: configured, authorized, connection, last verified successful call,
+  kind of figure (observed, estimated, relative, unavailable), source, markets and limits. Readings you
+  recorded yourself (for example Google Trends) are shown apart and never count as a connection. Keyword
+  Research page and `yti providers`.
+- Emerging channels: six categories per channel (newly discovered, recently created, small, recently
+  active, verified growing, insufficient growth evidence). You choose each window; a window you leave empty
+  is shown as "not set", never as "no". Hidden subscriber counts never count as small. "Verified growing"
+  is always unavailable while derived metrics are off, so every channel sits in "insufficient growth
+  evidence". Page `/emerging` and MCP `list_emerging_channels`.
+- Daily run: a run that isn't started (already succeeded today, one in progress, daily limit) is recorded
+  as "skipped" with the reason; skips never count toward the 3-runs-a-day limit. Each run saves a "Daily
+  run report" with the 12 sections of P9. Next actions come only from failures, skipped steps and missing
+  evidence; with nothing to go on it says so instead of suggesting videos.
+- Your tags on research channels, per research group: add, remove, filter on the Competitors page, logged
+  in the channel's history, exported (format 3, optional key). Your own channels can't be tagged.
+  Migration `f1b3d5e7a9c2`.
+
+**Verified (mocked)**: 530 passed, 2 skipped on Python 3.13 and 3.12. 10 new
+tests in `test_master_milestone2.py`. Migration up and down on a test database.
+
+**Not verified**: anything on your PC; the pages in a browser; a real daily run report.
+
+**Scores**: built share 88% (was 82%), live share 8% (unchanged). Method in `MASTER_EXECUTION_TRACKER.md`.

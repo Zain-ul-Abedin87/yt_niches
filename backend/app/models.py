@@ -564,6 +564,21 @@ class ChannelReviewEvent(Base):
     changed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
+class ChannelTag(Base):
+    """Your own free-form tag on a channel you research (for example "gear reviews", "German"). Kept per
+    research group, so a tag in one group never shows in the other. Owned channels can't be tagged here.
+    Adding or removing a tag is written to the channel's history (ChannelReviewEvent field "tag")."""
+
+    __tablename__ = "channel_tags"
+    __table_args__ = (UniqueConstraint("channel_id", "group_id", "tag", name="uq_channel_group_tag"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    channel_id: Mapped[int] = mapped_column(ForeignKey("channels.id", ondelete="CASCADE"), index=True)
+    group_id: Mapped[int | None] = mapped_column(ForeignKey("research_groups.id", ondelete="CASCADE"), index=True)
+    tag: Mapped[str] = mapped_column(String(48))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
 class ChannelLabel(Base):
     __tablename__ = "channel_labels"
     __table_args__ = (UniqueConstraint("channel_id", "label", name="uq_channel_label"),)

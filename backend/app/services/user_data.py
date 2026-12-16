@@ -51,7 +51,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..models import (
-    AUTO_LABELS, CLASSIFICATIONS, NOTE_KINDS, REVIEW_LABELS, REVIEW_STATUSES, Channel, ChannelGroupLink, ChannelLabel,
+    AUTO_LABELS, CLASSIFICATIONS, NOTE_KINDS, REVIEW_LABELS, REVIEW_STATUSES, Channel, ChannelGroupLink, ChannelLabel, ChannelTag,
     ChannelProfile, ChannelRelationship, DiscoveryQuery, ResearchGroup,
     TOPIC_EVIDENCE_KINDS, Niche, ResearchNote, ResearchTopic, TopicEvidence, TopicQuery, Video, utcnow,
     KEYWORD_SOURCE_TYPES, OPPORTUNITY_STATUSES, SAVED_BRIEF_STATUSES, SEARCH_INTENTS, KeywordEvidence, Opportunity,
@@ -158,6 +158,8 @@ def export_user_data(session: Session, *, now: datetime | None = None) -> dict:
     user_labels = [lab for lab in session.scalars(select(ChannelLabel).order_by(ChannelLabel.id))
                    if lab.label not in AUTO_LABELS]
     referenced |= {l.channel_id for l in links} | {lab.channel_id for lab in user_labels}
+    tags = list(session.scalars(select(ChannelTag).order_by(ChannelTag.id)))
+    referenced |= {t.channel_id for t in tags}
     groups = list(session.scalars(select(ResearchGroup).order_by(ResearchGroup.id)))
     group_slug = {g.id: g.slug for g in groups}
     channels = [c for c in session.scalars(select(Channel).order_by(Channel.id)) if _has_user_data(c, referenced)]
@@ -259,6 +261,10 @@ def export_user_data(session: Session, *, now: datetime | None = None) -> dict:
             "items": [{"phrase": i.phrase, "kind": i.kind, "cluster": i.cluster, "search_intent": i.search_intent,
                        "source": i.source, "note": i.note, "created_at": _ts(i.created_at)} for i in k.items],
         } for k in session.scalars(select(KeywordList).order_by(KeywordList.id))],
+        # version 3 (optional): your own tags on research channels, per group
+        "channel_tags": [{"youtube_channel_id": yt_id[t.channel_id], "group": group_slug.get(t.group_id),
+                          "tag": t.tag, "created_at": _ts(t.created_at)}
+                         for t in tags if t.channel_id in yt_id],
     }
     return {
         "format": FORMAT,
@@ -368,7 +374,7 @@ def _check(doc: Any) -> dict:
         raise UserDataError("missing data section")
     for key in ("niches", "discovery_queries", "channels", "channel_profiles", "channel_relationships",
                 "research_topics", "research_notes", "research_groups", "channel_group_links", "channel_labels",
-                "saved_briefs", "keyword_evidence", "opportunities", "keyword_lists"):
+                "saved_briefs", "keyword_evidence", "opportunities", "keyword_lists", "channel_tags"):
         if not isinstance(data.get(key, []), list):
             raise UserDataError(f"data.{key} must be a list")
     for i, c in enumerate(data.get("channels", [])):
@@ -429,6 +435,10 @@ def _check(doc: Any) -> dict:
             vid = t.get("published_video_id")
             if vid and not _EVIDENCE_ID["video"].fullmatch(str(vid)):
                 raise UserDataError(f"saved_briefs[{i}]: bad published_video_id")
+    for i, t in enumerate(data.get("channel_tags", [])):
+        if not isinstance(t, dict) or not str(t.get("youtube_channel_id") or "").strip() \
+                or not str(t.get("tag") or "").strip():
+            raise UserDataError(f"channel_tags[{i}]: youtube_channel_id and tag are required")
     for i, k in enumerate(data.get("keyword_lists", [])):
         if not isinstance(k, dict) or not str(k.get("name") or "").strip() or not isinstance(k.get("items", []), list):
             raise UserDataError(f"keyword_lists[{i}]: name and items are required")
@@ -971,3 +981,21 @@ def _import(session: Session, data: dict, r: ImportResult) -> None:
                                             source=it.get("source"), note=it.get("note"),
                                             created_at=_parse_ts(it.get("created_at"), "keyword") or utcnow()))
         session.flush()
+
+    # ---- version 3 (optional): your tags on research channels, per group -------------------
+    from .groups import add_tag as _add_tag
+    for item in data.get("channel_tags", []):
+        what = f"tag {item.get('tag')!r} on {item.get('youtube_channel_id')}"
+        ok, g = group_or_skip(item, what)
+        if not ok:
+            continue
+        ch = get_channel(str(item.get("youtube_channel_id") or ""))
+        if ch is None:
+            r.warnings.append(f"{what} skipped: channel not found")
+            continue
+        try:
+            added = _add_tag(session, ch, str(item.get("tag") or ""), group=g, by="import")
+        except GroupError as exc:
+            r.warnings.append(f"{what} skipped: {exc}")
+            continue
+        r._bump("added" if added else "unchanged", "channel_tags")

@@ -24,7 +24,7 @@ column says so.
   from 22 failed (6830138) to 1 failed (5dcf255, a test-helper encoding issue fixed after it). Zero failures
   on Windows: **not yet shown**. The table in REMAINING_WORK_PLAN.md section 2 has each run.
 - Live check Day 1: run on your PC earlier (you asked to keep its state). **Day 2: not run.**
-- **Not run yet:** pytest on the newest commit with zero failures, migration to `d4f6a8c0e2b3`, the manual daily run, Task
+- **Not run yet:** pytest on the newest commit with zero failures, migration to `f1b3d5e7a9c2`, the manual daily run, Task
   Scheduler, MCP inside Claude on Windows, a look at the pages in your browser, own-analytics sign-in.
 
 ## Matrix

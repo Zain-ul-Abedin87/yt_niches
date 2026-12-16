@@ -273,7 +273,9 @@ def list_emerging_channels(niche: str | None = None, status: str | None = None, 
                            subscribers_min: int | None = None, subscribers_max: int | None = None,
                            videos_min: int | None = None, videos_max: int | None = None,
                            hidden_subscribers: str | None = None, history: str | None = None,
-                           candidate_niche: str | None = None, sort: str = "found") -> dict:
+                           candidate_niche: str | None = None, sort: str = "found",
+                           discovered_within_days: int | None = None, created_within_days: int | None = None,
+                           small_max_subscribers: int | None = None, active_within_days: int | None = None) -> dict:
     """Channels found by discovery, with evidence (query, position, date), the first and latest discovery
     date, review stage, labels, research groups, market context and the fixed evidence statement.
     group: a research group slug or 'all'. A group shows channels linked to it plus channels its own
@@ -285,10 +287,14 @@ def list_emerging_channels(niche: str | None = None, status: str | None = None, 
     thresholds of ours). hidden_subscribers: include | exclude | only. history: none | single | multiple
     (how many dated observations exist; no number is derived from them). sort: found | title | created.
     Growth is never known from this data: 'Growth Status Unknown' applies to every row. A newly discovered
-    channel is NOT a growing channel: growth needs derived metrics, which stay off until Google approves them."""
+    channel is NOT a growing channel: growth needs derived metrics, which stay off until Google approves them.
+    Categories (newly discovered, recently created, small, recently active, verified growing, insufficient growth
+    evidence) use only the windows passed here (discovered_within_days, created_within_days,
+    small_max_subscribers, active_within_days); a window not passed is reported as "not set", never as false.
+    "Verified growing" is always unknown while derived metrics are off."""
     from datetime import date as _date
 
-    from .services.discovery import list_emerging
+    from .services.discovery import CategoryWindows, emerging_categories, list_emerging
     lim, off = _page(limit, offset)
 
     def _d(x, name):
@@ -312,6 +318,11 @@ def list_emerging_channels(niche: str | None = None, status: str | None = None, 
                   subscribers_min=subscribers_min, subscribers_max=subscribers_max, videos_min=videos_min,
                   videos_max=videos_max, hidden_subscribers=hidden_subscribers, history=history,
                   candidate_niche=candidate_niche, sort=sort)
+        for name, val in (("discovered_within_days", discovered_within_days), ("created_within_days", created_within_days),
+                          ("small_max_subscribers", small_max_subscribers), ("active_within_days", active_within_days)):
+            if val is not None and val < 0:
+                raise ValueError(f"{name} can't be below 0")
+        windows = CategoryWindows(discovered_within_days, created_within_days, small_max_subscribers, active_within_days)
         total = len(list_emerging(s, **kw))
         out = []
         for v in list_emerging(s, **kw, limit=lim, offset=off):
@@ -327,6 +338,7 @@ def list_emerging_channels(niche: str | None = None, status: str | None = None, 
             d["groups"] = _groups_of(v.links) or None
             d["market"] = v.market
             d["growth_status"] = "unknown: growth needs derived metrics, which stay off until Google approves them"
+            d["categories"] = emerging_categories(v, windows, derived_metrics_approved=get_settings().derived_metrics_approved)
             d["observation_history"] = ("none stored" if not v.observations else "one dated observation"
                                         if len(v.observations) == 1 else "more than one dated observation")
             d["search_hits"] = [{"query": h.query.query_text, "position": h.result_position,

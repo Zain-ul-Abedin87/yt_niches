@@ -21,7 +21,7 @@ on that before registering the server. The privacy policy page discloses it.
 | `get_video_metadata` | read | Title, description, tags, dates, duration as stored |
 | `get_video_snapshots` | read | Dated raw statistics for one video |
 | `get_channel_observations` | read | Dated raw observations for one channel (30 days max) |
-| `list_emerging_channels` | read | Discovered channels with query, position and date evidence, first/latest discovery, review stage, labels, groups and market context (`group`, `label`, `method`, `region`, `limit`, `offset`) |
+| `list_emerging_channels` | read | Discovered channels with query, position and date evidence, first/latest discovery, review stage, labels, groups and market context (`group`, `label`, `method`, `region`, `limit`, `offset`); `categories` per channel, judged with windows you pass (`discovered_within_days`, `created_within_days`, `small_max_subscribers`, `active_within_days`); a window you don't pass is "not set", never "no" |
 | `get_channel_discovery_history` | read | Every discovery of one channel and every review change, never overwritten |
 | `get_content_gaps` | read | One group's open topics and whether your uploads in that same group match each search |
 | `get_research_brief` | read | One topic of one research group: searches, top stored videos (raw figures, dates, URLs), pinned items, the group's competitors, audience questions (no names), gap status, limitations. Evidence IDs (S1, V1, P1, C1, Q1, G1) for citing. No quota. |

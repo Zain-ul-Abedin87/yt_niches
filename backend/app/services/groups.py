@@ -28,7 +28,7 @@ from sqlalchemy.orm import Session
 
 from ..config import REPO_ROOT
 from ..models import (
-    AUTO_LABELS, GROUP_ROLES, REVIEW_LABELS, Channel, ChannelGroupLink, ChannelLabel, ChannelReviewEvent,
+    AUTO_LABELS, GROUP_ROLES, REVIEW_LABELS, Channel, ChannelGroupLink, ChannelLabel, ChannelReviewEvent, ChannelTag,
     DiscoveryEvent, ResearchGroup, utcnow,
 )
 
@@ -155,6 +155,71 @@ def history(session: Session, channel_id: int, limit: int = 100) -> list[Channel
     return list(session.scalars(select(ChannelReviewEvent).where(ChannelReviewEvent.channel_id == channel_id)
                                 .order_by(ChannelReviewEvent.changed_at.desc(), ChannelReviewEvent.id.desc())
                                 .limit(limit)))
+
+
+# ---- owner's free-form tags (master prompt P3) -----------------------------------
+TAG_MAX = 48
+
+
+def _clean_tag(tag: str) -> str:
+    t = " ".join((tag or "").split()).lower()
+    if not t:
+        raise GroupError("a tag can't be empty")
+    if len(t) > TAG_MAX:
+        raise GroupError(f"a tag can be at most {TAG_MAX} characters")
+    return t
+
+
+def add_tag(session: Session, ch: Channel, tag: str, *, group: ResearchGroup | None, by: str = "user") -> bool:
+    """Adds your tag to a channel in one research group (None = no group). Returns False if it was already
+    there. Owned channels can't be tagged: they are never competitors."""
+    if is_owners_channel(ch):
+        raise GroupError("your own channels can't be tagged as research channels")
+    t = _clean_tag(tag)
+    gid = group.id if group is not None else None
+    exists_ = session.scalar(select(ChannelTag.id).where(
+        ChannelTag.channel_id == ch.id, ChannelTag.tag == t,
+        ChannelTag.group_id.is_(None) if gid is None else ChannelTag.group_id == gid))
+    if exists_ is not None:
+        return False
+    session.add(ChannelTag(channel_id=ch.id, group_id=gid, tag=t, created_at=utcnow()))
+    log_event(session, ch, "tag", None, t, group=group, by=by)
+    session.flush()
+    return True
+
+
+def remove_tag(session: Session, ch: Channel, tag: str, *, group: ResearchGroup | None, by: str = "user") -> bool:
+    t = _clean_tag(tag)
+    gid = group.id if group is not None else None
+    row = session.scalar(select(ChannelTag).where(
+        ChannelTag.channel_id == ch.id, ChannelTag.tag == t,
+        ChannelTag.group_id.is_(None) if gid is None else ChannelTag.group_id == gid))
+    if row is None:
+        return False
+    session.delete(row)
+    log_event(session, ch, "tag", t, None, group=group, by=by)
+    session.flush()
+    return True
+
+
+def tags_of(session: Session, channel_ids: list[int], group: ResearchGroup | None) -> dict[int, list[str]]:
+    """Tags per channel in ONE group (None = only tags set with no group). Other groups' tags never show."""
+    if not channel_ids:
+        return {}
+    gid = group.id if group is not None else None
+    rows = session.execute(select(ChannelTag.channel_id, ChannelTag.tag).where(
+        ChannelTag.channel_id.in_(channel_ids),
+        ChannelTag.group_id.is_(None) if gid is None else ChannelTag.group_id == gid).order_by(ChannelTag.tag))
+    out: dict[int, list[str]] = {}
+    for cid, t in rows:
+        out.setdefault(cid, []).append(t)
+    return out
+
+
+def group_tags(session: Session, group: ResearchGroup | None) -> list[str]:
+    gid = group.id if group is not None else None
+    return sorted(set(session.scalars(select(ChannelTag.tag).where(
+        ChannelTag.group_id.is_(None) if gid is None else ChannelTag.group_id == gid))))
 
 
 # ---- links ------------------------------------------------------------------------

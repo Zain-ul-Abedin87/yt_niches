@@ -27,6 +27,11 @@
 <fieldset class="range"><legend>Videos (raw YouTube value)</legend>
 <label>from <input name="videos_min" value="{{ f.videos_min }}" size="7" inputmode="numeric" placeholder="any"></label>
 <label>to <input name="videos_max" value="{{ f.videos_max }}" size="7" inputmode="numeric" placeholder="any"></label></fieldset>
+<fieldset class="range"><legend>Categories: your windows (empty = not set)</legend>
+<label>Newly discovered: found within <input name="cat_found" value="{{ f.cat_found }}" size="4" inputmode="numeric" placeholder="days"> days</label>
+<label>Recently created: within <input name="cat_created" value="{{ f.cat_created }}" size="4" inputmode="numeric" placeholder="days"> days</label>
+<label>Small: at most <input name="cat_small" value="{{ f.cat_small }}" size="8" inputmode="numeric" placeholder="subscribers"> subscribers</label>
+<label>Recently active: a video within <input name="cat_active" value="{{ f.cat_active }}" size="4" inputmode="numeric" placeholder="days"> days</label></fieldset>
 <label>Order <select name="sort">{% for k, t in sorts.items() %}<option value="{{ '' if k == 'found' else k }}" {{ 'selected' if (f.sort or 'found') == k }}>{{ t }}</option>{% endfor %}</select></label>
 <label>Found <select name="history"><option value="">any number of times</option><option value="single" {{ 'selected' if f.history == 'single' }}>once</option><option value="multiple" {{ 'selected' if f.history == 'multiple' }}>more than once</option></select></label>
 <button class="primary">Filter</button>{% if active %} <a class="btn ghost" href="/emerging">Clear</a>{% endif %}</form>
@@ -59,6 +64,8 @@
 <dt>Search regions</dt><dd>{{ v.market.search_regions.value|join(", ") or "none recorded" }}</dd>
 <dt>Latest raw</dt><dd>{{ snap(v.latest) }}</dd></dl>
 <p class="msg">{{ v.evidence_statement }}</p>
+<div class="chips" aria-label="Categories">{% for cat in categories[c.id] %}{% if cat.applies is true %}{{ badge(cat.label, "info") }}{% elif cat.applies is false %}{{ badge("not " ~ cat.label|lower, "muted") }}{% else %}{{ badge(cat.label ~ ": " ~ ("not set" if "not set" in cat.rule else "unknown"), "muted") }}{% endif %}{% endfor %}</div>
+<details><summary>How the categories were decided</summary><ul>{% for cat in categories[c.id] %}<li><strong>{{ cat.label }}</strong>: {{ cat.rule }}</li>{% endfor %}</ul></details>
 {% if c.tracking_status == "tracked" %}{% set uploads = v.videos[:5] %}
 <div><strong>Latest collected uploads</strong>{% if not uploads %} <span class="muted">none yet: collected in the next daily run</span>{% endif %}
 <form class="inline" method="post" action="/ui/channels/{{ c.id }}/collect" data-confirm="This collects this channel's latest uploads now and uses a few YouTube API quota units." data-confirm-ok="Collect"><input type="hidden" name="back" value="/emerging"><button class="sm">{{ icon('refresh') }} Collect uploads now</button></form></div>

@@ -83,6 +83,45 @@ PROVIDERS: tuple[ProviderInfo, ...] = (
 )
 
 
+# What kind of figure each source gives (master prompt P4): observed = the provider's own record of what
+# happened; estimated = a model's guess; relative = scaled values, not counts; unavailable = nothing here.
+DATA_KINDS = ("observed", "estimated", "relative", "unavailable")
+
+DETAILS: dict[str, dict] = {
+    "youtube_data_api": dict(
+        data_kind="observed", data_source="YouTube Data API v3 responses, stored with the time they were fetched",
+        markets="per saved search: YouTube's regionCode and relevanceLanguage (US, GB, CA, AU, NZ, IE, DE, AT, CH)",
+        limitations=["Search results show what YouTube ranked, not how many people searched.",
+                     "Raw figures are kept 30 days, then deleted (API policy).",
+                     "Growth and difference figures are not produced without Google's approval."]),
+    "youtube_analytics_own": dict(
+        data_kind="observed", data_source="YouTube Analytics and Reporting APIs, your own channels only",
+        markets="your own channels' viewers, by the countries YouTube reports",
+        limitations=["Only your three channels; never other channels.",
+                     "Reporting API data arrives about 48 hours after the job is created.",
+                     "Off until you switch the flag on and sign in per channel."]),
+    "google_trends_api": dict(
+        data_kind="unavailable", data_source="none: no access and no connector",
+        markets="—", limitations=["Even with access, values are relative (0-100), never search counts."]),
+    "google_trends_website": dict(
+        data_kind="relative", data_source="your own reading of trends.google.com, recorded as keyword evidence",
+        markets="the country you chose on the site, saved with each reading",
+        limitations=["Relative interest, not volume.", "Only what you recorded, with its date and link."]),
+    "google_ads_keyword_planner": dict(
+        data_kind="unavailable", data_source="none: no access and no connector (you may record what the screen showed)",
+        markets="—", limitations=["Google web search volume ranges, never YouTube search volume."]),
+    "vidiq": dict(
+        data_kind="estimated", data_source="vidIQ's own models, seen in chat only, never stored by this app",
+        markets="as vidIQ states", limitations=["Vendor estimates, not YouTube or Google figures.", "Paid credits."]),
+}
+
+# Which owner-recorded keyword evidence source type belongs to which provider (for "last recorded").
+EVIDENCE_SOURCE_FOR = {
+    "google_trends_website": "google_trends_relative",
+    "google_ads_keyword_planner": "google_search_demand",
+    "vidiq": "third_party_estimate",
+}
+
 VERIFY_WITHIN_DAYS = 30  # an own-channel authorization must have been re-verified this recently to count
 
 
@@ -94,6 +133,27 @@ def _data_api_last_success(session):
     return session.scalar(select(ResearchJob.finished_at).where(
         ResearchJob.status.in_(("succeeded", "partial")), ResearchJob.quota_units_used > 0,
         ResearchJob.finished_at.is_not(None)).order_by(ResearchJob.finished_at.desc()).limit(1))
+
+
+def _own_last_success(session):
+    from sqlalchemy import select
+
+    from ..models import OwnAnalyticsRun
+    return session.scalar(select(OwnAnalyticsRun.finished_at).where(
+        OwnAnalyticsRun.status.in_(("succeeded", "partial")), OwnAnalyticsRun.finished_at.is_not(None))
+        .order_by(OwnAnalyticsRun.finished_at.desc()).limit(1))
+
+
+def _last_recorded(session, source_type):
+    from sqlalchemy import func, select
+
+    from ..models import KeywordEvidence
+    return session.execute(select(func.max(KeywordEvidence.observed_on), func.count(KeywordEvidence.id))
+                           .where(KeywordEvidence.source_type == source_type)).one()
+
+
+def _iso(v):
+    return v.isoformat() if v is not None else None
 
 
 def _own_authorizations(session, now):
@@ -151,6 +211,8 @@ def providers_status(settings=None, session=None, now: datetime | None = None) -
                      owned_channels=owned_total, last_verified=last.isoformat() if last else None, access=access,
                      note=("Authorized means signed in and re-verified within "
                            f"{VERIFY_WITHIN_DAYS} days; it is not proof that today's API call will succeed."))
+        d.update(DETAILS.get(p.key, {}))
+        _add_status_columns(d, p, session)
         items.append(d)
     return {
         "items": items,
@@ -161,3 +223,43 @@ def providers_status(settings=None, session=None, now: datetime | None = None) -
         ],
         "docs": "docs/RESEARCH_PROVIDERS.md",
     }
+
+
+def _add_status_columns(d: dict, p: ProviderInfo, session) -> None:
+    """Fill configuration, authorization and connection status and the last verified call as separate
+    columns (P4). Connection is "verified" only when a call that succeeded is on record."""
+    access = d["access"]
+    last = None
+    if p.key == "youtube_data_api":
+        d["configuration_status"] = "configured" if d.get("configured") else (
+            "not configured" if "configured" in d else "unknown")
+        d["authorization_status"] = "not needed (API key)"
+        last = d.get("last_successful_call")
+    elif p.key == "youtube_analytics_own":
+        d["configuration_status"] = "flag on" if d.get("enabled") else "flag off"
+        d["authorization_status"] = {
+            "off_by_flag": "not authorized", "enabled_not_authorized": "not authorized",
+            "authorized_partly": f"{d.get('authorized_channels', 0)} of {d.get('owned_channels', 3)} channels",
+            "authorized": "all owned channels"}.get(access, "unknown")
+        if session is not None and d.get("enabled"):
+            last = _iso(_own_last_success(session))
+        d["last_successful_call"] = last
+    elif access == "manual_only":
+        d["configuration_status"] = "manual source"
+        d["authorization_status"] = "not applicable"
+    else:
+        d["configuration_status"] = "not configured"
+        d["authorization_status"] = "no access granted"
+    if access == "manual_only":
+        d["connection_status"] = "no connection (you read it yourself)"
+    elif last:
+        d["connection_status"] = "verified (a call succeeded)"
+    elif access in ("not_connected",):
+        d["connection_status"] = "not connected (no code calls it)"
+    else:
+        d["connection_status"] = "not verified (no successful call on record)"
+    d["last_verified_successful_call"] = last
+    src = EVIDENCE_SOURCE_FOR.get(p.key)
+    if src and session is not None:
+        when, n = _last_recorded(session, src)
+        d["recorded_by_you"] = {"source_type": src, "rows": int(n or 0), "latest_reading": _iso(when)}

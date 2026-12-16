@@ -12,7 +12,7 @@
 <button class="primary">Add (tracks uploads daily)</button></form>
 </details>
 
-{% for heading, g, by_class, link_of in sections %}{% set sec = "grp-" ~ loop.index %}{% set cmp = "cmp-" ~ loop.index %}{% set total = by_class.values()|map('length')|sum %}
+{% for heading, g, by_class, link_of in sections %}{% set sec = "grp-" ~ loop.index %}{% set cmp = "cmp-" ~ loop.index %}{% set total = by_class.values()|map('length')|sum %}{% set tagmap, alltags = tags_by_section.get(g.id, ({}, [])) %}
 <section class="panel" id="{{ sec }}">
 <div class="panel-h">{{ icon('target') }}<h2>{{ heading }}</h2><span class="count">{{ total }}</span></div>
 {% if total %}
@@ -20,7 +20,7 @@
 <div class="toolbar panel-b">
 <input class="search-in" type="search" placeholder="Filter by name, handle or niche" aria-label="Filter {{ heading }}" data-filter="#{{ sec }}">
 <select aria-label="Your label" data-filter-class="#{{ sec }}"><option value="">All labels</option>{% for k, chans in by_class.items() if chans %}<option value="{{ k }}">{{ labels[k] }} ({{ chans|length }})</option>{% endfor %}</select>
-<span class="muted" data-filter-count="#{{ sec }}"></span><span style="flex:1"></span>
+<span class="muted" data-filter-count="#{{ sec }}"></span>{% if alltags %}<span class="chips" aria-label="Your tags in {{ heading }}">{% for t in alltags %}<a class="tag" href="/competitors?group={{ g.slug }}&tag={{ t|urlencode }}">{{ t }}</a>{% endfor %}{% if tag %}<a class="tag" href="/competitors?group={{ g.slug }}">all tags</a>{% endif %}</span>{% endif %}<span style="flex:1"></span>
 <span class="muted" data-compare-count></span>
 <button type="submit" class="sm">{{ icon('columns') }} Compare picked</button>
 <div class="seg" data-view="comp-{{ loop.index }}" role="group" aria-label="View"><button type="button" data-show="cards" data-targets="#{{ sec }}-cards">{{ icon('grid') }} Cards</button><button type="button" data-show="table" data-targets="#{{ sec }}-table">{{ icon('table') }} Table</button></div>
@@ -30,7 +30,7 @@
 {{ channel_card(c, labels, {"latest": latest_by_channel.get(c.id), "why": (l.reason if l and l.reason else "")}, pick=cmp) }}
 {% endfor %}{% endfor %}
 </div>
-<div class="tbl panel-b" id="{{ sec }}-table" hidden><table class="stack"><tr class="head"><th></th><th>Channel</th><th>Your label</th><th>Why it's in this group</th><th>Latest raw observation</th><th>Created</th></tr>
+<div class="tbl panel-b" id="{{ sec }}-table" hidden><table class="stack"><tr class="head"><th></th><th>Channel</th><th>Your label</th><th>Why it's in this group</th><th>Latest raw observation</th><th>Created</th><th>Your tags</th></tr>
 {% for k, chans in by_class.items() %}{% for c in chans %}{% set l = link_of[c.id] %}
 <tr data-item data-text="{{ (c.title ~ ' ' ~ (c.handle or '') ~ ' ' ~ (c.niche_label or ''))|lower }}" data-class="{{ c.classification }}">
 <td><input type="checkbox" name="ids" value="{{ c.id }}" form="{{ cmp }}" data-compare aria-label="Compare {{ c.title }}"></td>
@@ -38,10 +38,12 @@
 <td data-label="Your label">{{ class_badge(c.classification, labels) }}</td>
 <td data-label="Why">{{ l.reason if l and l.reason else "?" }}{% if l %}<br><span class="muted">{{ l.role }} · {{ l.created_at.date() if l.created_at else "" }}</span>{% endif %}</td>
 <td data-label="Latest raw observation">{{ snap(latest(c)) }}</td>
-<td data-label="Created">{{ c.channel_created_at.date() if c.channel_created_at else "?" }}</td></tr>
+<td data-label="Created">{{ c.channel_created_at.date() if c.channel_created_at else "?" }}</td>
+<td data-label="Your tags">{% for t in tagmap.get(c.id, []) %}<form class="inline" method="post" action="/ui/channels/{{ c.id }}/tags"><input type="hidden" name="tag" value="{{ t }}"><input type="hidden" name="group" value="{{ g.slug }}"><input type="hidden" name="action" value="remove"><input type="hidden" name="back" value="/competitors"><button class="sm ghost" title="Remove tag {{ t }}">{{ t }} ×</button></form>{% endfor %}
+<form class="inline" method="post" action="/ui/channels/{{ c.id }}/tags"><input name="tag" size="10" maxlength="48" placeholder="add tag" aria-label="Add a tag to {{ c.title }}" required><input type="hidden" name="group" value="{{ g.slug }}"><input type="hidden" name="back" value="/competitors"><button class="sm">Add</button></form></td></tr>
 {% endfor %}{% endfor %}</table></div>
 {% else %}
-<div class="panel-b">{{ empty("No competitors in " ~ heading ~ " yet.", "Add one above, or review the channels your searches found.", "/emerging", "Review found channels") }}</div>
+<div class="panel-b">{% if tag %}<div class="panel-b muted">No competitor in {{ heading }} has the tag "{{ tag }}". <a href="/competitors?group={{ g.slug }}">Show all</a></div>{% else %}{{ empty("No competitors in " ~ heading ~ " yet.", "Add one above, or review the channels your searches found.", "/emerging", "Review found channels") }}{% endif %}</div>
 {% endif %}
 </section>
 {% else %}

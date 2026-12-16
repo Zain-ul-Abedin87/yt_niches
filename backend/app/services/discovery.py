@@ -595,6 +595,74 @@ def list_emerging(
     return out
 
 
+# ---- emerging-channel categories (master prompt P2) ---------------------------------------------
+# Each category is a filter on raw stored values with a window YOU choose; this app sets no threshold of its
+# own (POLICY_COMPLIANCE.md row 44). A category whose window is not set is reported as "not set", never as
+# false. "Verified growing" stays unavailable while derived metrics are off; every channel is then in
+# "insufficient growth evidence". None of these categories says a channel is growing.
+EMERGING_CATEGORIES = (
+    ("newly_discovered", "Newly discovered", "first found by your searches within the last {n} days"),
+    ("recently_created", "Recently created", "YouTube says the channel was created within the last {n} days"),
+    ("small", "Small", "latest raw subscriber count is at most {n} (hidden counts never match)"),
+    ("recently_active", "Recently active", "has a video published within the last {n} days"),
+    ("verified_growing", "Verified growing", "needs growth figures, which stay off until Google approves them"),
+    ("insufficient_growth_evidence", "Insufficient growth evidence",
+     "growth can't be shown from stored data while derived metrics are off"),
+)
+
+
+@dataclass(frozen=True)
+class CategoryWindows:
+    """The owner's windows. None means "not set"; the category is then not evaluated."""
+    discovered_within_days: int | None = None
+    created_within_days: int | None = None
+    small_max_subscribers: int | None = None
+    active_within_days: int | None = None
+
+    def any_set(self) -> bool:
+        return any(v is not None for v in (self.discovered_within_days, self.created_within_days,
+                                           self.small_max_subscribers, self.active_within_days))
+
+
+def emerging_categories(view: "EmergingView", windows: CategoryWindows, *, now: datetime | None = None,
+                        derived_metrics_approved: bool = False) -> list[dict]:
+    """One entry per category: {key, label, applies (True/False/None), rule}. applies None = not set or
+    unknown; it is never shown as a yes."""
+    now = now or utcnow()
+    out = []
+
+    def add(key, label, rule, n, applies):
+        out.append({"key": key, "label": label, "applies": applies,
+                    "rule": rule.format(n=n) if n is not None else "not set: choose a window"})
+    for key, label, rule in EMERGING_CATEGORIES:
+        if key == "newly_discovered":
+            n = windows.discovered_within_days
+            first = _aware(view.first_discovered)
+            add(key, label, rule, n, None if n is None or first is None else first >= now - timedelta(days=n))
+        elif key == "recently_created":
+            n = windows.created_within_days
+            created = _aware(view.channel.channel_created_at)
+            add(key, label, rule, n, None if n is None or created is None else created >= now - timedelta(days=n))
+        elif key == "small":
+            n = windows.small_max_subscribers
+            latest = view.latest
+            known = latest is not None and not latest.subscriber_count_hidden and latest.subscriber_count is not None
+            add(key, label, rule, n, None if n is None or not known else latest.subscriber_count <= n)
+        elif key == "recently_active":
+            n = windows.active_within_days
+            dates = [_aware(v.published_at) for v in view.videos] + [_aware(h.video_published_at) for h in view.hits]
+            dates = [d for d in dates if d is not None]
+            add(key, label, rule, n, None if n is None or not dates else max(dates) >= now - timedelta(days=n))
+        elif key == "verified_growing":
+            out.append({"key": key, "label": label, "applies": None, "rule": rule if not derived_metrics_approved
+                        else "approval recorded, but no growth calculation is built yet"})
+        else:
+            words = ("no dated observation" if not view.observations else "one dated observation"
+                     if len(view.observations) == 1 else "more than one dated observation")
+            out.append({"key": key, "label": label, "applies": True, "rule": f"{rule} ({words} stored)"})
+    return out
+
+
 def niche_names(session: Session) -> list[str]:
     names = set(session.scalars(select(Niche.name)))
     names |= {n for n in session.scalars(select(Channel.niche_label).where(Channel.niche_label.is_not(None))) if n}

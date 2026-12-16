@@ -57,7 +57,8 @@ def daily_status(session: Session, settings: Settings, now: datetime | None = No
     start = local_day_start(settings, now)
     recent = session.scalars(select(ResearchJob).where(ResearchJob.job_type == DAILY_JOB)
                              .order_by(ResearchJob.id.desc()).limit(20))
-    jobs = sorted((j for j in recent if start <= _aware(j.started_at) <= now), key=lambda j: _aware(j.started_at))
+    jobs = sorted((j for j in recent if start <= _aware(j.started_at) <= now and j.status != "skipped"),
+                  key=lambda j: _aware(j.started_at))
     for j in jobs:
         if j.status == "succeeded":
             return False, f"today's run #{j.id} succeeded (started {_aware(j.started_at):%Y-%m-%d %H:%M} UTC)"
@@ -71,6 +72,18 @@ def daily_status(session: Session, settings: Settings, now: datetime | None = No
         return True, "no run yet today"
     last = jobs[-1]
     return True, f"trying again: run #{last.id} ended {last.status!r}"
+
+
+def record_skipped_run(session: Session, reason: str) -> ResearchJob:
+    """A daily run that was not started (today's run already succeeded, another run is in progress, or the
+    daily limit was reached). Recorded as status "skipped" with the reason, so the Automation page shows
+    it; a skipped record never counts as a try and never blocks a run."""
+    now = datetime.now(timezone.utc)
+    job = ResearchJob(job_type=DAILY_JOB, status="skipped", started_at=now, finished_at=now,
+                      error_summary=f"skipped: {reason}"[:2000], items_processed=0)
+    session.add(job)
+    session.commit()
+    return job
 
 
 def group_members(session: Session) -> dict[str | None, set[int]]:
@@ -174,6 +187,23 @@ def run_daily(session: Session, client: YouTubeClient | None, settings: Settings
         job.error_summary = f"stopped: {type(exc).__name__}: {exc}"[:2000]
         session.commit()
         raise
+    # The daily run report (P9). Built after the status is known so it reports the truth; if it can't be
+    # built, the run is partial (the research may have worked, but the report you rely on is missing).
+    try:
+        from .reports import daily_run_report
+        start = job.started_at if job.started_at.tzinfo else job.started_at.replace(tzinfo=timezone.utc)
+        rep = daily_run_report(session, out, run_start=start, day_start=local_day_start(settings, now or start),
+                               settings=settings)
+        session.commit()
+        out["daily_report_id"] = rep.id
+    except Exception as exc:
+        session.rollback()
+        log.exception("daily run report failed")
+        out["steps"]["report:daily_run"] = {"status": "failed", "error": str(exc)}
+        if out["status"] == "succeeded":
+            out["status"] = "partial"
+    out["step_counts"] = {k: sum(1 for v in out["steps"].values() if isinstance(v, dict) and v.get("status") == k)
+                          for k in ("succeeded", "partial", "failed", "skipped")}
     job.status = out["status"]
     job.finished_at = datetime.now(timezone.utc)
     job.items_processed = sum(1 for v in out["steps"].values() if v.get("status") == "succeeded")
