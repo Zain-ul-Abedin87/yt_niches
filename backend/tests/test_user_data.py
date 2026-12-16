@@ -19,6 +19,7 @@ from backend.app.services.research import add_note, add_relationship, create_top
 from backend.app.services.user_data import (
     FORMAT, RESTORED_TITLE, UserDataError, export_user_data, import_user_data, write_export,
 )
+from backend.tests.subprocess_utf8 import run_cli
 
 OWNED = "UC3mTsRpmU2NX3nlN2x1ojSA"
 COMP = "UC" + "c" * 22
@@ -185,8 +186,7 @@ def test_write_export_keeps_newest_n(session, tmp_path):
 
 def _cli(db: Path, *args: str) -> subprocess.CompletedProcess:
     env = {**os.environ, "YTI_DATABASE_URL": f"sqlite:///{db.as_posix()}", "PYTHONPATH": str(REPO_ROOT)}
-    return subprocess.run([sys.executable, "-m", "backend.app.cli", *args], cwd=REPO_ROOT, env=env,
-                          capture_output=True, text=True, timeout=120)
+    return run_cli(*args, env=env, cwd=REPO_ROOT, timeout=120)
 
 
 def test_cli_export_then_restore_into_a_fresh_database(tmp_path):

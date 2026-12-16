@@ -18,6 +18,7 @@ from backend.app.services.channels import add_owned_channel
 from backend.app.services.collection import collect_tracked_channels, enforce_retention
 from backend.app.services.discovery import InvalidQuery, add_query, due_queries, run_discovery
 from backend.app.services.research import ResearchError, add_note
+from backend.tests.subprocess_utf8 import run_cli
 
 OWN = "UC" + "o" * 22
 A = "UC" + "a" * 22
@@ -86,8 +87,7 @@ def test_cli_daily_without_key_exits_1_with_message(tmp_path):
     for cmd, expect in ((["daily"], "Only the steps that need no API will run"),
                         (["collect"], "error: Set YTI_YOUTUBE_API_KEY"),
                         (["add-query", "   "], "error: Query is empty")):
-        p = subprocess.run([sys.executable, "-m", "backend.app.cli", *cmd], cwd=repo, env=env,
-                           capture_output=True, text=True, timeout=120)
+        p = run_cli(*cmd, env=env, cwd=repo, timeout=120)
         assert p.returncode == 1, (cmd, p.stdout, p.stderr)
         assert expect in p.stderr and "Traceback" not in p.stderr, (cmd, p.stderr)
 
@@ -397,8 +397,7 @@ def test_cli_daily_check_exit_codes(tmp_path):
     from pathlib import Path
     repo = Path(__file__).resolve().parents[2]
     env = dict(os.environ, YTI_DATABASE_URL=f"sqlite:///{(tmp_path / 'x.db').as_posix()}", YTI_YOUTUBE_API_KEY="")
-    run = lambda *a: subprocess.run([sys.executable, "-m", "backend.app.cli", "daily", *a], cwd=repo, env=env,
-                                    capture_output=True, text=True, timeout=120)
+    run = lambda *a: run_cli("daily", *a, env=env, cwd=repo, timeout=120)
     p = run("--check")
     assert p.returncode == 0 and "daily run needed: no run yet today" in p.stdout, (p.stdout, p.stderr)
     p = run("--if-needed")

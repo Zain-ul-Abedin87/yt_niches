@@ -15,6 +15,7 @@ import pytest
 
 from backend.app.services.own_analytics import token_store as T
 from backend.tests import token_helpers as H
+from backend.tests.subprocess_utf8 import run_utf8
 
 REPO = Path(__file__).resolve().parents[2]
 SPZ = "UC3mTsRpmU2NX3nlN2x1ojSA"
@@ -50,9 +51,9 @@ def test_no_test_saves_a_plaintext_token():
 
 
 def test_own_analytics_suites_pass_as_if_on_windows():
-    r = subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "backend.tests.winsim_plugin",
-                        "backend/tests/test_own_analytics.py", "backend/tests/test_own_analytics_reach.py"],
-                       cwd=REPO, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=600)
+    r = run_utf8([sys.executable, "-m", "pytest", "-q", "-p", "backend.tests.winsim_plugin",
+                  "backend/tests/test_own_analytics.py", "backend/tests/test_own_analytics_reach.py"],
+                 cwd=REPO, timeout=600)
     assert r.returncode == 0, r.stdout[-4000:] + r.stderr[-2000:]
     assert " passed" in r.stdout and "failed" not in r.stdout
 

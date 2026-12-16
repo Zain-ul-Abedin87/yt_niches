@@ -23,6 +23,7 @@ from backend.app.db import make_engine
 from backend.app.migrate import upgrade_to_head
 from backend.app.services import groups as G
 from backend.app.services.discovery import add_query, get_or_create_niche
+from backend.tests.subprocess_utf8 import run_utf8
 
 SCRIPT = REPO_ROOT / "scripts" / "check_legacy_niches.py"
 
@@ -91,8 +92,7 @@ def _run(db: Path, tmp_path: Path) -> subprocess.CompletedProcess:
     tmpbase = tmp_path / "tmpbase"
     tmpbase.mkdir(exist_ok=True)
     env = {**__import__("os").environ, "TMPDIR": str(tmpbase), "TEMP": str(tmpbase), "TMP": str(tmpbase)}
-    return subprocess.run([sys.executable, str(SCRIPT), str(db)], capture_output=True, text=True,
-                          cwd=REPO_ROOT, env=env)
+    return run_utf8([sys.executable, str(SCRIPT), str(db)], cwd=REPO_ROOT, env=env, timeout=None)
 
 
 def test_live_db_fixture_really_has_committed_data_only_in_the_wal(tmp_path):

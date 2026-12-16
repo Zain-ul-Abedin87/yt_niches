@@ -25,6 +25,7 @@ from backend.app.services.own_analytics import store as S
 from backend.app.services.own_analytics.channels import owned_channels, resolve_owned
 from backend.app.services.own_analytics.token_store import TokenStore
 from backend.tests.token_helpers import protected_test_store
+from backend.tests.subprocess_utf8 import run_utf8
 
 SPZ = "UC3mTsRpmU2NX3nlN2x1ojSA"   # Survival Pulse Zone
 TSL = "UCjEnj2fYaflPDtcA5ZY-Rew"   # The Survival Legacy
@@ -505,7 +506,7 @@ def test_migration_upgrade_downgrade_upgrade(tmp_path):
             con.close()
     own = {"own_channel_authorizations", "own_analytics_runs", "own_analytics_rows"}
     for step, present in ((["upgrade", "head"], True), (["downgrade", "f7b9c1d3e5a7"], False), (["upgrade", "head"], True)):
-        r = subprocess.run(alembic + step, cwd=REPO_ROOT, env=env, capture_output=True, text=True, timeout=120)
+        r = run_utf8(alembic + step, cwd=REPO_ROOT, env=env, timeout=120)
         assert r.returncode == 0, r.stderr[-2000:]
         assert (own <= tables()) is present
         assert "research_groups" in tables()  # earlier tables untouched by the downgrade

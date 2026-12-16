@@ -12,6 +12,7 @@ from backend.app.services import doctor
 from backend.app.services.doctor import (
     check_backups, check_database, check_env, check_mcp, check_python, check_scheduled_task, format_checks,
 )
+from backend.tests.subprocess_utf8 import run_cli
 
 KEY = "AIza" + "x" * 35
 NOW = datetime(2026, 12, 15, 12, 0, tzinfo=timezone.utc)
@@ -107,12 +108,10 @@ def test_format_and_cli(tmp_path):
     assert format_checks([doctor.Check("A", "PASS", "ok")])[-1] == "All checks passed."
     db = tmp_path / "cli.db"
     env = dict(os.environ, YTI_DATABASE_URL=f"sqlite:///{db}", YTI_YOUTUBE_API_KEY=KEY)
-    r = subprocess.run([sys.executable, "-m", "backend.app.cli", "doctor"], cwd=REPO_ROOT, env=env,
-                       capture_output=True, text=True)
+    r = run_cli("doctor", env=env, cwd=REPO_ROOT)
     assert r.returncode == 1 and "FAIL  Database file" in r.stdout and KEY not in r.stdout + r.stderr
     assert not db.exists()  # doctor runs before migrations and never creates the database
-    r = subprocess.run([sys.executable, "-m", "backend.app.cli", "doctor", "--json"], cwd=REPO_ROOT, env=env,
-                       capture_output=True, text=True)
+    r = run_cli("doctor", "--json", env=env, cwd=REPO_ROOT)
     assert any(c["name"] == "YouTube API key" and c["status"] == "PASS" for c in json.loads(r.stdout))
 
 

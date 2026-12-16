@@ -11,6 +11,7 @@ from backend.app.services.dbinfo import (
     _dotenv_value, collect_info, database_path, find_other_databases, format_info, git_head, setting_source,
 )
 from backend.app.services.discovery import add_query
+from backend.tests.subprocess_utf8 import run_cli
 
 REPO = Path(__file__).resolve().parents[2]
 
@@ -18,8 +19,7 @@ REPO = Path(__file__).resolve().parents[2]
 def _run(tmp_path, *args, db="x.db", env_extra=None):
     env = dict(os.environ, YTI_DATABASE_URL=f"sqlite:///{(tmp_path / db).as_posix()}", YTI_YOUTUBE_API_KEY="")
     env.update(env_extra or {})
-    return subprocess.run([sys.executable, "-m", "backend.app.cli", *args], cwd=REPO, env=env,
-                          capture_output=True, text=True, timeout=120)
+    return run_cli(*args, env=env, cwd=REPO, timeout=120)
 
 
 def test_database_path():

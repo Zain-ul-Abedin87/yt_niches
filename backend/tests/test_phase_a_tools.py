@@ -12,6 +12,7 @@ from backend.app.config import REPO_ROOT
 from backend.app.migrate import upgrade_to_head
 from backend.app.services.doctor import PIP_FIX, _parse_requirements, check_requirements
 from backend.app.services.restore_test import format_report, newest_backup, run_restore_test
+from backend.tests.subprocess_utf8 import run_cli
 
 
 # ---- A9: requirements ---------------------------------------------------------------
@@ -131,10 +132,8 @@ def test_cli_restore_test_runs_before_migrations(tmp_path):
     _make_db(b)
     live = tmp_path / "never.db"
     env = dict(os.environ, YTI_DATABASE_URL=f"sqlite:///{live}", YTI_BACKUP_DIR=str(tmp_path))
-    r = subprocess.run([sys.executable, "-m", "backend.app.cli", "restore-test"], cwd=REPO_ROOT, env=env,
-                       capture_output=True, text=True)
+    r = run_cli("restore-test", env=env, cwd=REPO_ROOT)
     assert r.returncode == 0, r.stdout + r.stderr
     assert "RESULT: PASS" in r.stdout and not live.exists()
-    r = subprocess.run([sys.executable, "-m", "backend.app.cli", "restore-test", "--backup",
-                        str(tmp_path / "missing.db")], cwd=REPO_ROOT, env=env, capture_output=True, text=True)
+    r = run_cli("restore-test", "--backup", str(tmp_path / "missing.db"), env=env, cwd=REPO_ROOT)
     assert r.returncode == 1 and "RESULT: FAIL" in r.stdout and not live.exists()

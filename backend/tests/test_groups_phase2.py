@@ -26,6 +26,7 @@ from backend.app.services.discovery import add_query, list_emerging, run_discove
 from backend.app.services.reports import build_report
 from backend.app.services.research import ResearchError, add_relationship, classify_channel, create_topic
 from backend.app.services.topics import gaps_overview, topic_coverage
+from backend.tests.subprocess_utf8 import run_utf8
 
 SPZ, TSL, FUT = "UC3mTsRpmU2NX3nlN2x1ojSA", "UCjEnj2fYaflPDtcA5ZY-Rew", "UCz_Myes574ihap2wmMDd45Q"
 GUN = "UC" + "g" * 22        # a firearms competitor
@@ -307,7 +308,7 @@ def test_21_migration_up_down_up_on_a_file_db(tmp_path):
     if not (REPO_ROOT / "database" / "alembic.ini").exists():
         alembic = [sys.executable, "-m", "alembic", "-c", str(REPO_ROOT / "alembic.ini")]
     for step in (["upgrade", "head"], ["downgrade", "e5f7a9b1c3d4"], ["upgrade", "head"]):
-        r = subprocess.run(alembic + step, cwd=REPO_ROOT, env=env, capture_output=True, text=True, timeout=120)
+        r = run_utf8(alembic + step, cwd=REPO_ROOT, env=env, timeout=120)
         assert r.returncode == 0, r.stderr[-2000:]
     import sqlite3
     con = sqlite3.connect(db)

@@ -16,6 +16,7 @@ from backend.app.services.discovery import InvalidQuery, run_discovery
 from backend.app.services.markets import (
     ENGLISH_MARKETS, add_market_queries, compare_markets, market_search_texts, parse_markets, search_cost,
 )
+from backend.tests.subprocess_utf8 import run_cli
 
 A = "UC" + "a" * 22
 B = "UC" + "b" * 22
@@ -169,8 +170,7 @@ def test_market_mcp_tool(session, client, fake):
 def test_market_cli(tmp_path):
     env = dict(os.environ, YTI_DATABASE_URL=f"sqlite:///{tmp_path / 'm.db'}", YTI_YOUTUBE_API_KEY="")
     def cli(*a):
-        return subprocess.run([sys.executable, "-m", "backend.app.cli", *a], cwd=REPO, env=env,
-                              capture_output=True, text=True)
+        return run_cli(*a, env=env, cwd=REPO)
     assert cli("init-db").returncode == 0
     r = cli("add-query", "bug out bag", "--markets", "US,GB,AU")
     assert r.returncode == 0, r.stderr
@@ -247,8 +247,7 @@ def test_side_by_side(session, client, fake, tc, api):
 def test_side_by_side_cli(tmp_path):
     env = dict(os.environ, YTI_DATABASE_URL=f"sqlite:///{tmp_path / 's.db'}", YTI_YOUTUBE_API_KEY="")
     def cli(*a):
-        return subprocess.run([sys.executable, "-m", "backend.app.cli", *a], cwd=REPO, env=env,
-                              capture_output=True, text=True)
+        return run_cli(*a, env=env, cwd=REPO)
     assert cli("init-db").returncode == 0
     assert cli("add-query", "Notfallrucksack", "--markets", "DE,AT", "--language", "de").returncode == 0
     r = cli("compare-queries", "1", "2")

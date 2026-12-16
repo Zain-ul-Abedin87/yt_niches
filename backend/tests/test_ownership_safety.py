@@ -33,6 +33,7 @@ from backend.app.services import groups as G
 from backend.app.services.backup import BackupFailed, create_snapshot, plan_prune
 from backend.app.services.discovery import add_query
 from backend.app.services.ownership_fix import apply_ownership_fix, format_plan, plan_ownership_fix
+from backend.tests.subprocess_utf8 import run_cli
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SPZ, TSL, FUT = "UC3mTsRpmU2NX3nlN2x1ojSA", "UCjEnj2fYaflPDtcA5ZY-Rew", "UCz_Myes574ihap2wmMDd45Q"
@@ -371,8 +372,7 @@ def test_snapshot_of_a_missing_database_fails(tmp_path):
 # ================================================================== the CLI end to end
 def _cli(db: Path, bdir: Path, *args: str) -> subprocess.CompletedProcess:
     env = {**os.environ, "YTI_DATABASE_URL": _url(db), "YTI_BACKUP_DIR": str(bdir), "PYTHONPATH": str(REPO_ROOT)}
-    return subprocess.run([sys.executable, "-m", "backend.app.cli", *args], cwd=REPO_ROOT, env=env,
-                          capture_output=True, text=True, timeout=180)
+    return run_cli(*args, env=env, cwd=REPO_ROOT, timeout=180)
 
 
 def _file_db_with_owner_state(tmp_path: Path) -> Path:
