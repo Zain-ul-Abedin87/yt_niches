@@ -54,7 +54,7 @@ Day 2, daily run, Task Scheduler.
 .\scripts\validate.ps1 -SkipTests -Migrate
 ```
 
-A backup is made first; if it fails, nothing is migrated. Your database moves from `c2e4a6b8d0f1` to
+A backup is made first; if it fails, nothing is migrated. Your database moves from `d4f6a8c0e2b3` to
 `f1b3d5e7a9c2` (new tables: opportunity history, title reviews, keyword lists, channel tags; new opportunity
 columns). Nothing you stored is removed.
 

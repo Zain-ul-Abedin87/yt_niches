@@ -27,7 +27,7 @@ Every row below counts once. No weights, no estimates.
 |---|---|---|---|---|
 | 1 | Owned channels fixed: Survival Pulse Zone, The Survival Legacy, FuturesTech; never competitors (P1) | `channel_profiles.json`, ownership lock in `add-channel`, classification refuses owned IDs | VERIFIED | — |
 | 2 | Groups separate: firearms-survival vs technology unless you ask (P1) | group isolation in compare, opportunities, keyword lists, briefs, export | BUILT | live check per group |
-| 3 | Database, migrations, backup first, restore-test (P1) | `backup`, `restore-test`, migrations to `f1b3d5e7a9c2` | VERIFIED to `c2e4a6b8d0f1` | migrate to `f1b3d5e7a9c2` on your PC |
+| 3 | Database, migrations, backup first, restore-test (P1) | `backup`, `restore-test`, migrations to `f1b3d5e7a9c2` | VERIFIED to `d4f6a8c0e2b3`; rehearsal to `f1b3d5e7a9c2` on a copy passed | migrate to `f1b3d5e7a9c2` on your PC |
 | 4 | Independent niche research without an owned channel (P2) | `research workflow`, `/research-workflow`, MCP `get_research_workflow` | BUILT | — |
 | 5 | Emerging channels found by saved searches with created date, ranges (P2) | discovery + filters (language, created range, subscriber/video ranges) | BUILT | — |
 | 6 | Emerging-channel categories: newly discovered, recently created, small, recently active, verified growing, insufficient growth evidence (P2) | six categories per channel with windows you choose (page, MCP); "not set" is never "no"; "verified growing" always unavailable while derived metrics are off | BUILT | your look on real discoveries |
@@ -62,11 +62,20 @@ Every row below counts once. No weights, no estimates.
 | 35 | Backup/export/import completeness (P12) | export v3: briefs + title reviews, keyword evidence, opportunities + history, keyword lists | BUILT | dry-run import of v3 on your PC |
 | 36 | Acceptance scenarios A–H (P13) | `scripts/acceptance.py` prints A–H with the kind of proof each needs; F and H are never passed by the script | BUILT | your run; results go in `FINAL_ACCEPTANCE_REPORT.md` |
 | 37 | Docs and handover (P14) | section 15 files plus USER_GUIDE, DAILY_AUTOMATION_GUIDE, BACKUP_GUIDE, SECURITY, KNOWN_LIMITATIONS, EXTERNAL_APPROVALS_CHECKLIST, TROUBLESHOOTING, WINDOWS_PROCEDURE | BUILT | you read them; correct anything that doesn't match your PC |
-| 38 | Windows validation with zero failures | `validate.ps1` | OWNER | targeted check passed on your PC (61b654f, 29 passed); full `validate.ps1` next |
+| 38 | Windows validation with zero failures | `validate.ps1` | VERIFIED on your PC | 61b654f, 16 Dec: targeted 29 passed; full `validate.ps1` 534 passed, 1 skipped, 15 PASS, 0 FAIL |
 | 39 | Local LLM (section 17) | exists, off | DEFERRED | — |
 | 40 | RPM, revenue, demographics of other channels | refused, no public source | DEFERRED | — |
 
-## Counts after milestone 3
+## Counts after your Windows run of 61b654f
+VERIFIED 4, BUILT 29, MANUAL 2, PARTIAL 2, EXTERNAL 2, OWNER 3, DEFERRED 2. Total 40.
+
+- Built share = (4 + 29 + 2 + 2×0.5) ÷ 38 = 36 ÷ 38 = 95%.
+- Live share = 4 ÷ 36 = 11%.
+
+Row 38 became VERIFIED: your PC ran the whole suite with zero failures. This proves the code runs on
+Windows; it proves nothing yet about research results.
+
+## Counts after milestone 3 (history)
 VERIFIED 3, BUILT 29, MANUAL 2, PARTIAL 2, EXTERNAL 2, OWNER 4 (incl. row 38), DEFERRED 2. Total 40.
 
 - Built share = (3 + 29 + 2 + 2×0.5) ÷ 38 = 35 ÷ 38 = 92%.
