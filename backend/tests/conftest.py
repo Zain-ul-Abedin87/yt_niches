@@ -175,3 +175,13 @@ def _relax_owner_guard(request, monkeypatch):
         return
     from backend.app.services import channels
     monkeypatch.setattr(channels, "assert_owner_authorized", lambda *a, **k: None)
+
+
+
+# ---- OAuth token protection in tests: see backend/tests/token_helpers.py -------------------------
+@pytest.fixture(autouse=True)
+def _fake_token_protection(monkeypatch):
+    from backend.app.services.own_analytics import token_store as T
+    from backend.tests import token_helpers as H
+    monkeypatch.setattr(T, "_dpapi", H.fake_dpapi)
+    monkeypatch.setattr(T, "dpapi_available", lambda: True)

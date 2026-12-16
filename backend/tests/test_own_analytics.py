@@ -24,6 +24,7 @@ from backend.app.services.own_analytics import service as OS
 from backend.app.services.own_analytics import store as S
 from backend.app.services.own_analytics.channels import owned_channels, resolve_owned
 from backend.app.services.own_analytics.token_store import TokenStore
+from backend.tests.token_helpers import protected_test_store
 
 SPZ = "UC3mTsRpmU2NX3nlN2x1ojSA"   # Survival Pulse Zone
 TSL = "UCjEnj2fYaflPDtcA5ZY-Rew"   # The Survival Legacy
@@ -113,8 +114,7 @@ def settings(tmp_path):
 
 @pytest.fixture
 def deps(g, settings):
-    return OS.Deps(httpx.Client(transport=httpx.MockTransport(g.handler)), TokenStore(settings.own_analytics_token_dir,
-                                                                                    use_dpapi=False))
+    return OS.Deps(httpx.Client(transport=httpx.MockTransport(g.handler)), protected_test_store(settings.own_analytics_token_dir))
 
 
 def loopback(code="CODE", state_override=None, error=None):
@@ -173,7 +173,7 @@ def test_flag_off_cli_page_and_mcp(monkeypatch, tmp_path, capsys):
             assert cli.main(["own-analytics", *cmd]) == 2
             assert "disabled" in capsys.readouterr().err
         # revoke still works offline: deletes the local token, no call to Google
-        TokenStore(tmp_path / "oauth", use_dpapi=False).save(FT, {"access_token": "x", "refresh_token": "y"})
+        protected_test_store(tmp_path / "oauth").save(FT, {"access_token": "x", "refresh_token": "y"})
         assert cli.main(["own-analytics", "revoke", "--channel", "futurestech"]) == 0
         out = capsys.readouterr().out
         assert "local token deleted" in out and "no call to Google" in out
@@ -202,7 +202,9 @@ def test_authorize_stores_token_outside_db_after_identity_check(session, setting
     r = _authorize(session, settings, deps)
     assert r["channel_id"] == SPZ
     f = tmp_path / "oauth" / f"{SPZ}.json"
-    assert f.exists() and json.loads(f.read_text())["token"]["refresh_token"] == "RT-1"
+    assert f.exists() and json.loads(f.read_text())["protection"] == "dpapi"
+    assert "RT-1" not in f.read_text()  # stored protected, never as plain text
+    assert deps.store.load(SPZ)["refresh_token"] == "RT-1"
     if os.name != "nt":
         assert stat.S_IMODE(f.stat().st_mode) == 0o600
     a = S.get_auth(session, SPZ)

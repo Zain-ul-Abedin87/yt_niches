@@ -24,6 +24,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import socket
 import sqlite3
 import subprocess
@@ -32,6 +33,7 @@ import tempfile
 import time
 import urllib.error
 import urllib.request
+import xml.etree.ElementTree as ET
 from datetime import datetime
 from pathlib import Path
 
@@ -39,6 +41,47 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 PASS, FAIL, NOT_YET, INFO = "PASS", "FAIL", "NOT YET", "INFO"
+STATE_FILE = ROOT / "logs" / "validation-state.json"
+
+# Anything that looks like a credential is replaced before it is printed or saved.
+_SECRET_PATTERNS = [
+    re.compile(r"AIza[0-9A-Za-z_\-]{20,}"),                       # Google API keys
+    re.compile(r"ya29\.[0-9A-Za-z_\-.]+"),                        # OAuth access tokens
+    re.compile(r"1//[0-9A-Za-z_\-]{20,}"),                          # OAuth refresh tokens
+    re.compile(r"GOCSPX-[0-9A-Za-z_\-]+"),                          # OAuth client secrets
+    re.compile(r"(?i)((?:api[_-]?key|refresh_token|access_token|client_secret|password|token)"
+               r"[\"']?\s*[:=]\s*[\"']?)([^\s\"',}]{6,})"),
+]
+
+
+def _secret_values() -> list[str]:
+    """The configured API key itself, so it is redacted even in an unexpected format."""
+    try:
+        from backend.app.config import get_settings
+        key = get_settings().youtube_api_key or ""
+    except Exception:  # noqa: BLE001
+        key = ""
+    return [key] if len(key) >= 8 else []
+
+
+def redact(text: str) -> str:
+    for v in _secret_values():
+        text = text.replace(v, "[REDACTED]")
+    for pat in _SECRET_PATTERNS:
+        text = pat.sub(lambda m: (m.group(1) + "[REDACTED]") if m.lastindex else "[REDACTED]", text)
+    return text
+
+
+def load_state() -> dict:
+    try:
+        return json.loads(STATE_FILE.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def save_state(state: dict) -> None:
+    STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
+    STATE_FILE.write_text(json.dumps(state, indent=2), encoding="utf-8")
 
 
 class Report:
@@ -46,8 +89,10 @@ class Report:
         self.path = path
         self.lines: list[str] = []
         self.counts = {PASS: 0, FAIL: 0, NOT_YET: 0}
+        self.failed_rows: list[str] = []
 
     def say(self, text: str = "") -> None:
+        text = redact(text)
         print(text, flush=True)
         self.lines.append(text)
 
@@ -58,6 +103,8 @@ class Report:
     def row(self, status: str, name: str, detail: str = "") -> None:
         if status in self.counts:
             self.counts[status] += 1
+        if status == FAIL:
+            self.failed_rows.append(name)
         self.say(f"[{status}] {name}" + (f": {detail}" if detail else ""))
 
     def save(self) -> None:
@@ -111,6 +158,15 @@ def copy_db_readonly(src: Path, dst: Path) -> None:
         con.close()
 
 
+PENDING_REASON = "register it only after a manual daily run passes"
+
+
+def is_pending_setup(check: dict) -> bool:
+    """Setup that is expected to be missing during first validation, not a failure."""
+    return (check.get("name") == "Scheduled task" and check.get("status") in ("FAIL", "WARN")
+            and "not registered" in str(check.get("detail", "")))
+
+
 # ---- stage 1 -----------------------------------------------------------------------------------------
 def stage_setup(r: Report) -> None:
     r.stage("Stage 1. Setup (read-only)")
@@ -141,8 +197,11 @@ def stage_setup(r: Report) -> None:
     if not checks:
         r.row(FAIL, "doctor", f"exit {code}: {tail(out)}")
         return
-    fails = [c for c in checks if c.get("status") == "FAIL"]
-    warns = [c for c in checks if c.get("status") == "WARN"]
+    pending = [c for c in checks if is_pending_setup(c)]
+    fails = [c for c in checks if c.get("status") == "FAIL" and c not in pending]
+    warns = [c for c in checks if c.get("status") == "WARN" and c not in pending]
+    for c in pending:
+        r.row(NOT_YET, f"doctor: {c.get('name')}", f"{c.get('detail')} (expected now: {PENDING_REASON})")
     for c in fails:
         r.row(FAIL, f"doctor: {c.get('name')}", f"{c.get('detail')}. Fix: {c.get('fix') or '-'}")
     for c in warns:
@@ -152,15 +211,45 @@ def stage_setup(r: Report) -> None:
 
 
 # ---- stage 2 -----------------------------------------------------------------------------------------
-def stage_tests(r: Report) -> None:
+def failed_tests_from_junit(xml_path: Path) -> list[str]:
+    """Every failed or errored test, as file::name, from pytest's JUnit XML."""
+    try:
+        root = ET.parse(xml_path).getroot()
+    except (OSError, ET.ParseError):
+        return []
+    out = []
+    for case in root.iter("testcase"):
+        if case.find("failure") is not None or case.find("error") is not None:
+            cls = case.get("classname", "")
+            path = cls.replace(".", "/") + ".py" if cls else "?"
+            out.append(f"{path}::{case.get('name')}")
+    return out
+
+
+def stage_tests(r: Report, log_dir: Path, stamp: str) -> bool:
+    """Returns True when pytest passed. On failure every failed test is listed and the full
+    tracebacks go to logs\\pytest-failures-<stamp>.txt (credentials redacted)."""
     r.stage("Stage 2. Automated tests (in-memory test databases, mocked YouTube)")
-    code, out = run([python_exe(), "-m", "pytest", "-q", "-p", "no:cacheprovider"], timeout=3600)
+    with tempfile.TemporaryDirectory(prefix="yti-pytest-", ignore_cleanup_errors=True) as tmp:
+        junit = Path(tmp) / "junit.xml"
+        code, out = run([python_exe(), "-m", "pytest", "-q", "-p", "no:cacheprovider", "-rfE", "--tb=long",
+                         f"--junitxml={junit}"], timeout=3600)
+        failed = failed_tests_from_junit(junit)
     summary = next((ln for ln in reversed(out.splitlines()) if " passed" in ln or " failed" in ln), tail(out, 2))
     r.row(PASS if code == 0 else FAIL, "pytest", summary.strip(" ="))
-    if code != 0:
-        failed = [ln for ln in out.splitlines() if ln.startswith("FAILED")][:15]
-        for ln in failed:
-            r.say("    " + ln)
+    if code == 0:
+        return True
+    if not failed:  # no XML (collection error, crash): fall back to the short summary lines
+        failed = [ln.split(" ", 1)[1].split(" - ")[0] for ln in out.splitlines()
+                  if ln.startswith(("FAILED ", "ERROR "))]
+    r.say(f"    {len(failed)} failed tests (all of them):")
+    for name in failed:
+        r.say("    " + name)
+    log_dir.mkdir(parents=True, exist_ok=True)
+    diag = log_dir / f"pytest-failures-{stamp}.txt"
+    diag.write_text(redact(out), encoding="utf-8")
+    r.say(f"    Full tracebacks: {diag}")
+    return False
 
 
 # ---- stage 3 -----------------------------------------------------------------------------------------
@@ -314,6 +403,10 @@ def stage_daily(r: Report) -> None:
         return
     r.row(PASS, "Backup before the daily run", tail(out, 2))
     code, out = cli(["daily"], timeout=7200)
+    if code == 0:
+        state = load_state()
+        state["daily_run_passed"] = f"{datetime.now():%Y-%m-%d %H:%M}"
+        save_state(state)
     r.row({0: PASS, 2: FAIL, 3: NOT_YET}.get(code, FAIL), "Daily run",
           {0: "succeeded", 2: "partial (quota stop or some channels failed)",
            3: "another run was in progress"}.get(code, f"failed (exit {code})"))
@@ -321,11 +414,15 @@ def stage_daily(r: Report) -> None:
     r.row(INFO, "Today's runs", tail(out, 3))
 
 
-def stage_reminders(r: Report, args) -> None:
+def stage_reminders(r: Report, args, state: dict) -> None:
     r.stage("Still to do by hand")
-    if not args.daily_run:
-        r.row(NOT_YET, "Manual daily run", "run again with --daily-run when you're ready (uses quota)")
-    r.row(NOT_YET, "Task Scheduler", "only after a manual daily run passes: .\\scripts\\register_task.ps1")
+    if state.get("daily_run_passed"):
+        r.row(NOT_YET, "Task Scheduler", f"a manual daily run passed on {state['daily_run_passed']}; you can now "
+              "register it: .\\scripts\\register_task.ps1 -Time \"09:15\" -RetryTimes \"13:30\",\"19:00\"")
+    else:
+        if not args.daily_run:
+            r.row(NOT_YET, "Manual daily run", "run again with -DailyRun when you're ready (uses quota)")
+        r.row(NOT_YET, "Task Scheduler", "blocked until a manual daily run passes; don't register it yet")
     r.row(NOT_YET, "MCP in Claude", "ask Claude to list research groups and get one research workflow")
 
 
@@ -349,26 +446,51 @@ def main(argv: list[str] | None = None) -> int:
     r.say("Mode: " + ("read-only" if not mode else "read-only stages, then " + ", ".join(mode)))
     r.say("Mocked tests and page status codes are not live validation; stages 6-7 are the live part.")
 
+    stamp = f"{datetime.now():%Y%m%d-%H%M}"
     stage_setup(r)
     if not args.skip_tests:
-        stage_tests(r)
+        stage_tests(r, ROOT / "logs", stamp)
     with tempfile.TemporaryDirectory(prefix="yti-validate-", ignore_cleanup_errors=True) as tmp:
         env = stage_copy(r, Path(tmp))
         if env is not None:
             stage_pages(r, env)
-    if args.migrate:
+
+    # Writing or quota-using stages run only when every read-only check passed.
+    blockers = list(r.failed_rows)
+    if args.skip_tests and (args.migrate or args.live_check or args.daily_run):
+        last = load_state().get("tests_passed_commit")
+        head = run(["git", "rev-parse", "--short", "HEAD"])[1].strip()
+        if last != head:
+            blockers.append(f"pytest has not passed on this commit ({head}); run once without -SkipTests")
+    elif not args.skip_tests and not blockers:
+        state = load_state()
+        state["tests_passed_commit"] = run(["git", "rev-parse", "--short", "HEAD"])[1].strip()
+        save_state(state)
+
+    def gate(title: str) -> bool:
+        if blockers:
+            r.stage(title)
+            r.row(NOT_YET, title.split(". ", 1)[-1], "not started, because these need fixing first: "
+                  + "; ".join(blockers))
+            return False
+        return True
+
+    if args.migrate and gate("Stage 5. Back up, then migrate YOUR database"):
         stage_migrate(r)
-    if args.live_check:
+        blockers += [n for n in r.failed_rows if n not in blockers]
+    if args.live_check and gate("Stage 6. Live check"):
         stage_live(r, args.query)
-    if args.daily_run:
+    if args.daily_run and gate("Stage 7. Manual daily run"):
         stage_daily(r)
-    stage_reminders(r, args)
+    stage_reminders(r, args, load_state())
 
     c = r.counts
     r.say("")
     r.say(f"Result: {c[PASS]} PASS, {c[FAIL]} FAIL, {c[NOT_YET]} NOT YET")
+    if r.failed_rows:
+        r.say("FAIL lines: " + "; ".join(r.failed_rows))
     if out is not None:
-        r.say(f"Saved to {out} (no API key in it). Paste that file's text back.")
+        r.say(f"Saved to {out} (credentials are redacted). Paste that file's text back.")
     r.save()
     return 1 if c[FAIL] else 0
 

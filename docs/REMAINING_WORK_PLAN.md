@@ -19,6 +19,9 @@ It never writes `.env`, never resets Day 1 and never runs `--restart`.
    Read-only: setup and policy flags, pytest, restore-test of your newest backup, then on a temporary copy of
    your database a migration rehearsal, export and dry-run import, providers, the acceptance walk and every
    page. Your database, backups and `.env` are not written; no quota is used.
+   If any test fails, every failed test is listed and the full tracebacks go to
+   `logs\pytest-failures-<date>-<time>.txt`. Steps 2-4 refuse to start until this run has no FAIL line on
+   the current commit. An unregistered Task Scheduler shows as NOT YET here, not FAIL.
 2. `.\scripts\validate.ps1 -SkipTests -Migrate`
    Writes your database: a backup first, then the migration to `d4f6a8c0e2b3`, then a restore-test.
 3. `.\scripts\validate.ps1 -SkipTests -LiveCheck` (20+ hours after Day 1)

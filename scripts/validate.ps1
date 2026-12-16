@@ -44,7 +44,7 @@ if ($Latest) {
     try {
         Get-Content -Raw -Encoding UTF8 $Latest.FullName | Set-Clipboard
         Write-Host ""
-        Write-Host "The report is on your clipboard (also saved at $($Latest.FullName)). It has no API key."
+        Write-Host "The report is on your clipboard (also saved at $($Latest.FullName)). Credentials in it are redacted."
     } catch {
         Write-Host "Couldn't copy to the clipboard; open $($Latest.FullName) and copy it from there."
     }

@@ -12,7 +12,8 @@ from backend.app.models import OwnAnalyticsRow
 from backend.app.services.own_analytics import OwnAnalyticsDisabled
 from backend.app.services.own_analytics import service as OS
 from backend.app.services.own_analytics import store as S
-from backend.app.services.own_analytics.token_store import TokenStore
+from backend.app.services.own_analytics.token_store import TokenStore  # noqa: F401
+from backend.tests.token_helpers import protected_test_store
 from backend.tests.test_own_analytics import NOW, SPZ, FakeGoogle, _authorize
 from backend.tests.test_own_analytics import settings  # noqa: F401  (fixture)
 
@@ -68,7 +69,7 @@ def g():
 @pytest.fixture
 def deps(g, settings):  # noqa: F811
     return OS.Deps(httpx.Client(transport=httpx.MockTransport(g.handler)),
-                   TokenStore(settings.own_analytics_token_dir, use_dpapi=False))
+                   protected_test_store(settings.own_analytics_token_dir))
 
 
 def _report(start, created, path):
