@@ -328,6 +328,34 @@ def raw_figures(text: str) -> list[str]:
     return [m.group(0) for m in pat.finditer(text or "")] + [m.group(0) for m in label_first.finditer(text or "")]
 
 
+_PROMISE_PATTERNS = (
+    r"\b(?:will|going to|gonna)\s+(?:\w+\s+){0,2}?go\s+viral\b",
+    r"\bguarantee[sd]?\b",
+    r"\bsure[- ]fire\b",
+    r"\b(?:will|going to|gonna)\s+(?:\w+\s+){0,3}?(?:get|earn|make|bring|generate|pull|reach)\s+"
+    r"(?:\w+\s+){0,3}?(?:views?|subscribers?|subs|money|revenue|income|dollars|ad\s+revenue)\b",
+    r"\b(?:will|going to|gonna)\s+(?:\w+\s+){0,2}?(?:get|be|become)\s+monetized\b",
+)
+_NEGATION = r"\b(?:no|not|never|nothing|cannot|can't|can not|isn't|aren't|won't|don't|doesn't|without|nor)\b"
+
+
+def promises(text: str) -> list[str]:
+    """Wording that promises views, virality, money or monetization. The owner's prompt: "Do not promise
+    virality"; research can only say what the evidence shows. A negated phrase ("no guarantee", "views are not
+    guaranteed", "can't promise it will get views") is an honest caveat, not a promise."""
+    import re
+    found = []
+    for sentence in re.split(r"(?<=[.!?])\s+|\n+", text or ""):
+        if re.search(_NEGATION, sentence, re.IGNORECASE):
+            continue
+        for pat in _PROMISE_PATTERNS:
+            m = re.search(pat, sentence, re.IGNORECASE)
+            if m:
+                found.append(m.group(0))
+                break
+    return found
+
+
 KEPT_TEXT_NOTE = "it is kept beyond 30 days, so it can't quote YouTube figures"
 
 
@@ -447,6 +475,16 @@ TITLE_DETAIL_FIELDS = ("target_audience", "reason", "differentiation", "structur
 TITLE_DETAIL_REQUIRED = ("target_audience", "reason", "differentiation", "structure")
 
 
+def missing_report_sections(report: str) -> list[str]:
+    """The ten report sections (REPORT_SECTIONS) the report doesn't name. Recorded on the saved brief and shown
+    on its page; a section with no evidence should still appear, saying "not enough evidence"."""
+    from .research_brief import REPORT_SECTIONS
+    low = " ".join((report or "").lower().split())
+    def key(s):
+        return s.lower().split(" (")[0]
+    return [s for s in REPORT_SECTIONS if key(s) not in low]
+
+
 def missing_title_details(titles: list[dict]) -> list[str]:
     out = []
     for i, t in enumerate(titles, 1):
@@ -497,6 +535,12 @@ def save_brief(session: Session, group_ref, topic_ref, *, report_markdown: str, 
     if figures:
         raise WorkflowError(f"the report quotes a YouTube figure ({figures[0]}). Saved briefs are kept beyond 30 "
                             "days, so they may not hold API figures; cite the evidence ID instead.")
+    promised = promises(report + "\n" + "\n".join(
+        str(t.get(f) or "") for t in clean for f in ("title", "hook", "angle", "why_this_channel")
+        + TITLE_DETAIL_FIELDS))
+    if promised:
+        raise WorkflowError(f"the brief makes a promise research can't back ({promised[0]!r}). Say what the "
+                            "evidence shows instead; results, views, virality and money are never guaranteed.")
     grp = G.get_group(session, brief["context"]["group"])
     target = None
     if target_channel:
@@ -511,7 +555,8 @@ def save_brief(session: Session, group_ref, topic_ref, *, report_markdown: str, 
                 "collected_at": evidence[i]["collected_at"], "key": evidence[i]["key"]}
             for i in sorted(cited) if i in evidence}
     check = {"warnings": warnings, "expired": False, "checked_at": iso(now), "factually_verified": False,
-             "verification_note": NOT_VERIFIED, "missing_title_details": missing_title_details(clean)}
+             "verification_note": NOT_VERIFIED, "missing_title_details": missing_title_details(clean),
+             "missing_report_sections": missing_report_sections(report)}
     sb = SavedBrief(topic_id=brief["topic"]["id"], group_id=grp.id, topic_title=brief["topic"]["title"],
                     target_channel_id=target, report_markdown=report, titles_json=json.dumps(clean),
                     evidence_json=json.dumps(kept), status="draft", created_by=created_by,
@@ -591,6 +636,7 @@ def brief_dict(sb: SavedBrief) -> dict:
             "report_markdown": sb.report_markdown,
             "complete": bool(sb.complete) if sb.complete is not None else True,
             "details_complete": not json.loads(sb.evidence_check_json or "{}").get("missing_title_details"),
+            "sections_complete": not json.loads(sb.evidence_check_json or "{}").get("missing_report_sections"),
             "title_reviews": title_reviews(sb),
             "insufficient_evidence_reason": sb.insufficient_evidence_reason,
             "evidence_fingerprint": sb.evidence_fingerprint,

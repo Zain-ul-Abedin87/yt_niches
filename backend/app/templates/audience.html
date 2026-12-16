@@ -2,14 +2,16 @@
 {% block title %}Audience Intelligence{% endblock %}{% block body %}
 {% call page_head("Audience questions", help) %}{% endcall %}
 <p class="muted">Comments containing a question mark, word for word, from videos you fetched comments for on a topic or channel page. Grouped by research group, then channel, then video. Identical text on the same video is shown once. Commenter names are never stored; nothing is counted, scored or summarised. Kept 30 days.</p>
+<p class="muted">{% if unmatched %}Showing only questions that no upload of yours in the same group shares words with. <a href="/audience">Show all questions</a>{% else %}<a href="/audience?unmatched=1">Show only questions none of your uploads share words with</a>{% endif %} (word match only: an upload may answer a question in other words, and this says nothing about other channels).</p>
 {% if not questions_on %}<p class="msg warn">Switched off (YTI_AUDIENCE_QUESTIONS_ENABLED=false).</p>{% endif %}
-{% for sec in sections %}<section class="panel"><div class="panel-h">{{ icon('message') }}<h2>{{ sec.heading }}</h2></div>
+{% for sec in sections %}{% set m = matches.get(sec.group.id) if sec.group else None %}<section class="panel"><div class="panel-h">{{ icon('message') }}<h2>{{ sec.heading }}</h2></div>
 {% for ch, vqs in sec.channels %}<div class="panel-b"><h3 class="cell-ch">{{ avatar(ch, 'sm') }}<a href="/channels/{{ ch.id }}">{{ ch.title }}</a></h3>
 {% for vq in vqs %}{% set f = vq.fetch %}<h4><a href="https://www.youtube.com/watch?v={{ vq.youtube_video_id }}" rel="noopener">{{ vq.video.title }}</a> <span class="muted">comments fetched {{ dt(f.fetched_at) }}</span></h4>
 {% if f.outcome == "disabled" %}<p class="muted">Comments are disabled on this video.</p>
 {% elif f.outcome != "ok" %}<p class="muted">Couldn't fetch comments: {{ f.error or f.outcome }}</p>
-{% elif vq.questions %}<ul class="questions">{% for c in vq.questions %}<li><div class="qtext">{{ c.text }}</div>
-<span class="muted">posted {{ dt(c.published_at) }} · <a href="{{ comment_link(c.youtube_video_id, c.youtube_comment_id) }}" rel="noopener">source on YouTube</a></span></li>{% endfor %}</ul>
+{% elif vq.questions %}<ul class="questions">{% for c in vq.questions %}{% set hits = m.get(c) if m is not none else none %}{% if not (unmatched and (hits is none or hits)) %}<li><div class="qtext">{{ c.text }}</div>
+<span class="muted">posted {{ dt(c.published_at) }} · <a href="{{ comment_link(c.youtube_video_id, c.youtube_comment_id) }}" rel="noopener">source on YouTube</a></span>
+{% if hits is not none %}<div class="muted">{% if hits %}Your upload shares its words (word match only): {% for v in hits %}<a href="https://www.youtube.com/watch?v={{ v.youtube_video_id }}" rel="noopener">{{ v.title }}</a>{% if not loop.last %}; {% endif %}{% endfor %}{% else %}No upload of yours in this group shares its words (word match only).{% endif %}</div>{% endif %}</li>{% endif %}{% endfor %}</ul>
 {% else %}<p class="muted">No questions in the fetched comments.</p>{% endif %}{% endfor %}</div>
 {% else %}<div class="panel-b">{{ empty("Nothing fetched for " ~ sec.heading ~ " yet.", "Open a topic or channel page and press \"Fetch comments\".") }}</div>{% endfor %}
 </section>{% endfor %}

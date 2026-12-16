@@ -17,6 +17,9 @@ and the owner steps in `REMAINING_WORK_PLAN.md` are kept; this file is the requi
 ## Scoring method (section E)
 Every row below counts once. No weights, no estimates.
 - *Built share* = (VERIFIED + BUILT + MANUAL) ÷ (all rows − DEFERRED). PARTIAL counts 0.5.
+- Mapping to the 16 Dec (b) prompt's classes: VERIFIED = complete and tested (live); BUILT and MANUAL =
+  implemented, verified only by automated mocked tests; PARTIAL = partial; NOT BUILT = missing;
+  EXTERNAL = blocked externally; OWNER and DEFERRED = deferred or waiting on you.
 - *Live share* = VERIFIED ÷ (all rows − DEFERRED − EXTERNAL).
 - Adding tests or fixing defects does not change either share; only a row changing status does.
 - Final acceptance (section 13) is a separate yes/no per scenario A–H, never a percentage.
@@ -40,7 +43,7 @@ Every row below counts once. No weights, no estimates.
 | 13 | Markets US, UK, CA, AU, NZ, IE, DE, AT, CH (P4) | market list | BUILT | — |
 | 14 | Search volume, difficulty (P4) | not built; you may record what a tool showed, with source | EXTERNAL | Google Ads API Basic |
 | 15 | Trends with evidence (P4) | manual Trends readings with source | MANUAL | Trends API alpha |
-| 16 | Provider status: configured, authorized, connected, last verified call, observed/estimated/relative/unavailable (P4) | configured / authorized / connection / last verified call / data kind, source, markets, limits; your own recorded readings shown apart | BUILT | your PC shows real call dates |
+| 16 | Provider status: configured, authorized, connected, last verified call, observed/estimated/relative/unavailable (P4) | configured / authorized / connection / last verified call / data kind, source, markets, limits; your own recorded readings shown apart; each Google connector's state and the reason it is off (page, CLI, MCP) | BUILT | your PC shows real call dates |
 | 17 | Audience problems with source links; a question mark is not proof (P5) | owner-recorded problems, Claude can't record | MANUAL | — |
 | 18 | Viewer questions from comments (P5) | switch, off by default | BUILT | — |
 | 19 | Opportunities with 12 parts (P6) | milestone 1: audience, intent, gap, angle, market relevance, limitations, evidence, brief link | BUILT | — |
@@ -54,7 +57,7 @@ Every row below counts once. No weights, no estimates.
 | 27 | Job statuses success / partial / failed / skipped (P9) | succeeded / partial / failed / skipped (skipped runs recorded with the reason, never counted toward the 3-a-day limit) | BUILT | your manual daily run |
 | 28 | Daily report (P9) | "Daily run report" with all 12 sections, saved with each run, shown on Research Reports; next actions only from failures and missing evidence | BUILT | your manual daily run |
 | 29 | Task Scheduler commands only, never registered by Claude (P9) | `register_task.ps1` | OWNER | after manual daily run passes |
-| 30 | Dashboard pages, empty states, help per page (P10) | 25 pages with help | BUILT | browser look on your PC |
+| 30 | Dashboard pages, empty states, help per page (P10) | 26 pages with help (topic comparison added 16 Dec) | BUILT | browser look on your PC |
 | 31 | Functional browser tests (P10) | status-code checks only; no browser in the cloud | PARTIAL | Playwright tests if a browser can run here |
 | 32 | Security: no keys/tokens exposed, MCP writes off by default, raw figures refused (P11) | `_writes_allowed`, `raw_figures`, redaction in logs | BUILT | — |
 | 33 | Google derived-metrics application prepared, never submitted (P11) | `GOOGLE_DERIVED_METRICS_APPLICATION.md` | OWNER | you fill blanks and submit |
@@ -63,10 +66,51 @@ Every row below counts once. No weights, no estimates.
 | 36 | Acceptance scenarios A–H (P13) | `scripts/acceptance.py` prints A–H with the kind of proof each needs; F and H are never passed by the script | BUILT | your run; results go in `FINAL_ACCEPTANCE_REPORT.md` |
 | 37 | Docs and handover (P14) | section 15 files plus USER_GUIDE, DAILY_AUTOMATION_GUIDE, BACKUP_GUIDE, SECURITY, KNOWN_LIMITATIONS, EXTERNAL_APPROVALS_CHECKLIST, TROUBLESHOOTING, WINDOWS_PROCEDURE | BUILT | you read them; correct anything that doesn't match your PC |
 | 38 | Windows validation with zero failures | `validate.ps1` | VERIFIED on your PC | 61b654f, 16 Dec: targeted 29 passed; full `validate.ps1` 534 passed, 1 skipped, 15 PASS, 0 FAIL |
+| 41 | Compare two research topics of one group (original prompt) | `/topics/compare`, MCP `compare_research_topics`; refuses topics of different groups | BUILT | your look on real topics |
+| 42 | Emerging channels by sub-niche; MCP upload-recency filter (P2) | `candidate_subniche` filter on page and MCP, `uploaded_on_or_after` in MCP | BUILT | — |
+| 43 | Every MCP tool covered by a test; refused write over the real stdio transport (P7, P11) | 41 tools; a test found and fixed an owned channel listed as a reference channel | BUILT | MCP inside Claude on Windows |
+| 44 | Audience questions no upload of yours answers yet (P5) | `/audience?unmatched=1`, MCP `list_unmatched_audience_questions`; word match only, labelled so | BUILT | your look on real comments |
+| 45 | Provider-independent connector boundary for Trends and Keyword Planner (external connectors section) | `services/connectors.py`: validation, source labels, refusal of "YouTube search volume" labels; both connectors off, no endpoint calls | BUILT | access from Google, then a real connector |
+| 46 | Briefs never promise views, virality or income; all 10 report headings checked (P7, section 7) | save refuses promise sentences; missing headings listed on the brief | BUILT | — |
 | 39 | Local LLM (section 17) | exists, off | DEFERRED | — |
 | 40 | RPM, revenue, demographics of other channels | refused, no public source | DEFERRED | — |
 
-## Counts after your Windows run of 61b654f
+## Counts after the 16 Dec (b) gap audit
+The earlier "after your Windows run" counts were wrong: the table itself had BUILT 26 and PARTIAL 1, not
+BUILT 29 and PARTIAL 2, so that built share was 85.5%, not 95%. Corrected here, with rows 41–46 added
+(the gap audit found them; they were requirements of the original prompt not listed before).
+
+VERIFIED 4, BUILT 32, MANUAL 2, PARTIAL 1, EXTERNAL 2, OWNER 3, DEFERRED 2. Total 46.
+
+- Built share = (4 + 32 + 2 + 0.5) ÷ 44 = 38.5 ÷ 44 = 88%.
+- Live share = 4 ÷ 42 = 10%. It went down from 11% only because six new rows exist and none has run live.
+
+### The four separate numbers asked for on 16 Dec (b)
+1. **Implementation**: 88% (built share above).
+2. **Independent automated validation**: 38 of 44 rows (86%) have their implemented part covered by
+   automated tests that pass on Python 3.12 and 3.13 in the cloud. These tests use in-memory databases and a
+   fake YouTube API; they are not live. Row 31 (browser tests) is not covered.
+3. **Live Windows and API validation**: 10% (live share above). Only rows 1, 3, 12 (Day 1) and 38 are proven
+   by your output.
+4. **Original business vision**: 15%, scored on ten capabilities you asked the product to deliver, each counted
+   1 when proven on your real data, 0.5 when partly proven, 0 otherwise:
+
+| Capability | Proven on your data? | Score |
+|---|---|---|
+| Your three channels kept owned, never competitors | yes (acceptance on a copy of your database) | 1 |
+| Daily discovery of emerging channels per group | Day 1 only | 0.5 |
+| Competitor research per group | no | 0 |
+| Keyword demand (volume, difficulty) | blocked: Google Ads Basic access | 0 |
+| Trends with evidence | manual only; Trends API alpha not granted | 0 |
+| Verified growth of other channels | blocked: derived-metrics approval | 0 |
+| Your own channel analytics | no (sign-in not done) | 0 |
+| Audience problems from real comments | no | 0 |
+| Claude briefs with 7 titles from real evidence | no | 0 |
+| Daily automation running unattended | no (manual daily run, then Task Scheduler) | 0 |
+
+1.5 ÷ 10 = 15%. This number moves only when you run things on your PC or Google grants access.
+
+## Counts after your Windows run of 61b654f (as first written; corrected above)
 VERIFIED 4, BUILT 29, MANUAL 2, PARTIAL 2, EXTERNAL 2, OWNER 3, DEFERRED 2. Total 40.
 
 - Built share = (4 + 29 + 2 + 2×0.5) ÷ 38 = 36 ÷ 38 = 95%.

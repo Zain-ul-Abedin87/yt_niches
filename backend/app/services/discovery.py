@@ -473,7 +473,7 @@ def list_emerging(
     subscribers_min: int | None = None, subscribers_max: int | None = None, history: str | None = None,
     limit: int | None = None, offset: int = 0, videos_min: int | None = None, videos_max: int | None = None,
     hidden_subscribers: str | None = None, sort: str = "found", language: str | None = None,
-    created_on_or_before: date | None = None,
+    created_on_or_before: date | None = None, candidate_subniche: str | None = None,
 ) -> list[EmergingView]:
     """Channels that came from discovery. Filters use values the user picks; no thresholds of our own.
     Order: newest discovery first (our own record), then title.
@@ -490,6 +490,7 @@ def list_emerging(
     language: the relevanceLanguage the owner set on the search that found the channel (e.g. "de"). It says
     which language the search asked for, not the channel's language, which YouTube does not report.
     created_on_or_before: with created_on_or_after, YouTube's own channel creation date range.
+    candidate_subniche: the owner's own sub-niche label on the channel (set on the review form).
     sort: one of EMERGING_SORTS: "found" (our own discovery date, newest first, the default), "title",
     or "created" (YouTube's own channel creation date, newest first). Never by a YouTube count."""
     from .groups import labels_of, links_of, market_context, resolve_scope, review_stage, shown_labels
@@ -504,6 +505,8 @@ def list_emerging(
         stmt = stmt.where(Channel.niche_label == niche)
     if candidate_niche:
         stmt = stmt.where(Channel.candidate_niche == candidate_niche)
+    if candidate_subniche:
+        stmt = stmt.where(Channel.candidate_subniche == candidate_subniche)
     if classification:
         stmt = stmt.where(Channel.classification == classification)
     if created_on_or_after:

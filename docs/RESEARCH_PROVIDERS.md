@@ -112,6 +112,14 @@ vidIQ is only used through Claude's vidIQ connector, one request at a time, afte
 credits. This app never calls vidIQ and never stores vidIQ figures in your database. Its scores are vidIQ's
 own estimates, not YouTube or Google data.
 
+## Connector boundary in the code
+`backend/app/services/connectors.py` defines what a Trends or Keyword Planner connector must hand back: the
+provider, the phrase, a two-letter market, the date, the value exactly as the provider shows it, an https
+source link and the kind of figure (relative for Trends, estimated for Keyword Planner). Readings that call
+themselves "YouTube search volume" are refused. Both connectors are registered as off, with the reason
+("no access ..."), and make no network calls; the Keywords page, `cli providers` and MCP `get_provider_status`
+show that reason. A real connector gets written only after Google grants access, against the documented API.
+
 ## What stays off regardless
 
 - Derived metrics (growth, averages, ratios): `YTI_DERIVED_METRICS_APPROVED=false` until Google approves.

@@ -247,7 +247,7 @@ def questions_by_group(session: Session, group=None) -> list[GroupAudience]:
     """Stored audience questions, kept apart by research group, then channel, then video.
 
     A video belongs to the groups its channel is linked to (owned, competitor, reference or
-    research). Videos of channels in no group go under "Not in any research group" when all
+    research) and to the groups of the saved searches that found it. Videos in no group go under "Not in any research group" when all
     research is shown. Identical question text on the same video is listed once.
     """
     from . import groups as G
@@ -257,14 +257,56 @@ def questions_by_group(session: Session, group=None) -> list[GroupAudience]:
     for vq in rows:
         vq.questions = _dedupe(vq.questions)
     links = G.links_of(session, {vq.video.channel_id for vq in rows})
+    from ..models import DiscoveryHit, DiscoveryQuery
+    found_in: dict[str, set[int]] = {}
+    if rows:
+        for vid, gid in session.execute(select(DiscoveryHit.youtube_video_id, DiscoveryQuery.group_id).join(
+                DiscoveryQuery, DiscoveryHit.query_id == DiscoveryQuery.id).where(
+                DiscoveryHit.youtube_video_id.in_([vq.youtube_video_id for vq in rows]))):
+            if gid is not None:
+                found_in.setdefault(vid, set()).add(gid)
     out = []
     for heading, g in G.scope_sections(session, group):
         by_channel: dict[int, list[VideoQuestions]] = {}
         for vq in rows:
             ls = links.get(vq.video.channel_id, [])
-            if (g is None and not ls) or (g is not None and any(l.group_id == g.id for l in ls)):
+            gids = {l.group_id for l in ls} | found_in.get(vq.youtube_video_id, set())
+            if (g is None and not gids) or (g is not None and g.id in gids):
                 by_channel.setdefault(vq.video.channel_id, []).append(vq)
         chans = [(vq_list[0].video.channel, vq_list) for vq_list in by_channel.values()]
         chans.sort(key=lambda t: (t[0].title or "").lower())
         out.append(GroupAudience(heading, g, chans))
+    return out
+
+
+MIN_SHARED_WORDS = 2   # a question "shares words" with an upload when at least this many content words match
+
+
+def question_upload_matches(session: Session, group) -> dict | None:
+    """For each stored question in `group`: the owner's stored uploads in the SAME group whose title shares at
+    least MIN_SHARED_WORDS content words with it (all of them when the question has fewer). An empty list means
+    no upload of the owner's in this group shares its words. This is a word match only: an upload may answer the
+    question in other words, and nothing here says the question is unanswered on YouTube. None when there is no
+    group (all research) or no owned upload is stored for the group, because then nothing can be compared."""
+    from . import groups as G
+    from .research_workflow import _words
+    if group is None:
+        return None
+    owned = [c.id for c in G.owned_channels(session, group)]
+    if not owned:
+        return None
+    uploads = [(v, _words(v.title or "")) for v in session.scalars(
+        select(Video).where(Video.channel_id.in_(owned)).order_by(Video.published_at.desc()))]
+    if not uploads:
+        return None
+    out = {}
+    for sec in questions_by_group(session, group):
+        if sec.group is None or sec.group.id != group.id:
+            continue
+        for _ch, vqs in sec.channels:
+            for vq in vqs:
+                for q in vq.questions:
+                    words = _words(q.text or "")
+                    need = min(MIN_SHARED_WORDS, len(words))
+                    out[q] = [v for v, vw in uploads if need and len(words & vw) >= need][:3]
     return out

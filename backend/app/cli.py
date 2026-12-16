@@ -1193,6 +1193,9 @@ def _phase_a_dispatch(args, settings, db_path) -> int:
             if p["key"] == "youtube_analytics_own":
                 extra = (f"\n    flag on: {p.get('enabled')}; channels authorized and verified: "
                          f"{p.get('authorized_channels')}/{p.get('owned_channels')}")
+            con = p.get("connector")
+            if con:
+                extra += f"\n    connector: {'can run' if con['can_run'] else 'off'} ({con['reason']})"
             rec = p.get("recorded_by_you")
             if rec:
                 extra += f"\n    recorded by you: {rec['rows']} rows, latest {rec['latest_reading'] or 'none'}"

@@ -23,8 +23,11 @@ column says so.
   migration rehearsal on a copy, export v2, dry-run import, 24 pages, database unchanged all PASS. pytest went
   from 22 failed (6830138) to 1 failed (5dcf255, a test-helper encoding issue fixed after it). Zero failures
   on Windows: **not yet shown**. The table in REMAINING_WORK_PLAN.md section 2 has each run.
-- Live check Day 1: run on your PC earlier (you asked to keep its state). **Day 2: not run.**
-- **Not run yet:** pytest on the newest commit with zero failures, migration to `f1b3d5e7a9c2`, the manual daily run, Task
+- 16 Dec, 61b654f: full `validate.ps1` 534 passed, 1 skipped, 0 failed; `-SkipTests -Migrate` moved your
+  database to `f1b3d5e7a9c2` after a backup, restore-test PASS. `-SkipTests -LiveCheck` gave 14 PASS, 1 FAIL
+  (check timing, fixed in b4fdc6a; rerun after midnight).
+- Live check Day 1: run on your PC earlier (you asked to keep its state). **Day 2: not passed yet.**
+- **Not run yet:** pytest on the newest commit, the manual daily run, Task
   Scheduler, MCP inside Claude on Windows, a look at the pages in your browser, own-analytics sign-in.
 
 ## Matrix
@@ -32,7 +35,7 @@ column says so.
 | Capability | Built | Manual | Automated | Blocked outside | Live on your PC |
 |---|---|---|---|---|---|
 | Own channels: profile, uploads, raw figures, 30-day retention | yes | profile text | daily collection | — | Day 1 only |
-| Ownership lock (only your 3 channels can be owned, never competitors) | yes | — | — | — | no (mocked tests only) |
+| Ownership lock (only your 3 channels can be owned, never competitors) | yes | — | — | — | yes: acceptance on a copy of your database found your three channels owned and none listed as a competitor (16 Dec) |
 | Research groups kept apart (firearms-survival, technology) | yes | links with a reason | — | — | acceptance ran per group on a copy |
 | Competitor research per group (compare, uploads, review history) | yes | you classify a channel as competitor | uploads collected daily | — | no |
 | Emerging channels (created date, subscriber and video ranges, hidden counts) | yes | review labels | found by your saved searches | — | no |

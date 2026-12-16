@@ -1,0 +1,19 @@
+{% extends "base.html" %}{% from "_macros.html" import dt %}{% from "_ui.html" import icon, page_head %}
+{% block title %}Compare topics{% endblock %}{% block body %}
+{% call page_head("Compare two topics", help, ("/topics", "Topic Research")) %}{% endcall %}
+<form method="get" action="/topics/compare" class="filters">
+<label>Topic <select name="a">{% for t in topics %}<option value="{{ t.id }}" {{ 'selected' if t.id == a_id else '' }}>{{ t.title }}{% if t.group %} ({{ t.group.name }}){% endif %}</option>{% endfor %}</select></label>
+<label>with <select name="b">{% for t in topics %}<option value="{{ t.id }}" {{ 'selected' if t.id == b_id else '' }}>{{ t.title }}{% if t.group %} ({{ t.group.name }}){% endif %}</option>{% endfor %}</select></label>
+<button class="btn">Compare</button></form>
+<p class="muted">Only topics of the same research group are compared. Stored records only: nothing is counted, scored or ranked.</p>
+{% if error %}<p class="msg warn">{{ error }}</p>{% endif %}
+{% if cmp %}<section class="panel"><div class="panel-h">{{ icon('bulb') }}<h2>{{ cmp.group_name }}</h2></div>
+<div class="tbl"><table class="stack"><tr class="head"><th></th><th><a href="/topics/{{ cmp.a.id }}">{{ cmp.a.title }}</a></th><th><a href="/topics/{{ cmp.b.id }}">{{ cmp.b.title }}</a></th></tr>
+<tr><td>Searches</td>{% for s in (cmp.a, cmp.b) %}<td>{% for q in s.searches %}"{{ q.query }}" <span class="muted">searched {{ dt(q.last_run_at) if q.last_run_at else "not yet" }}</span>{% if q.gap %} <span class="badge warn">none of your uploads have its words</span>{% elif q.your_uploads_with_its_words %} <span class="muted">your uploads: {{ q.your_uploads_with_its_words|join("; ") }}</span>{% endif %}<br>{% else %}<span class="muted">no searches</span>{% endfor %}</td>{% endfor %}</tr>
+<tr><td>Audience problems you recorded</td>{% for s in (cmp.a, cmp.b) %}<td>{% for p in s.audience_problems %}{{ p }}<br>{% else %}<span class="muted">none recorded</span>{% endfor %}</td>{% endfor %}</tr>
+<tr><td>Opportunities</td>{% for s in (cmp.a, cmp.b) %}<td>{% for o in s.opportunities %}<a href="/opportunities/{{ o.id }}">{{ o.title }}</a> <span class="muted">{{ o.status }}</span><br>{% else %}<span class="muted">none</span>{% endfor %}</td>{% endfor %}</tr>
+<tr><td>Saved briefs</td>{% for s in (cmp.a, cmp.b) %}<td>{% for b in s.saved_briefs %}<a href="/briefs/{{ b.id }}">brief {{ b.id }}</a> <span class="muted">{{ b.status }} · {{ dt(b.created_at) }}</span><br>{% else %}<span class="muted">none</span>{% endfor %}</td>{% endfor %}</tr>
+</table></div>
+<div class="panel-b"><h3>Channels in both topics' latest search results</h3>{% for c in cmp.channels_in_both_latest_results %}<a href="{{ c.url }}" rel="noopener">{{ c.title }}</a>{% if not loop.last %}; {% endif %}{% else %}<span class="muted">none</span>{% endfor %}
+<ul class="muted">{% for l in cmp.limitations %}<li>{{ l }}</li>{% endfor %}</ul></div></section>{% endif %}
+{% endblock %}

@@ -18,6 +18,7 @@
 <label>Label <select name="label"><option value="">any</option>{% for l in review_labels %}<option value="{{ l }}" {{ 'selected' if f.label == l else '' }}>{{ label_text[l] }}</option>{% endfor %}</select></label>
 <label>Classification <select name="classification"><option value="">any</option>{% for c in classifications %}<option value="{{ c }}" {{ 'selected' if f.classification == c else '' }}>{{ labels[c] }}</option>{% endfor %}</select></label>
 <label>Candidate niche <input name="candidate" value="{{ f.candidate }}" size="12"></label>
+<label>Sub-niche <input name="subniche" value="{{ f.subniche }}" size="12"></label>
 <label>First found on/after <input type="date" name="found_after" value="{{ f.found_after }}"></label>
 <label>First found on/before <input type="date" name="found_before" value="{{ f.found_before }}"></label>
 <fieldset class="range"><legend>Subscribers (raw YouTube value)</legend>

@@ -219,8 +219,10 @@ def get_reference_channel_profile() -> dict:
     """External channels the owner classified as creative, thumbnail or inspiration references.
     Never the owner's own channels: FuturesTech is owned (technology niche), see get_channel_profile."""
     with session_scope() as s:
-        refs = s.scalars(select(Channel).where(Channel.classification.in_(
+        from .services.groups import is_owners_channel
+        refs = s.scalars(select(Channel).where(Channel.is_owned.is_(False), Channel.classification.in_(
             ("creative_reference", "thumbnail_reference", "inspiration")))).all()
+        refs = [c for c in refs if not is_owners_channel(c)]
         out = [get_channel_profile(c.youtube_channel_id) for c in refs]
     return {"channels": out}
 
@@ -273,7 +275,8 @@ def list_emerging_channels(niche: str | None = None, status: str | None = None, 
                            subscribers_min: int | None = None, subscribers_max: int | None = None,
                            videos_min: int | None = None, videos_max: int | None = None,
                            hidden_subscribers: str | None = None, history: str | None = None,
-                           candidate_niche: str | None = None, sort: str = "found",
+                           candidate_niche: str | None = None, candidate_subniche: str | None = None,
+                           uploaded_on_or_after: str | None = None, sort: str = "found",
                            discovered_within_days: int | None = None, created_within_days: int | None = None,
                            small_max_subscribers: int | None = None, active_within_days: int | None = None) -> dict:
     """Channels found by discovery, with evidence (query, position, date), the first and latest discovery
@@ -283,6 +286,8 @@ def list_emerging_channels(niche: str | None = None, status: str | None = None, 
     method: search | featured | suggestion | manual | legacy. region: a search regionCode such as US or GB.
     language: the relevanceLanguage of the search that found it (e.g. de), not the channel's own language.
     created_on_or_after / created_on_or_before: YYYY-MM-DD, YouTube's channel creation date.
+    uploaded_on_or_after: YYYY-MM-DD, only channels with a stored upload published on or after that day.
+    candidate_niche / candidate_subniche: the owner's own labels on the channel (exact match).
     subscribers_min/max, videos_min/max: ranges on the latest stored raw values (the owner's choice, no
     thresholds of ours). hidden_subscribers: include | exclude | only. history: none | single | multiple
     (how many dated observations exist; no number is derived from them). sort: found | title | created.
@@ -317,7 +322,8 @@ def list_emerging_channels(niche: str | None = None, status: str | None = None, 
                   created_on_or_before=_d(created_on_or_before, "created_on_or_before"),
                   subscribers_min=subscribers_min, subscribers_max=subscribers_max, videos_min=videos_min,
                   videos_max=videos_max, hidden_subscribers=hidden_subscribers, history=history,
-                  candidate_niche=candidate_niche, sort=sort)
+                  candidate_niche=candidate_niche, candidate_subniche=candidate_subniche,
+                  uploaded_on_or_after=_d(uploaded_on_or_after, "uploaded_on_or_after"), sort=sort)
         for name, val in (("discovered_within_days", discovered_within_days), ("created_within_days", created_within_days),
                           ("small_max_subscribers", small_max_subscribers), ("active_within_days", active_within_days)):
             if val is not None and val < 0:
@@ -680,7 +686,11 @@ def save_research_brief(group: str, topic: str, report_markdown: str, titles: li
     Every evidence ID must exist in the current get_research_brief result for this group and topic (checked
     here). target_channel: an owned channel of the SAME group (list_owned_channels). Write in your own words:
     the save is refused if the report copies a stored YouTube title, because saved briefs are kept beyond 30
-    days. Do not put view, like or subscriber figures in the report. Saved as status 'draft'."""
+    days. Do not put view, like or subscriber figures in the report. The save is also refused if the report or a
+    title promises views, virality, money or monetization ("will go viral", "guaranteed views"); honest caveats
+    such as "results are not guaranteed" are fine. Use the ten report_sections headings from the brief: any the
+    report leaves out are listed on the saved brief (evidence_check.missing_report_sections); a section with no
+    evidence should say "not enough evidence". Saved as status 'draft'."""
     _writes_allowed()
     from .services.research_workflow import brief_dict, save_brief
     st = get_settings()
@@ -900,3 +910,51 @@ def run_stdio() -> None:
 
 if __name__ == "__main__":
     run_stdio()
+
+
+@tool
+def compare_research_topics(topic_a: int, topic_b: int) -> dict:
+    """Two research topics of the SAME group side by side (ids from get_saved_research_topics): their searches with
+    the last run date and whether any of the owner's uploads in that group contain the search's words, the
+    audience problems the owner recorded, opportunities and saved briefs on each, and channels that appear in
+    both topics' latest stored search results. Stored records only; nothing is counted, scored or ranked, and no
+    demand or growth is implied. Topics of different groups are refused: never compare across groups unless the
+    owner explicitly asks for a cross-niche analysis (this tool doesn't do one)."""
+    from .services.topics import compare_topics
+    with session_scope() as s:
+        d = compare_topics(s, topic_a, topic_b)
+    for side in (d["a"], d["b"]):
+        for q in side["searches"]:
+            q["last_run_at"] = _iso(q["last_run_at"])
+        for b in side["saved_briefs"]:
+            b["created_at"] = _iso(b["created_at"])
+    return d
+
+
+@tool
+def list_unmatched_audience_questions(group: str) -> dict:
+    """Stored audience questions in ONE research group that none of the owner's stored uploads in that group share
+    at least two content words with. A word match only: an upload may answer a question in other words, and this
+    says nothing about whether other channels answered it. Question text is shared only when the owner allows
+    it (YTI_MCP_SHARE_AUDIENCE_QUESTIONS). Nothing is counted or ranked."""
+    from .services.audience import comment_link, question_upload_matches
+    st = get_settings()
+    with session_scope() as s:
+        grp = _scope(s, group)
+        if grp is None:
+            raise ValueError("group is required: a slug from list_research_groups (groups are never pooled)")
+        m = question_upload_matches(s, grp)
+        share = st.audience_questions_enabled and st.mcp_share_audience_questions
+        if m is None:
+            return {"group": grp.slug, "checked": False, "items": [],
+                    "note": "No upload of yours is stored for this group, so questions can't be compared."}
+        items = [{"text": q.text if share else None, "video_id": q.youtube_video_id,
+                  "source_url": comment_link(q.youtube_video_id, q.youtube_comment_id),
+                  "posted_at": _iso(q.published_at)} for q, hits in m.items() if not hits]
+        return {"group": grp.slug, "checked": True, "items": items,
+                "text_shared": share,
+                "note": "Word match only: none of your stored uploads in this group share two content words "
+                        "with these questions. That is not proof the question is unanswered."}
+
+
+TOOL_NAMES = TOOL_NAMES + ("compare_research_topics", "list_unmatched_audience_questions")

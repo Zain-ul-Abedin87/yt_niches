@@ -188,6 +188,8 @@ def providers_status(settings=None, session=None, now: datetime | None = None) -
         owned_total = len(owned_channels()) or owned_total
     except Exception:
         pass
+    from .connectors import connector_status
+    connectors = {c["key"]: c for c in connector_status()}
     items = []
     for p in PROVIDERS:
         d = asdict(p)
@@ -213,6 +215,8 @@ def providers_status(settings=None, session=None, now: datetime | None = None) -
                            f"{VERIFY_WITHIN_DAYS} days; it is not proof that today's API call will succeed."))
         d.update(DETAILS.get(p.key, {}))
         _add_status_columns(d, p, session)
+        if p.key in connectors:  # the provider-independent boundary; disabled until access exists
+            d["connector"] = connectors[p.key]
         items.append(d)
     return {
         "items": items,

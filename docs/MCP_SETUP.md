@@ -98,7 +98,7 @@ and Claude Code is installed.
    ```
 
    Expect `yt-intelligence: ... - √ Connected`. Inside Claude Code, `/mcp` shows the server and
-   its 16 tools.
+   its 41 tools.
 
 5. Optional, write tools: add `YTI_MCP_ALLOW_WRITES=true` to `.env`, then restart Claude Code.
 

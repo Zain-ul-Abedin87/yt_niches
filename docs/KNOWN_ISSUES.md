@@ -27,3 +27,14 @@ labelled "supported"; an opportunity could link a topic, note or evidence from t
 `audience_problem` skipped the figure check on create and import. Evidence now has to resolve to a stored record of
 the same group, refs that stop resolving drop the label to "hypothesis", and imports skip figures and drop
 other-group note links. Details: `docs/AUDIT_BUGS_ABC_2026-12-16.md`.
+
+Closed 16 Dec (mocked tests only), from the (b) gap audit:
+- `get_reference_channel_profile` (MCP) listed an owned channel when one of your channels had a reference
+  classification. It now skips owned channels; a test covers it.
+- A saved brief could promise views, virality or income in its report or titles. Saving now refuses such
+  sentences unless they deny the promise, and the brief lists any of the 10 report headings it lacks.
+- Audience questions found by a group's searches on channels not linked to the group were left out of the group.
+  They are now in the group of the search that found the video.
+
+Still open: browser tests (tracker row 31) can't run in the cloud. The word match behind "no upload of yours
+answers this question" is crude (two shared content words); treat it as a pointer, not a finding.

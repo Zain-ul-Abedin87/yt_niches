@@ -665,7 +665,8 @@ def _range(lo: str, hi: str, label: str, errors: list) -> tuple[int | None, int 
 @router.get("/emerging", response_class=HTMLResponse)
 def emerging(request: Request, niche: str = "", status: str = "", created_after: str = "",
              uploaded_after: str = "", method: str = "", region: str = "", label: str = "",
-             classification: str = "", candidate: str = "", found_after: str = "", found_before: str = "",
+             classification: str = "", candidate: str = "", subniche: str = "", found_after: str = "",
+             found_before: str = "",
              subs_min: str = "", subs_max: str = "", history: str = "", page: int = 1,
              videos_min: str = "", videos_max: str = "", hidden: str = "", sort: str = "",
              language: str = "", created_before: str = "", cat_found: str = "", cat_created: str = "",
@@ -688,6 +689,7 @@ def emerging(request: Request, niche: str = "", status: str = "", created_after:
                           created_on_or_after=_date(created_after), uploaded_on_or_after=_date(uploaded_after),
                           group=grp, method=method or None, region=region or None, label=label or None,
                           classification=classification or None, candidate_niche=candidate or None,
+                          candidate_subniche=subniche.strip() or None,
                           discovered_on_or_after=found_on_or_after, discovered_on_or_before=found_on_or_before,
                           subscribers_min=smin, subscribers_max=smax, history=history or None,
                           videos_min=vmin, videos_max=vmax, hidden_subscribers=hidden or None, sort=sort or "found",
@@ -721,7 +723,7 @@ def emerging(request: Request, niche: str = "", status: str = "", created_after:
         "quota_budget": s.daily_quota_budget,
         "views": views, "niches": niche_names(session), "f": {"niche": niche, "status": status,
         "created_after": created_after, "uploaded_after": uploaded_after, "method": method, "region": region,
-        "label": label, "classification": classification, "candidate": candidate, "found_after": found_after,
+        "label": label, "classification": classification, "candidate": candidate, "subniche": subniche, "found_after": found_after,
         "found_before": found_before, "subs_min": subs_min, "subs_max": subs_max, "history": history,
         "videos_min": videos_min, "videos_max": videos_max, "hidden": hidden, "sort": sort,
         "language": language, "created_before": created_before, "cat_found": cat_found,
@@ -794,6 +796,25 @@ def topic_gaps(request: Request, session: Session = Depends(get_session)):
     """Open topics: for each search, your stored uploads that contain all of its words (or none)."""
     grp = _scope(request, session)
     return _page(request, "topic_gaps.html", {"overview": gaps_overview(session, grp)}, session)
+
+
+@router.get("/topics/compare", response_class=HTMLResponse)
+def topics_compare(request: Request, a: int | None = None, b: int | None = None,
+                   session: Session = Depends(get_session)):
+    """Two topics of one research group side by side (stored records only)."""
+    from .services.topics import TopicError, compare_topics
+    grp = _scope(request, session)
+    stmt = select(ResearchTopic).order_by(ResearchTopic.title)
+    if grp is not None:
+        stmt = stmt.where(ResearchTopic.group_id == grp.id)
+    cmp, error = None, None
+    if a is not None and b is not None:
+        try:
+            cmp = compare_topics(session, a, b)
+        except TopicError as exc:
+            error = str(exc)
+    return _page(request, "topic_compare.html", {"topics": session.scalars(stmt).all(), "cmp": cmp,
+                                                 "error": error, "a_id": a, "b_id": b}, session)
 
 
 @router.get("/topics/{topic_id}", response_class=HTMLResponse)
@@ -1887,9 +1908,17 @@ def channel_history(request: Request, channel_id: int, session: Session = Depend
 
 @router.get("/audience", response_class=HTMLResponse)
 def audience_page(request: Request, session: Session = Depends(get_session)):
-    from .services.audience import questions_by_group
+    from .services.audience import question_upload_matches, questions_by_group
     grp = _scope(request, session)
-    return _page(request, "audience.html", {"sections": questions_by_group(session, grp),
+    sections = questions_by_group(session, grp)
+    matches = {}
+    for sec in sections:
+        if sec.group is not None:
+            m = question_upload_matches(session, sec.group)
+            if m is not None:
+                matches[sec.group.id] = m
+    return _page(request, "audience.html", {"sections": sections, "matches": matches,
+                                            "unmatched": request.query_params.get("unmatched") == "1",
                                             "comment_link": comment_link,
                                             "questions_on": get_settings().audience_questions_enabled}, session)
 

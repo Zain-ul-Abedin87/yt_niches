@@ -103,6 +103,7 @@ def test_no_invented_scores_on_redesigned_pages(tc, session):
     banned = ("opportunity score", "competition score", "viral", "outlier score", "growth rate",
               "fast-growing", "fastest growing", "search volume:", "rpm:", "best topic")
     for path in ("/", "/my-channels", "/competitors", "/emerging", "/topics", "/topics/gaps", "/audience",
+                 "/topics/compare", "/audience?unmatched=1",
                  "/reports", f"/channels/{gun.id}", "/search?q=lever", f"/compare?ids={gun.id}"):
         # the pages' own "no score / does not invent" notices are not claims
         text = "\n".join(l for l in tc.get(path).text.lower().splitlines()

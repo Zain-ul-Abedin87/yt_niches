@@ -252,3 +252,56 @@ def gaps_overview(session: Session, group=None) -> list[tuple[ResearchTopic, lis
                                        q.last_run_at))
         out.append((t, rows))
     return out
+
+
+def compare_topics(session: Session, a_id: int, b_id: int) -> dict:
+    """Two research topics of the SAME group side by side, from stored records only: their searches with the last
+    run date and whether any of the owner's uploads in that group contain the search's words, the audience
+    problems the owner recorded, opportunities and saved briefs on each topic, and the channels that appear in
+    both topics' latest stored search results. Nothing is counted, scored or ranked; topics of two groups are
+    refused (groups stay separate unless the owner asks for a cross-niche analysis)."""
+    from ..models import Opportunity, SavedBrief
+    from .research_workflow import audience_problems
+    from .video_search import latest_run_results
+    if a_id == b_id:
+        raise TopicError("Pick two different topics.")
+    ta, tb = _topic(session, a_id), _topic(session, b_id)
+    ga, gb = topic_group(session, ta), topic_group(session, tb)
+    if ga is None or gb is None:
+        raise TopicError("Both topics need a research group before they can be compared.")
+    if ga.id != gb.id:
+        raise TopicError(f"{ta.title} is in {ga.name} and {tb.title} is in {gb.name}. Topics of different research "
+                         "groups are not compared, because groups are kept separate.")
+
+    def side(t):
+        searches, channels = [], {}
+        for cov in topic_coverage(session, t):
+            searches.append({"query": cov.query.query_text, "last_run_at": cov.run_at, "search_url": cov.search_url,
+                             "your_uploads_with_its_words": [v.title for v in cov.your_uploads],
+                             "gap": cov.checked and not cov.your_uploads})
+            res = latest_run_results(session, cov.query.id)
+            for r in (res.rows if res else []):
+                if r.channel is not None:
+                    channels.setdefault(r.channel.youtube_channel_id, r.channel)
+        return {"id": t.id, "title": t.title, "status": t.status, "searches": searches,
+                "audience_problems": [n.body for n in audience_problems(session, t)],
+                "opportunities": [{"id": o.id, "title": o.title, "status": o.status} for o in session.scalars(
+                    select(Opportunity).where(Opportunity.topic_id == t.id).order_by(Opportunity.id))],
+                "saved_briefs": [{"id": b.id, "status": b.status, "created_at": b.created_at,
+                                  "complete": b.complete} for b in session.scalars(
+                    select(SavedBrief).where(SavedBrief.topic_id == t.id).order_by(SavedBrief.id))],
+                "_channels": channels}
+
+    sa, sb = side(ta), side(tb)
+    both = [sa["_channels"][k] for k in sa["_channels"] if k in sb["_channels"]]
+    del sa["_channels"], sb["_channels"]
+    return {"group": ga.slug, "group_name": ga.name, "a": sa, "b": sb,
+            "channels_in_both_latest_results": [{"title": c.title, "youtube_channel_id": c.youtube_channel_id,
+                                                 "url": f"https://www.youtube.com/channel/{c.youtube_channel_id}"}
+                                                for c in both],
+            "limitations": ["Stored records only; nothing here is counted, scored or ranked, and no demand or "
+                            "growth figure is implied.",
+                            "'gap' means none of your stored uploads in this group contain every word of the "
+                            "search; an upload may cover it in other words.",
+                            "Channels in both results come from each search's latest stored run; a newer search "
+                            "may show different channels."]}

@@ -1,6 +1,6 @@
 {% extends "base.html" %}{% from "_macros.html" import dt %}{% from "_ui.html" import icon, badge, page_head, empty %}
 {% block title %}Topic Research{% endblock %}{% block body %}
-{% call page_head("Topic Research", help) %}<a class="btn" href="/topics/gaps">{{ icon('bulb') }} Coverage of open topics</a>{% endcall %}
+{% call page_head("Topic Research", help) %}<a class="btn" href="/topics/gaps">{{ icon('bulb') }} Coverage of open topics</a> <a class="btn" href="/topics/compare">Compare two topics</a>{% endcall %}
 <p class="muted"><a href="/topics/gaps">Coverage of all open topics</a>: which searches none of your stored uploads cover yet (a plain word match). A topic stores your search, the results it returns, your notes, and research briefs built from them. The tool does not invent topics, demand or opportunity scores.</p>
 
 <details class="filters"{% if not topics %} open{% endif %}><summary>{{ icon('plus') }} New topic</summary>
