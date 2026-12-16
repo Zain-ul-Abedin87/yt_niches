@@ -861,8 +861,10 @@ def opportunities_page(request: Request, status: str = "", session: Session = De
     st = status if status in OPPORTUNITY_STATUSES else None
     items = [I.opportunity_dict(o) for o in I.list_opportunities(
         session, group=grp.slug if grp is not None else "all", status=st)]
+    from .models import SEARCH_INTENTS
     return _page(request, "opportunities.html", {"items": items, "status": st or "",
-                                                 "statuses": OPPORTUNITY_STATUSES}, session)
+                                                 "statuses": OPPORTUNITY_STATUSES, "intents": SEARCH_INTENTS,
+                                                 "form_group": grp.slug if grp is not None else ""}, session)
 
 
 @router.get("/opportunities/compare", response_class=HTMLResponse)
@@ -888,7 +890,8 @@ def opportunity_page(request: Request, opp_id: int, session: Session = Depends(g
     o = session.get(Opportunity, opp_id)
     if o is None:
         return _back("/opportunities", "Opportunity not found")
-    return _page(request, "opportunity.html", {"o": I.opportunity_dict(o),
+    from .models import SEARCH_INTENTS
+    return _page(request, "opportunity.html", {"o": I.opportunity_dict(o), "intents": SEARCH_INTENTS,
                                                "history": I.opportunity_history(session, opp_id)}, session)
 
 
@@ -916,6 +919,65 @@ def ui_opportunity_status(opp_id: int, status: str = Form(...), note: str = Form
         session.rollback()
         msg = str(exc)
     return _back("/opportunities", msg)
+
+
+OPP_FORM_TEXT = ("target_audience", "audience_problem", "competitor_coverage", "owned_coverage", "content_gap",
+                 "content_angle", "market_relevance", "evidence_limitations", "hypothesis", "recommendation")
+
+
+def _form_evidence(text: str) -> list[dict]:
+    """One reference per line: kind:ref, optionally :link (e.g. audience_question:12 or video:abc12345678)."""
+    out = []
+    for line in (text or "").splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        parts = line.split(":", 2)
+        if len(parts) < 2 or not parts[0].strip() or not parts[1].strip():
+            raise ValueError(f"evidence line {line!r}: write it as kind:ref, e.g. audience_question:12")
+        out.append({"kind": parts[0].strip(), "ref": parts[1].strip(),
+                    "source_url": parts[2].strip() if len(parts) > 2 and parts[2].strip() else None})
+    return out
+
+
+@router.post("/ui/opportunities")
+async def ui_create_opportunity(request: Request, session: Session = Depends(get_session)):
+    """The owner records an opportunity from the dashboard; the same checks as the CLI and MCP apply."""
+    from .services import intelligence as I
+    f = await request.form()
+    v = {k: _opt(str(f.get(k) or "")) for k in (*OPP_FORM_TEXT, "title", "group", "search_intent", "channel")}
+    try:
+        o = I.create_opportunity(
+            session, title=v["title"] or "", group=v["group"], topic_id=_opt_int(f.get("topic_id"), "topic"),
+            problem_note_id=_opt_int(f.get("problem_note_id"), "audience problem note"),
+            saved_brief_id=_opt_int(f.get("saved_brief_id"), "saved brief"),
+            evidence=_form_evidence(str(f.get("evidence") or "")), search_intent=v["search_intent"],
+            target_channel=v["channel"], created_by="user", **{k: v[k] for k in OPP_FORM_TEXT})
+        session.commit()
+        return _back(f"/opportunities/{o.id}", f"Saved opportunity {o.id}: {I.opportunity_support(o)['label']}")
+    except Exception as exc:
+        session.rollback()
+        return _back("/opportunities", str(exc))
+
+
+@router.post("/ui/opportunities/{opp_id}/edit")
+async def ui_edit_opportunity(request: Request, opp_id: int, session: Session = Depends(get_session)):
+    """Edit the own-words fields, search intent, brief link or evidence. Each change goes into the history."""
+    from .services import intelligence as I
+    f = await request.form()
+    fields = {k: str(f.get(k) or "") for k in ("title", *OPP_FORM_TEXT) if k in f}
+    try:
+        ev = str(f.get("evidence") or "")
+        I.update_opportunity(session, opp_id, note=_opt(str(f.get("note") or "")),
+                             evidence=_form_evidence(ev) if ev.strip() else None,
+                             search_intent=_opt(str(f.get("search_intent") or "")),
+                             saved_brief_id=_opt_int(f.get("saved_brief_id"), "saved brief"), **fields)
+        session.commit()
+        msg = f"Opportunity {opp_id} updated"
+    except Exception as exc:
+        session.rollback()
+        msg = str(exc)
+    return _back(f"/opportunities/{opp_id}", msg)
 
 
 @router.get("/research-workflow", response_class=HTMLResponse)

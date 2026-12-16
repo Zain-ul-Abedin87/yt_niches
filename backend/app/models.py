@@ -576,7 +576,8 @@ class ChannelTag(Base):
     channel_id: Mapped[int] = mapped_column(ForeignKey("channels.id", ondelete="CASCADE"), index=True)
     group_id: Mapped[int | None] = mapped_column(ForeignKey("research_groups.id", ondelete="CASCADE"), index=True)
     tag: Mapped[str] = mapped_column(String(48))
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    # nullable, as migration f1b3d5e7a9c2 created it on your database; the app always fills it
+    created_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=True)
 
 
 class ChannelLabel(Base):

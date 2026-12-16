@@ -170,6 +170,13 @@ def add_note(session: Session, body: str, *, subject_type: str = "general", subj
         raise ResearchError("a verified fact needs a source URL (primary source)")
     if subject_type != "general" and subject_id is None:
         raise ResearchError("subject_id is required for channel/video/topic notes")
+    if created_by == "mcp" or kind == "audience_problem":
+        # Claude's notes and audience problems are kept for good and feed briefs; they may not carry API figures.
+        from .research_workflow import raw_figures
+        figs = raw_figures(body)
+        if figs:
+            raise ResearchError(f"this note is kept beyond 30 days, so it can't quote YouTube figures ({figs[0]}); "
+                                "refer to the video or channel instead")
     if subject_type != "general" and session.get(_SUBJECT_MODELS[subject_type], subject_id) is None:
         raise ResearchError(f"{subject_type} {subject_id} not found")
     source_url = (source_url or "").strip() or None

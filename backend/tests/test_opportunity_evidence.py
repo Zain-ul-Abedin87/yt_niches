@@ -235,3 +235,57 @@ def test_dashboard_shows_unresolved_evidence_as_hypothesis(session, client, fake
     page = tc.get("/opportunities").text
     assert "Old fabricated row" in page and "Q999999" in page and "does not resolve" in page
     assert ">supported<" not in page
+
+
+def _tc(client, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    import backend.app.main as main
+    import backend.app.ui as ui
+    from backend.app.main import create_app
+    monkeypatch.setattr(ui, "build_client", lambda *a, **k: client)
+    monkeypatch.setattr(main, "build_client", lambda *a, **k: client)
+    tc = TestClient(create_app(run_migrations=False))
+    tc.post("/ui/privacy/accept")
+    return tc
+
+
+def test_dashboard_creates_edits_and_compares_opportunities_with_the_same_checks(session, client, fake,
+                                                                                   monkeypatch):
+    """MOCKED DATA, in-process HTTP: the Opportunities page can now create and edit, and refuses what the CLI
+    and MCP refuse (invented refs, other-group topics, figures)."""
+    from urllib.parse import unquote
+    w, t = _setup(session, client, fake)
+    session.commit()
+    tc = _tc(client, monkeypatch)
+    assert "New opportunity" in tc.get("/opportunities").text
+    base = {"title": "Budget lever scopes", "group": "firearms-survival", "audience_problem": "Which scope fits",
+            **FULL}
+    r = tc.post("/ui/opportunities", data={**base, "evidence": "audience_question:Q999999"}, follow_redirects=False)
+    assert "Q999999" in unquote(r.headers["location"]) and r.headers["location"].startswith("/opportunities?")
+    r = tc.post("/ui/opportunities", data={**base, "group": "technology", "topic_id": str(t.id),
+                                           "evidence": "video:FFFFFFFFFF1"}, follow_redirects=False)
+    assert "firearms-survival" in unquote(r.headers["location"])
+    r = tc.post("/ui/opportunities", data={**base, "content_angle": "views: 9000", "evidence": "audience_question:1"},
+                follow_redirects=False)
+    assert "figures" in unquote(r.headers["location"])
+    assert session.scalars(select(Opportunity)).all() == []
+    r = tc.post("/ui/opportunities", data={**base, "evidence": "audience_question:1\nvideo:NNNNNNNNNN1"},
+                follow_redirects=False)
+    assert r.headers["location"].startswith("/opportunities/1?") and "supported" in unquote(r.headers["location"])
+    page = tc.get("/opportunities/1").text
+    assert "Save changes" in page and "Budget lever scopes" in page
+    r = tc.post("/ui/opportunities/1/edit", data={"title": "Budget lever scopes", "content_angle": "Two tiers",
+                                                  "note": "narrowed", "evidence": "audience_question:Q999999"},
+                follow_redirects=False)
+    assert "Q999999" in unquote(r.headers["location"])
+    tc.post("/ui/opportunities/1/edit", data={"title": "Budget lever scopes", "content_angle": "Two tiers",
+                                              "note": "narrowed"})
+    session.expire_all()
+    assert session.get(Opportunity, 1).content_angle == "Two tiers"
+    assert "narrowed" in tc.get("/opportunities/1").text
+    tc.post("/ui/opportunities", data={"title": "Drone picks", "group": "technology", "evidence": "video:FFFFFFFFFF1"})
+    tc.post("/ui/opportunities", data={**base, "title": "Second idea", "evidence": "audience_question:1"})
+    assert "different research groups" in tc.get("/opportunities/compare?ids=1,2").text
+    cmp = tc.get("/opportunities/compare?ids=1,3").text
+    assert "Budget lever scopes" in cmp and "Second idea" in cmp

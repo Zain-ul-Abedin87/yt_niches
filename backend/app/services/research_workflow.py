@@ -322,7 +322,20 @@ def raw_figures(text: str) -> list[str]:
     import re
     pat = re.compile(r"\b\d[\d,.]*\s*(?:k|m|thousand|million)?\s*(?:views?|subscribers?|subs|likes?|comments?)\b",
                      re.IGNORECASE)
-    return [m.group(0) for m in pat.finditer(text or "")]
+    # the label first: "views: 12,000", "subscriber count = 3.4K"
+    label_first = re.compile(r"\b(?:views?|subscribers?|subs|likes?|comments?)(?:\s+count)?\s*[:=]\s*\d[\d,.]*"
+                             r"\s*(?:k|m|thousand|million)?\b", re.IGNORECASE)
+    return [m.group(0) for m in pat.finditer(text or "")] + [m.group(0) for m in label_first.finditer(text or "")]
+
+
+KEPT_TEXT_NOTE = "it is kept beyond 30 days, so it can't quote YouTube figures"
+
+
+def refuse_figures(text: str | None, what: str, error=None) -> None:
+    """Raise when text that is kept beyond 30 days quotes a YouTube figure."""
+    figs = raw_figures(text or "")
+    if figs:
+        raise (error or WorkflowError)(f"{what}: {KEPT_TEXT_NOTE} ({figs[0]}); cite the evidence ID instead")
 
 
 def check_evidence(clean: list[dict], evidence: dict, now: datetime) -> list[str]:
@@ -474,7 +487,8 @@ def save_brief(session: Session, group_ref, topic_ref, *, report_markdown: str, 
     clean = validate_titles(titles, evidence, allow_fewer=bool(reason))
     warnings = check_evidence(clean, evidence, now)
     blob = report.lower() + " " + " ".join(
-        " ".join(str(t.get(f) or "") for f in ("title", "hook") + TITLE_DETAIL_FIELDS).lower() for t in clean)
+        " ".join(str(t.get(f) or "") for f in ("title", "hook", "why_this_channel") + TITLE_DETAIL_FIELDS).lower()
+        for t in clean)
     copied = [t for t in _api_titles(brief) if t.lower() in blob]
     if copied:
         raise WorkflowError("the report copies a stored YouTube title word for word (" + copied[0][:80] + "). "
@@ -559,6 +573,7 @@ def review_brief(session: Session, brief_id: int, status: str, note: str | None 
     if status not in SAVED_BRIEF_STATUSES:
         raise WorkflowError(f"status must be one of {SAVED_BRIEF_STATUSES}")
     sb = get_brief(session, brief_id)
+    refuse_figures(note, "the brief's note")
     sb.status = status
     if note is not None:
         sb.owner_note = note.strip() or None
@@ -629,6 +644,7 @@ def review_title(session: Session, brief_id: int, title_index: int, *, status: s
     if status is not None:
         r.status = status
     if feedback is not None:
+        refuse_figures(feedback, "title feedback")
         r.feedback = feedback.strip() or None
     if vid:
         r.published_video_id = vid

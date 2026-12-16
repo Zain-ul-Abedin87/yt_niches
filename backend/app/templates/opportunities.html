@@ -2,6 +2,18 @@
 {% call page_head("Opportunities", help) %}{% endcall %}
 <form method="get" action="/opportunities/compare" class="inline"><input name="ids" placeholder="compare ids, e.g. 3,5"><button>Compare</button></form>
 <form method="get" class="inline"><select name="status"><option value="">any status</option>{% for s in statuses %}<option value="{{ s }}"{% if s == status %} selected{% endif %}>{{ s }}</option>{% endfor %}</select><button>Show</button></form>
+<details class="card"><summary>New opportunity</summary>
+<form method="post" action="/ui/opportunities">
+<p><label>Title <input name="title" required></label> <label>Group <input name="group" value="{{ form_group }}" placeholder="firearms-survival, technology or blank for global"></label></p>
+<p><label>Evidence, one per line as kind:ref (e.g. audience_question:12, keyword_evidence:4, video:VIDEO_ID; brief IDs like Q1 need the brief number)<br><textarea name="evidence" rows="3" required></textarea></label></p>
+<p><label>Topic # <input name="topic_id" size="5"></label> <label>Audience problem note # <input name="problem_note_id" size="5"></label> <label>Saved brief # <input name="saved_brief_id" size="5"></label> <label>Your channel <input name="channel" placeholder="optional"></label>
+<label>Search intent <select name="search_intent"><option value="">not set</option>{% for i in intents %}<option>{{ i }}</option>{% endfor %}</select></label></p>
+<p><label>Target audience <input name="target_audience"></label> <label>Audience problem <input name="audience_problem"></label></p>
+<p><label>Competitor coverage (fact) <input name="competitor_coverage"></label> <label>Your coverage (fact) <input name="owned_coverage"></label></p>
+<p><label>Potential gap <input name="content_gap"></label> <label>Angle <input name="content_angle"></label> <label>Market relevance <input name="market_relevance"></label></p>
+<p><label>Evidence limitations <input name="evidence_limitations"></label> <label>Hypothesis <input name="hypothesis"></label> <label>Next action <input name="recommendation"></label></p>
+<p class="muted">No YouTube figures (views, subscribers, likes): opportunities are kept beyond 30 days. Every evidence line must name a record stored in this group.</p>
+<button>Save opportunity</button></form></details>
 <p class="muted">Facts come from your stored records. The hypothesis and the recommendation are ideas to check, not findings. A topic missing from your channels is not proof that people want it.</p>
 {% for o in items %}<div class="card">
 <h3>#{{ o.id }} {{ o.title }} <span class="muted">({{ o.group }}, {{ o.status }}, proposed by {{ o.created_by }})</span></h3>

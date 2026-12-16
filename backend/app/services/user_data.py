@@ -860,6 +860,15 @@ def _import(session: Session, data: dict, r: ImportResult) -> None:
         if dup:
             r._bump("unchanged", "saved_briefs")
             continue
+        from .research_workflow import raw_figures as _rf
+        bfigs = _rf(" ".join([str(item.get("report_markdown") or ""), json.dumps(item.get("titles") or []),
+                              str(item.get("owner_note") or "")]
+                             + [str((t or {}).get("feedback") or "") for t in item.get("title_reviews") or []
+                                if isinstance(t, dict)]))
+        if bfigs:
+            r.warnings.append(f"{what}: not imported; it quotes YouTube figures ({bfigs[0]}), and saved briefs are "
+                              "kept beyond 30 days")
+            continue
         topic = find_topic(item.get("topic"))
         if topic is not None and g is not None and topic.group_id not in (None, g.id):
             r.warnings.append(f"{what}: its topic belongs to another group here; imported without the topic link")
@@ -932,7 +941,11 @@ def _import(session: Session, data: dict, r: ImportResult) -> None:
             topic = None
         from .intelligence import OPPORTUNITY_TEXT_FIELDS, _outside, _topic_group
         from .research_workflow import raw_figures
-        figs = raw_figures(" ".join(str(item.get(f) or "") for f in OPPORTUNITY_TEXT_FIELDS))
+        figs = raw_figures(" ".join([str(item.get(f) or "") for f in (*OPPORTUNITY_TEXT_FIELDS, "owner_note")]
+                                    + [str(h.get("note") or "") for h in item.get("history") or []
+                                       if isinstance(h, dict)]
+                                    + [str(e.get("date") or "") for e in item.get("evidence") or []
+                                       if isinstance(e, dict)]))
         if figs:
             r.warnings.append(f"{what}: not imported; it quotes YouTube figures ({figs[0]}), and opportunities are "
                               "kept beyond 30 days")

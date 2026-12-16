@@ -259,6 +259,11 @@ def _clean(text: str | None) -> str | None:
     return (text or "").strip() or None
 
 
+def _no_figures(text, what: str) -> None:
+    from .research_workflow import refuse_figures
+    refuse_figures(None if text is None else str(text), what, IntelligenceError)
+
+
 def _evidence_refs(items) -> list[dict]:
     out = []
     for e in items or []:
@@ -267,6 +272,7 @@ def _evidence_refs(items) -> list[dict]:
         kind, ref = _clean(e.get("kind")), _clean(str(e.get("ref") or ""))
         if not kind or not ref:
             raise IntelligenceError("each evidence item needs kind and ref (e.g. kind=video, ref=V2)")
+        _no_figures(e.get("date"), "an evidence date")
         out.append({"kind": kind, "ref": ref, "source_url": _url(e.get("source_url")), "date": _clean(e.get("date"))})
     return out
 
@@ -523,6 +529,7 @@ def _brief_in_group(session: Session, brief_id: int | None, grp) -> int | None:
 
 def _event(session: Session, opp: Opportunity, field: str, old, new, changed_by: str = "user",
            note: str | None = None) -> None:
+    _no_figures(note, "the change note")
     session.add(OpportunityEvent(opportunity_id=opp.id, field=field,
                                  old_value=None if old is None else str(old),
                                  new_value=None if new is None else str(new), note=_clean(note),
@@ -643,6 +650,7 @@ def set_opportunity_status(session: Session, opp_id: int, status: str, note: str
                            changed_by: str = "user") -> Opportunity:
     if status not in OPPORTUNITY_STATUSES:
         raise IntelligenceError(f"status must be one of {OPPORTUNITY_STATUSES}")
+    _no_figures(note, "the status note")
     opp = session.get(Opportunity, opp_id)
     if opp is None:
         raise IntelligenceError(f"opportunity {opp_id} not found")
@@ -900,7 +908,7 @@ def research_workflow(session: Session, phrase: str, *, group=None, region_code:
         missing.append("No saved YouTube search in this scope shares words with the phrase.")
         actions.append({"action": f"Save and run a YouTube search for \"{text}\" in scope {scope}",
                         "who": "you (the app runs it)", "cost": "100 quota units per market per run",
-                        "how": f'research_topic or: cli add-query "{text}"' + (f" --group {scope}" if grp else ""),
+                        "how": f'Searches page, or cli add-query "{text}"' + (f" --group {scope}" if grp else ""),
                         "kind": "automated discovery"})
     elif not searches_run:
         missing.append("Matching searches are saved but have never run, so nothing was discovered yet.")
@@ -921,7 +929,7 @@ def research_workflow(session: Session, phrase: str, *, group=None, region_code:
     if not topics:
         missing.append("No research topic in this scope matches the phrase, so no audience problems can be attached.")
         actions.append({"action": f"Create a research topic for \"{text}\"", "who": "you",
-                        "cost": "free", "how": "Topics page or cli topic-add", "kind": "manual research"})
+                        "cost": "free", "how": "Topics page (new topic form)", "kind": "manual research"})
     elif not problems:
         missing.append("No audience problem is recorded on the matching topics.")
         actions.append({"action": "Read comments, forums or Q&A sites and record the problems people describe, "

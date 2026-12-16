@@ -1,6 +1,16 @@
 {% extends "base.html" %}{% from "_ui.html" import page_head %}{% block title %}Opportunity history{% endblock %}{% block body %}
 {% call page_head("Opportunity #" ~ o.id ~ ": " ~ o.title, help) %}{% endcall %}
 <p><a href="/opportunities">All opportunities</a> · {{ o.group }} · {{ o.status }} · support: {{ o.support.label }}</p>
+{% for u in o.support.unresolved_evidence %}<p class="muted">{{ u.kind }} {{ u.ref }} {{ u.reason }}</p>{% endfor %}
+<details class="card"><summary>Edit</summary>
+<form method="post" action="/ui/opportunities/{{ o.id }}/edit">
+<p><label>Title <input name="title" value="{{ o.title }}"></label></p>
+{% for name, label in [("target_audience", "Target audience"), ("audience_problem", "Audience problem"), ("competitor_coverage", "Competitor coverage"), ("owned_coverage", "Your coverage"), ("content_gap", "Potential gap"), ("content_angle", "Angle"), ("market_relevance", "Market relevance"), ("evidence_limitations", "Evidence limitations"), ("hypothesis", "Hypothesis"), ("recommendation", "Next action")] %}
+<p><label>{{ label }} <input name="{{ name }}" value="{{ (o.facts[name] if name in ("competitor_coverage", "owned_coverage") else (o.potential_gap if name == "content_gap" else o[name])) or "" }}"></label></p>{% endfor %}
+<p><label>Search intent <select name="search_intent"><option value="">keep</option>{% for i in intents %}<option{% if i == o.search_intent %} selected{% endif %}>{{ i }}</option>{% endfor %}</select></label> <label>Saved brief # <input name="saved_brief_id" size="5" value="{{ o.saved_brief_id or "" }}"></label></p>
+<p><label>Replace evidence (one kind:ref per line; leave blank to keep it)<br><textarea name="evidence" rows="3"></textarea></label></p>
+<p><label>Note for the history <input name="note"></label></p>
+<button>Save changes</button></form></details>
 <table><thead><tr><th>When</th><th>What</th><th>From</th><th>To</th><th>By</th><th>Note</th></tr></thead><tbody>
 {% for e in history %}<tr><td>{{ e.changed_at }}</td><td>{{ e.field }}</td><td>{{ e.old or "" }}</td><td>{{ e.new or "" }}</td><td>{{ e.changed_by }}</td><td>{{ e.note or "" }}</td></tr>{% else %}<tr><td colspan="6" class="muted">No history recorded (opportunities saved before 16 Dec 2026 start their history at their next change).</td></tr>{% endfor %}
 </tbody></table>
