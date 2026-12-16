@@ -27,7 +27,7 @@ Every row below counts once. No weights, no estimates.
 |---|---|---|---|---|
 | 1 | Owned channels fixed: Survival Pulse Zone, The Survival Legacy, FuturesTech; never competitors (P1) | `channel_profiles.json`, ownership lock in `add-channel`, classification refuses owned IDs | VERIFIED | — |
 | 2 | Groups separate: firearms-survival vs technology unless you ask (P1) | group isolation in compare, opportunities, keyword lists, briefs, export | BUILT | live check per group |
-| 3 | Database, migrations, backup first, restore-test (P1) | `backup`, `restore-test`, migrations to `f1b3d5e7a9c2` | VERIFIED to `d4f6a8c0e2b3`; rehearsal to `f1b3d5e7a9c2` on a copy passed | migrate to `f1b3d5e7a9c2` on your PC |
+| 3 | Database, migrations, backup first, restore-test (P1) | `backup`, `restore-test`, migrations to `f1b3d5e7a9c2` | VERIFIED on your PC to `f1b3d5e7a9c2` (16 Dec 23:21, backup first, restore-test of the new backup PASS) | — |
 | 4 | Independent niche research without an owned channel (P2) | `research workflow`, `/research-workflow`, MCP `get_research_workflow` | BUILT | — |
 | 5 | Emerging channels found by saved searches with created date, ranges (P2) | discovery + filters (language, created range, subscriber/video ranges) | BUILT | — |
 | 6 | Emerging-channel categories: newly discovered, recently created, small, recently active, verified growing, insufficient growth evidence (P2) | six categories per channel with windows you choose (page, MCP); "not set" is never "no"; "verified growing" always unavailable while derived metrics are off | BUILT | your look on real discoveries |
