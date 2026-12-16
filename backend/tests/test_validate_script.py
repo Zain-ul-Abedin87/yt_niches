@@ -55,7 +55,7 @@ def test_default_run_leaves_the_database_and_backups_untouched(tmp_path):
     text = p.stdout
     assert "Mode: read-only" in text
     assert "[PASS] Migration rehearsal on the copy: Migrated the database from c2e4a6b8d0f1" in text
-    assert "[PASS] User-data export (version 2)" in text
+    assert "[PASS] User-data export (version 3)" in text
     assert "[PASS] Your database was not changed by stages 1-3" in text
     assert re.search(r"\[PASS\] \d+ pages load", text)
     assert "Stage 5" not in text and "Stage 6" not in text and "Stage 7" not in text

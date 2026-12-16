@@ -1,0 +1,16 @@
+{% extends "base.html" %}{% from "_ui.html" import page_head %}{% block title %}Keyword Lists{% endblock %}{% block body %}
+{% call page_head("Keyword Lists", help) %}{% endcall %}
+<p class="muted">Phrases and labels are yours. The app scores nothing and shows no search volume. "Evidence" counts the rows you recorded on <a href="/keyword-evidence">Keyword Evidence</a>, by source type.</p>
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
+<div class="card"><h3>Your lists</h3>
+{% for k in lists %}<p><a href="/keyword-lists?list={{ k.id }}">{{ k.name }}</a> <span class="muted">({{ k.group.slug if k.group else "global" }}{% if k.region_code %}, {{ k.region_code }}{% endif %}, {{ k.items|length }} phrases)</span></p>{% else %}<p class="muted">No keyword lists yet.</p>{% endfor %}
+<form method="post" action="/ui/keyword-lists" class="inline"><input name="name" placeholder="new list name" required><select name="group"><option value="">global</option>{% for g in group_slugs %}<option value="{{ g }}">{{ g }}</option>{% endfor %}</select><input name="market" placeholder="market, e.g. US" size="6"><input name="language" placeholder="language" size="6"><input name="note" placeholder="note"><button>Create</button></form></div>
+{% if current %}<div class="card"><h3>{{ current.name }} <span class="muted">({{ current.group }}{% if current.region_code %}, {{ current.region_code }}{% endif %})</span></h3>
+{% for cluster, items in current.clusters.items() %}<h4>{{ cluster }}</h4><table><thead><tr><th>Phrase</th><th>Kind</th><th>Intent</th><th>Source</th><th>Evidence you recorded</th><th></th></tr></thead><tbody>
+{% for i in items %}<tr><td><a href="/keyword-evidence?phrase={{ i.phrase|urlencode }}">{{ i.phrase }}</a></td><td>{{ i.kind }}</td><td>{{ i.search_intent }}</td><td>{{ i.source or "" }}</td><td>{% for t, n in i.evidence_by_source.items() %}{{ t }}: {{ n }}{% if not loop.last %}, {% endif %}{% else %}<span class="muted">none yet</span>{% endfor %}</td><td><form method="post" action="/ui/keyword-lists/{{ current.id }}/remove" class="inline"><input type="hidden" name="phrase" value="{{ i.phrase }}"><button>Remove</button></form></td></tr>{% endfor %}
+</tbody></table>{% else %}<p class="muted">No phrases yet.</p>{% endfor %}
+<form method="post" action="/ui/keyword-lists/{{ current.id }}/add"><textarea name="phrases" rows="3" placeholder="one phrase per line" required></textarea><br><select name="kind">{% for k in kinds %}<option>{{ k }}</option>{% endfor %}</select><input name="cluster" placeholder="cluster"><select name="intent">{% for k in intents %}<option>{{ k }}</option>{% endfor %}</select><input name="source" placeholder="where these came from"><button>Add</button></form>
+<form method="get" class="inline"><input type="hidden" name="list" value="{{ current.id }}"><select name="compare">{% for k in lists if k.id != current.id %}<option value="{{ k.id }}">{{ k.name }}</option>{% endfor %}</select><button>Compare with</button></form>
+{% if cmp %}<p><b>In both:</b> {{ cmp.both|join(", ") or "none" }}<br><b>Only in {{ cmp.a }}:</b> {{ cmp.only_a|join(", ") or "none" }}<br><b>Only in {{ cmp.b }}:</b> {{ cmp.only_b|join(", ") or "none" }}</p>{% endif %}
+</div>{% endif %}
+{% endblock %}

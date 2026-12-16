@@ -22,7 +22,8 @@ from sqlalchemy.orm import Session
 
 from ..models import (
     KEYWORD_SOURCE_TYPES, OPPORTUNITY_STATUSES, SEARCH_INTENTS, Channel, DiscoveryHit, DiscoveryQuery,
-    KeywordEvidence, Opportunity, ResearchNote, ResearchTopic, Video, utcnow,
+    KeywordEvidence, KeywordList, KeywordListItem, KEYWORD_KINDS, Opportunity, OpportunityEvent, ResearchNote,
+    ResearchTopic, SavedBrief, Video, utcnow,
 )
 from ..serializers import iso
 
@@ -275,7 +276,10 @@ def create_opportunity(session: Session, *, title: str, group=None, topic_id: in
                        evidence: list[dict] | None = None, competitor_coverage: str | None = None,
                        owned_coverage: str | None = None, hypothesis: str | None = None,
                        recommendation: str | None = None, target_channel: str | None = None,
-                       created_by: str = "user") -> Opportunity:
+                       created_by: str = "user", target_audience: str | None = None,
+                       search_intent: str | None = None, content_gap: str | None = None,
+                       content_angle: str | None = None, market_relevance: str | None = None,
+                       evidence_limitations: str | None = None, saved_brief_id: int | None = None) -> Opportunity:
     """Link a problem to its evidence, competitor coverage, owned coverage and a proposed video. Claude may
     propose one (status 'proposed'); only the owner moves it on. An opportunity needs at least one piece of
     evidence: a missing keyword match alone is not proof of demand."""
@@ -307,27 +311,161 @@ def create_opportunity(session: Session, *, title: str, group=None, topic_id: in
             raise IntelligenceError(f"{ch.title} is not in the {grp.slug} group")
         target = ch.youtube_channel_id
     from .research_workflow import raw_figures
+    extra = {"target_audience": target_audience, "content_gap": content_gap, "content_angle": content_angle,
+             "market_relevance": market_relevance, "evidence_limitations": evidence_limitations}
     figs = raw_figures(" ".join(filter(None, [title, competitor_coverage, owned_coverage, hypothesis,
-                                              recommendation])))
+                                              recommendation, *extra.values()])))
     if figs:
         raise IntelligenceError(f"opportunities are kept beyond 30 days, so they can't quote YouTube figures "
                                 f"({figs[0]}); cite the evidence instead")
+    intent = _intent(search_intent)
+    brief_id = _brief_in_group(session, saved_brief_id, grp)
     opp = Opportunity(group_id=grp.id if grp else None, topic_id=topic_id, problem_note_id=problem_note_id,
                       title=title, audience_problem=problem_text, evidence_json=json.dumps(refs),
                       competitor_coverage=_clean(competitor_coverage), owned_coverage=_clean(owned_coverage),
                       hypothesis=_clean(hypothesis), recommendation=_clean(recommendation),
-                      target_channel_id=target, status="proposed", created_by=created_by)
+                      target_channel_id=target, status="proposed", created_by=created_by,
+                      search_intent=intent, saved_brief_id=brief_id,
+                      **{k: _clean(v) for k, v in extra.items()})
     session.add(opp)
+    session.flush()
+    _event(session, opp, "created", None, "proposed", created_by)
+    return opp
+
+
+def _intent(value: str | None) -> str | None:
+    if value is None or not str(value).strip():
+        return None
+    v = str(value).strip().lower()
+    if v not in SEARCH_INTENTS:
+        raise IntelligenceError(f"search_intent must be one of {SEARCH_INTENTS}")
+    return v
+
+
+def _brief_in_group(session: Session, brief_id: int | None, grp) -> int | None:
+    if brief_id is None:
+        return None
+    sb = session.get(SavedBrief, brief_id)
+    if sb is None:
+        raise IntelligenceError(f"saved brief {brief_id} not found")
+    if (sb.group_id or None) != (grp.id if grp else None):
+        raise IntelligenceError("that saved brief belongs to another research group; opportunities link only "
+                                "to briefs of their own group")
+    return sb.id
+
+
+def _event(session: Session, opp: Opportunity, field: str, old, new, changed_by: str = "user",
+           note: str | None = None) -> None:
+    session.add(OpportunityEvent(opportunity_id=opp.id, field=field,
+                                 old_value=None if old is None else str(old),
+                                 new_value=None if new is None else str(new), note=_clean(note),
+                                 changed_by=changed_by))
+    session.flush()
+
+
+OPPORTUNITY_TEXT_FIELDS = ("title", "audience_problem", "target_audience", "competitor_coverage", "owned_coverage",
+                           "content_gap", "content_angle", "market_relevance", "evidence_limitations",
+                           "hypothesis", "recommendation")
+
+
+def update_opportunity(session: Session, opp_id: int, *, changed_by: str = "user", note: str | None = None,
+                       evidence: list[dict] | None = None, search_intent: str | None = None,
+                       saved_brief_id: int | None = None, **fields) -> Opportunity:
+    """Edit an opportunity's own-words fields or replace its evidence. Each change is kept in its history.
+    Claude (changed_by='mcp') may only edit opportunities that are still 'proposed'."""
+    from .research_workflow import raw_figures
+    opp = session.get(Opportunity, opp_id)
+    if opp is None:
+        raise IntelligenceError(f"opportunity {opp_id} not found")
+    if changed_by == "mcp" and opp.status != "proposed":
+        raise IntelligenceError("Claude can only edit opportunities that are still proposed; this one has been "
+                                "reviewed by the owner")
+    unknown = set(fields) - set(OPPORTUNITY_TEXT_FIELDS)
+    if unknown:
+        raise IntelligenceError(f"unknown fields: {', '.join(sorted(unknown))}")
+    figs = raw_figures(" ".join(str(v) for v in fields.values() if v))
+    if figs:
+        raise IntelligenceError(f"opportunities can't quote YouTube figures ({figs[0]}); cite the evidence instead")
+    for name, value in fields.items():
+        new = _clean(value)
+        if name == "title" and not new:
+            raise IntelligenceError("title is empty")
+        if new != getattr(opp, name):
+            _event(session, opp, name, getattr(opp, name), new, changed_by, note)
+            setattr(opp, name, new)
+    if search_intent is not None:
+        intent = _intent(search_intent)
+        if intent != opp.search_intent:
+            _event(session, opp, "search_intent", opp.search_intent, intent, changed_by, note)
+            opp.search_intent = intent
+    if saved_brief_id is not None:
+        bid = _brief_in_group(session, saved_brief_id, opp.group)
+        if bid != opp.saved_brief_id:
+            _event(session, opp, "saved_brief", opp.saved_brief_id, bid, changed_by, note)
+            opp.saved_brief_id = bid
+    if evidence is not None:
+        refs = _evidence_refs(evidence)
+        if not refs:
+            raise IntelligenceError("an opportunity needs at least one evidence reference")
+        if all(r["kind"] in ("gap", "word_match_gap", "search") for r in refs):
+            raise IntelligenceError("gap checks and search definitions alone don't show demand")
+        new = json.dumps(refs)
+        if new != opp.evidence_json:
+            _event(session, opp, "evidence", len(json.loads(opp.evidence_json or "[]")), len(refs), changed_by,
+                   note or "evidence updated")
+            opp.evidence_json = new
+    opp.updated_at = utcnow()
     session.flush()
     return opp
 
 
-def set_opportunity_status(session: Session, opp_id: int, status: str, note: str | None = None) -> Opportunity:
+def opportunity_history(session: Session, opp_id: int) -> list[dict]:
+    rows = session.scalars(select(OpportunityEvent).where(OpportunityEvent.opportunity_id == opp_id)
+                           .order_by(OpportunityEvent.changed_at, OpportunityEvent.id))
+    return [{"field": e.field, "old": e.old_value, "new": e.new_value, "note": e.note,
+             "changed_by": e.changed_by, "changed_at": iso(e.changed_at)} for e in rows]
+
+
+# Evidence kinds that show the audience itself (not only what creators published).
+INDEPENDENT_EVIDENCE_KINDS = ("audience_question", "audience_problem", "question", "problem", "keyword",
+                              "keyword_evidence", "own_analytics", "comment")
+
+
+def opportunity_support(o: Opportunity) -> dict:
+    """How well the opportunity is supported, from what it cites. Not a score: a label and the reasons.
+    Competitor coverage (or its absence) alone never makes an opportunity strongly supported."""
+    refs = json.loads(o.evidence_json or "[]")
+    independent = [r for r in refs if r.get("kind") in INDEPENDENT_EVIDENCE_KINDS]
+    missing = [label for label, value in (
+        ("target audience", o.target_audience), ("audience problem", o.audience_problem),
+        ("search intent", o.search_intent), ("competitor coverage", o.competitor_coverage),
+        ("owned-channel coverage", o.owned_coverage), ("potential content gap", o.content_gap),
+        ("content angle", o.content_angle), ("market relevance", o.market_relevance),
+        ("evidence limitations", o.evidence_limitations), ("recommended next action", o.recommendation))
+        if not value]
+    if independent and not missing:
+        label = "supported"
+        reason = "cites audience evidence (questions, problems or keyword evidence) and every field is filled"
+    elif independent:
+        label = "partly supported"
+        reason = "cites audience evidence, but some fields are empty"
+    else:
+        label = "hypothesis"
+        reason = ("cites no audience evidence; what competitors cover or skip does not show that viewers want "
+                  "it")
+    return {"label": label, "reason": reason, "independent_evidence": len(independent),
+            "missing_fields": missing}
+
+
+def set_opportunity_status(session: Session, opp_id: int, status: str, note: str | None = None,
+                           changed_by: str = "user") -> Opportunity:
     if status not in OPPORTUNITY_STATUSES:
         raise IntelligenceError(f"status must be one of {OPPORTUNITY_STATUSES}")
     opp = session.get(Opportunity, opp_id)
     if opp is None:
         raise IntelligenceError(f"opportunity {opp_id} not found")
+    if opp.status != status:
+        _event(session, opp, "status", opp.status, status, changed_by, note)
     opp.status = status
     if note is not None:
         opp.owner_note = _clean(note)
@@ -343,7 +481,31 @@ def opportunity_dict(o: Opportunity) -> dict:
             "audience_problem": o.audience_problem,
             "facts": {"evidence": json.loads(o.evidence_json or "[]"),
                       "competitor_coverage": o.competitor_coverage, "owned_coverage": o.owned_coverage},
-            "hypothesis": o.hypothesis, "recommendation": o.recommendation, "owner_note": o.owner_note}
+            "target_audience": o.target_audience, "search_intent": o.search_intent,
+            "potential_gap": o.content_gap, "content_angle": o.content_angle,
+            "market_relevance": o.market_relevance, "evidence_limitations": o.evidence_limitations,
+            "saved_brief_id": o.saved_brief_id,
+            "hypothesis": o.hypothesis, "recommendation": o.recommendation, "owner_note": o.owner_note,
+            "support": opportunity_support(o),
+            "note": "Facts are what the cited sources show. The gap, hypothesis and recommendation are proposals, "
+                    "not proof of demand, views or revenue."}
+
+
+def compare_opportunities(session: Session, ids: list[int]) -> dict:
+    """Side by side, same research group only (no cross-niche comparison without the owner asking)."""
+    if not 2 <= len(ids) <= 6:
+        raise IntelligenceError("compare 2 to 6 opportunities")
+    opps = []
+    for i in ids:
+        o = session.get(Opportunity, i)
+        if o is None:
+            raise IntelligenceError(f"opportunity {i} not found")
+        opps.append(o)
+    if len({o.group_id for o in opps}) > 1:
+        raise IntelligenceError("these opportunities belong to different research groups; compare within one "
+                                "group")
+    return {"group": opps[0].group.slug if opps[0].group else "global",
+            "opportunities": [opportunity_dict(o) for o in opps]}
 
 
 def list_opportunities(session: Session, *, group=None, status: str | None = None) -> list[Opportunity]:
@@ -625,3 +787,131 @@ def research_workflow(session: Session, phrase: str, *, group=None, region_code:
             "The research expert (Claude) can only use what is listed here and the links' current pages; it "
             "can't verify a claim just because an evidence ID exists."],
     }
+
+
+# ---- saved keyword lists (master execution prompt, Phase 4) ----------------------------------------------------
+# The owner's own phrases with the owner's own labels (kind, cluster, intent). Nothing here is scored or
+# generated from YouTube API text: suggestions come from the owner, Claude in its own words, or a named source
+# the owner read. A list says nothing about demand by itself; demand evidence lives in keyword_evidence.
+def create_keyword_list(session: Session, name: str, *, group=None, region_code: str | None = None,
+                        language: str | None = None, note: str | None = None) -> KeywordList:
+    name = " ".join((name or "").split())
+    if not name:
+        raise IntelligenceError("list name is empty")
+    if session.scalar(select(KeywordList).where(KeywordList.name == name)) is not None:
+        raise IntelligenceError(f"a keyword list called {name!r} already exists")
+    grp = _group(session, group)
+    kl = KeywordList(name=name, group_id=grp.id if grp else None,
+                     region_code=(region_code or "").strip().upper() or None,
+                     language=(language or "").strip().lower() or None, note=_clean(note))
+    session.add(kl)
+    session.flush()
+    return kl
+
+
+def get_keyword_list(session: Session, ref) -> KeywordList:
+    kl = None
+    if isinstance(ref, int) or str(ref).isdigit():
+        kl = session.get(KeywordList, int(ref))
+    if kl is None:
+        kl = session.scalar(select(KeywordList).where(KeywordList.name == str(ref).strip()))
+    if kl is None:
+        raise IntelligenceError(f"keyword list {ref!r} not found")
+    return kl
+
+
+def add_keywords(session: Session, list_ref, phrases: list[str], *, kind: str = "seed", cluster: str | None = None,
+                 search_intent: str = "unknown", source: str | None = None, note: str | None = None) -> dict:
+    kl = get_keyword_list(session, list_ref)
+    if kind not in KEYWORD_KINDS:
+        raise IntelligenceError(f"kind must be one of {KEYWORD_KINDS}")
+    intent = _intent(search_intent) or "unknown"
+    have = {i.phrase.lower() for i in kl.items}
+    added, skipped = [], []
+    for raw in phrases:
+        phrase = " ".join(str(raw or "").split())
+        if not phrase:
+            continue
+        if len(phrase) > 256:
+            raise IntelligenceError("a phrase is longer than 256 characters")
+        if phrase.lower() in have:
+            skipped.append(phrase)
+            continue
+        have.add(phrase.lower())
+        kl.items.append(KeywordListItem(phrase=phrase, kind=kind, cluster=_clean(cluster), search_intent=intent,
+                                        source=_clean(source), note=_clean(note)))
+        added.append(phrase)
+    session.flush()
+    return {"added": added, "already_in_list": skipped}
+
+
+def label_keyword(session: Session, list_ref, phrase: str, *, kind: str | None = None, cluster: str | None = None,
+                  search_intent: str | None = None, note: str | None = None) -> KeywordListItem:
+    kl = get_keyword_list(session, list_ref)
+    item = next((i for i in kl.items if i.phrase.lower() == " ".join(phrase.split()).lower()), None)
+    if item is None:
+        raise IntelligenceError(f"{phrase!r} is not in {kl.name!r}")
+    if kind is not None:
+        if kind not in KEYWORD_KINDS:
+            raise IntelligenceError(f"kind must be one of {KEYWORD_KINDS}")
+        item.kind = kind
+    if cluster is not None:
+        item.cluster = _clean(cluster)
+    if search_intent is not None:
+        item.search_intent = _intent(search_intent) or "unknown"
+    if note is not None:
+        item.note = _clean(note)
+    session.flush()
+    return item
+
+
+def remove_keyword(session: Session, list_ref, phrase: str) -> bool:
+    kl = get_keyword_list(session, list_ref)
+    item = next((i for i in kl.items if i.phrase.lower() == " ".join(phrase.split()).lower()), None)
+    if item is None:
+        return False
+    kl.items.remove(item)
+    session.flush()
+    return True
+
+
+def list_keyword_lists(session: Session, *, group=None) -> list[KeywordList]:
+    stmt = select(KeywordList).order_by(KeywordList.name)
+    if group is not None and str(group).lower() != "all":
+        grp = _group(session, group)
+        stmt = stmt.where(KeywordList.group_id.is_(None) if grp is None else KeywordList.group_id == grp.id)
+    return list(session.scalars(stmt))
+
+
+def keyword_list_dict(session: Session, kl: KeywordList) -> dict:
+    """The list grouped by cluster, with how much owner-recorded evidence each phrase has (a count of rows,
+    by source type; no volume or score)."""
+    ev_rows = session.scalars(select(KeywordEvidence).where(
+        KeywordEvidence.phrase.in_([i.phrase for i in kl.items]))) if kl.items else []
+    evidence: dict[str, dict[str, int]] = {}
+    for r in ev_rows:
+        if kl.group_id is not None and r.group_id not in (None, kl.group_id):
+            continue  # never count another group's evidence
+        evidence.setdefault(r.phrase.lower(), {}).setdefault(r.source_type, 0)
+        evidence[r.phrase.lower()][r.source_type] += 1
+    clusters: dict[str, list] = {}
+    for i in kl.items:
+        clusters.setdefault(i.cluster or "(no cluster)", []).append({
+            "phrase": i.phrase, "kind": i.kind, "search_intent": i.search_intent, "source": i.source,
+            "note": i.note, "evidence_by_source": evidence.get(i.phrase.lower(), {})})
+    return {"id": kl.id, "name": kl.name, "group": kl.group.slug if kl.group else "global",
+            "region_code": kl.region_code, "language": kl.language, "note": kl.note,
+            "created_at": iso(kl.created_at), "phrases": len(kl.items), "clusters": clusters,
+            "note_on_evidence": "evidence_by_source counts rows you recorded; it is not search volume. Phrases "
+                                "with no evidence are ideas to check, not proven demand."}
+
+
+def compare_keyword_lists(session: Session, a, b) -> dict:
+    la, lb = get_keyword_list(session, a), get_keyword_list(session, b)
+    if la.group_id != lb.group_id:
+        raise IntelligenceError("these lists belong to different research groups; compare within one group")
+    pa = {i.phrase.lower(): i.phrase for i in la.items}
+    pb = {i.phrase.lower(): i.phrase for i in lb.items}
+    return {"a": la.name, "b": lb.name, "both": sorted(pa[k] for k in pa.keys() & pb.keys()),
+            "only_a": sorted(pa[k] for k in pa.keys() - pb.keys()),
+            "only_b": sorted(pb[k] for k in pb.keys() - pa.keys())}

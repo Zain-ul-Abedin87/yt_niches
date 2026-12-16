@@ -1,16 +1,26 @@
 {% extends "base.html" %}{% from "_ui.html" import page_head %}{% block title %}Opportunities{% endblock %}{% block body %}
 {% call page_head("Opportunities", help) %}{% endcall %}
+<form method="get" action="/opportunities/compare" class="inline"><input name="ids" placeholder="compare ids, e.g. 3,5"><button>Compare</button></form>
 <form method="get" class="inline"><select name="status"><option value="">any status</option>{% for s in statuses %}<option value="{{ s }}"{% if s == status %} selected{% endif %}>{{ s }}</option>{% endfor %}</select><button>Show</button></form>
 <p class="muted">Facts come from your stored records. The hypothesis and the recommendation are ideas to check, not findings. A topic missing from your channels is not proof that people want it.</p>
 {% for o in items %}<div class="card">
 <h3>#{{ o.id }} {{ o.title }} <span class="muted">({{ o.group }}, {{ o.status }}, proposed by {{ o.created_by }})</span></h3>
+<p><b>Support:</b> {{ o.support.label }} <span class="muted">({{ o.support.reason }})</span>{% if o.support.missing_fields %}<br><span class="muted">Still empty: {{ o.support.missing_fields|join(", ") }}</span>{% endif %}</p>
+{% if o.target_audience %}<p><b>Target audience:</b> {{ o.target_audience }}</p>{% endif %}
 {% if o.audience_problem %}<p><b>Audience problem:</b> {{ o.audience_problem }}</p>{% endif %}
+{% if o.search_intent %}<p><b>Search intent (your label):</b> {{ o.search_intent }}</p>{% endif %}
 <p><b>Evidence (facts):</b></p><ul>{% for e in o.facts.evidence %}<li>{{ e.kind }} {{ e.ref }}{% if e.source_url %} · <a href="{{ e.source_url }}" rel="noopener noreferrer" target="_blank">source</a>{% endif %}{% if e.date %} · {{ e.date }}{% endif %}</li>{% endfor %}</ul>
 {% if o.facts.competitor_coverage %}<p><b>Competitor coverage:</b> {{ o.facts.competitor_coverage }}</p>{% endif %}
 {% if o.facts.owned_coverage %}<p><b>Your coverage:</b> {{ o.facts.owned_coverage }}</p>{% endif %}
+{% if o.potential_gap %}<p><b>Potential gap (not proof of demand):</b> {{ o.potential_gap }}</p>{% endif %}
+{% if o.content_angle %}<p><b>Proposed angle:</b> {{ o.content_angle }}</p>{% endif %}
+{% if o.market_relevance %}<p><b>Market relevance:</b> {{ o.market_relevance }}</p>{% endif %}
+{% if o.evidence_limitations %}<p><b>Evidence limitations:</b> {{ o.evidence_limitations }}</p>{% endif %}
 {% if o.hypothesis %}<p><b>Hypothesis (unchecked):</b> {{ o.hypothesis }}</p>{% endif %}
 {% if o.recommendation %}<p><b>Recommendation:</b> {{ o.recommendation }}</p>{% endif %}
 {% if o.owner_note %}<p><b>Your note:</b> {{ o.owner_note }}</p>{% endif %}
+{% if o.saved_brief_id %}<p><a href="/briefs/{{ o.saved_brief_id }}">Linked research brief #{{ o.saved_brief_id }}</a></p>{% endif %}
+<p><a href="/opportunities/{{ o.id }}">History</a></p>
 <form method="post" action="/ui/opportunities/{{ o.id }}/status" class="inline"><select name="status">{% for s in statuses %}<option value="{{ s }}"{% if s == o.status %} selected{% endif %}>{{ s }}</option>{% endfor %}</select><input name="note" placeholder="note (optional)"><button>Save</button></form>
 </div>{% else %}<p class="muted">No opportunities yet. Ask Claude to propose one from a research brief, or add one with <code>yti research opportunity-add</code>.</p>{% endfor %}
 {% endblock %}

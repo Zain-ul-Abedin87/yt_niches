@@ -26,7 +26,8 @@ from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
 from ..models import (
-    SAVED_BRIEF_STATUSES, Channel, ResearchNote, ResearchTopic, SavedBrief, Video,
+    SAVED_BRIEF_STATUSES, TITLE_REVIEW_STATUSES, Channel, ResearchNote, ResearchTopic, SavedBrief,
+    SavedTitleReview, Video,
 )
 from ..serializers import iso
 
@@ -416,10 +417,30 @@ def validate_titles(titles: list[dict], evidence: dict, *, allow_fewer: bool = F
             raise WorkflowError(f"title {i} cites only its audience problem {prob}; add at least one other "
                                 "supporting item (a video, pinned item, competitor, gap check or another "
                                 "problem or question) showing why this answer fits")
-        clean.append({"title": title, "hook": hook, "angle": angle, "why_this_channel": why or None,
-                      "audience_problem_id": prob,
-                      "evidence_ids": list(dict.fromkeys([prob] + ids))})
+        item = {"title": title, "hook": hook, "angle": angle, "why_this_channel": why or None,
+                "audience_problem_id": prob,
+                "evidence_ids": list(dict.fromkeys([prob] + ids))}
+        for field in TITLE_DETAIL_FIELDS:
+            value = " ".join(str(t.get(field) or "").split())
+            if value:
+                item[field] = value
+        clean.append(item)
     return clean
+
+
+# Master execution prompt 7.4: each title also carries these. They are accepted and stored; a brief whose titles
+# lack any of them is saved but reported as details_complete = false, with the missing fields named.
+TITLE_DETAIL_FIELDS = ("target_audience", "reason", "differentiation", "structure", "limitations")
+TITLE_DETAIL_REQUIRED = ("target_audience", "reason", "differentiation", "structure")
+
+
+def missing_title_details(titles: list[dict]) -> list[str]:
+    out = []
+    for i, t in enumerate(titles, 1):
+        gaps = [f for f in TITLE_DETAIL_REQUIRED if not t.get(f)]
+        if gaps:
+            out.append(f"title {i}: {', '.join(gaps)}")
+    return out
 
 
 def save_brief(session: Session, group_ref, topic_ref, *, report_markdown: str, titles: list[dict],
@@ -452,7 +473,8 @@ def save_brief(session: Session, group_ref, topic_ref, *, report_markdown: str, 
     evidence = _evidence_index(brief)
     clean = validate_titles(titles, evidence, allow_fewer=bool(reason))
     warnings = check_evidence(clean, evidence, now)
-    blob = report.lower() + " " + " ".join(t["title"].lower() + " " + t["hook"].lower() for t in clean)
+    blob = report.lower() + " " + " ".join(
+        " ".join(str(t.get(f) or "") for f in ("title", "hook") + TITLE_DETAIL_FIELDS).lower() for t in clean)
     copied = [t for t in _api_titles(brief) if t.lower() in blob]
     if copied:
         raise WorkflowError("the report copies a stored YouTube title word for word (" + copied[0][:80] + "). "
@@ -475,7 +497,7 @@ def save_brief(session: Session, group_ref, topic_ref, *, report_markdown: str, 
                 "collected_at": evidence[i]["collected_at"], "key": evidence[i]["key"]}
             for i in sorted(cited) if i in evidence}
     check = {"warnings": warnings, "expired": False, "checked_at": iso(now), "factually_verified": False,
-             "verification_note": NOT_VERIFIED}
+             "verification_note": NOT_VERIFIED, "missing_title_details": missing_title_details(clean)}
     sb = SavedBrief(topic_id=brief["topic"]["id"], group_id=grp.id, topic_title=brief["topic"]["title"],
                     target_channel_id=target, report_markdown=report, titles_json=json.dumps(clean),
                     evidence_json=json.dumps(kept), status="draft", created_by=created_by,
@@ -553,8 +575,65 @@ def brief_dict(sb: SavedBrief) -> dict:
             "titles": json.loads(sb.titles_json), "evidence": json.loads(sb.evidence_json),
             "report_markdown": sb.report_markdown,
             "complete": bool(sb.complete) if sb.complete is not None else True,
+            "details_complete": not json.loads(sb.evidence_check_json or "{}").get("missing_title_details"),
+            "title_reviews": title_reviews(sb),
             "insufficient_evidence_reason": sb.insufficient_evidence_reason,
             "evidence_fingerprint": sb.evidence_fingerprint,
             "evidence_check": json.loads(sb.evidence_check_json or '{"warnings": [], "expired": false}'),
             "note": "Evidence is kept as IDs and links only. Open the links for current YouTube data; stored "
                     "YouTube data older than 30 days has been deleted."}
+
+
+# ---- per-title review (master execution prompt 7.5) -------------------------------------------------------------
+def title_reviews(sb: SavedBrief) -> list[dict]:
+    from sqlalchemy.orm import object_session
+    session = object_session(sb)
+    n = len(json.loads(sb.titles_json or "[]"))
+    rows = {}
+    if session is not None:
+        rows = {r.title_index: r for r in session.scalars(
+            select(SavedTitleReview).where(SavedTitleReview.saved_brief_id == sb.id))}
+    out = []
+    for i in range(1, n + 1):
+        r = rows.get(i)
+        out.append({"title_index": i, "status": r.status if r else "unreviewed",
+                    "feedback": r.feedback if r else None,
+                    "published_video_id": r.published_video_id if r else None,
+                    "updated_at": iso(r.updated_at) if r else None})
+    return out
+
+
+_VIDEO_ID = __import__("re").compile(r"^[A-Za-z0-9_-]{11}$")
+
+
+def review_title(session: Session, brief_id: int, title_index: int, *, status: str | None = None,
+                 feedback: str | None = None, published_video_id: str | None = None) -> SavedTitleReview:
+    """The owner approves, rejects or marks a title idea used, adds feedback, and links the published video.
+    Owner-only (CLI and dashboard); there is no MCP tool for this."""
+    sb = get_brief(session, brief_id)
+    n = len(json.loads(sb.titles_json or "[]"))
+    if not 1 <= int(title_index) <= n:
+        raise WorkflowError(f"title_index must be 1 to {n}")
+    if status is not None and status not in TITLE_REVIEW_STATUSES:
+        raise WorkflowError(f"status must be one of {TITLE_REVIEW_STATUSES}")
+    vid = None
+    if published_video_id:
+        vid = published_video_id.strip()
+        if not _VIDEO_ID.match(vid):
+            raise WorkflowError("published_video_id must be an 11-character YouTube video ID")
+    r = session.scalar(select(SavedTitleReview).where(SavedTitleReview.saved_brief_id == sb.id,
+                                                      SavedTitleReview.title_index == int(title_index)))
+    if r is None:
+        r = SavedTitleReview(saved_brief_id=sb.id, title_index=int(title_index), status="unreviewed")
+        session.add(r)
+    if status is not None:
+        r.status = status
+    if feedback is not None:
+        r.feedback = feedback.strip() or None
+    if vid:
+        r.published_video_id = vid
+        if status is None:
+            r.status = "used"
+    r.updated_at = datetime.now(timezone.utc)
+    session.flush()
+    return r

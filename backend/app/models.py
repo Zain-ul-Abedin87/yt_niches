@@ -684,7 +684,7 @@ class KeywordEvidence(Base):
     group: Mapped[ResearchGroup | None] = relationship()
 
 
-OPPORTUNITY_STATUSES = ("proposed", "researching", "approved", "rejected", "produced")
+OPPORTUNITY_STATUSES = ("proposed", "researching", "approved", "rejected", "produced", "used")
 
 
 class Opportunity(Base):
@@ -711,5 +711,87 @@ class Opportunity(Base):
     created_by: Mapped[str] = mapped_column(String(16), default="user")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+    # Master execution prompt, Phase 6 (migration e7a9c1d3f5b7): the remaining fields of the 12-part
+    # opportunity. All are the writer's own words; none is computed by the app.
+    target_audience: Mapped[str | None] = mapped_column(Text)
+    search_intent: Mapped[str | None] = mapped_column(String(32))     # one of SEARCH_INTENTS
+    content_gap: Mapped[str | None] = mapped_column(Text)            # a POTENTIAL gap, not proven demand
+    content_angle: Mapped[str | None] = mapped_column(Text)
+    market_relevance: Mapped[str | None] = mapped_column(Text)
+    evidence_limitations: Mapped[str | None] = mapped_column(Text)
+    saved_brief_id: Mapped[int | None] = mapped_column(ForeignKey("saved_briefs.id", ondelete="SET NULL"))
 
     group: Mapped[ResearchGroup | None] = relationship()
+
+
+class OpportunityEvent(Base):
+    """History of an opportunity: status changes, evidence updates and edits. Rows are never edited."""
+
+    __tablename__ = "opportunity_events"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    opportunity_id: Mapped[int] = mapped_column(ForeignKey("opportunities.id", ondelete="CASCADE"), index=True)
+    field: Mapped[str] = mapped_column(String(32))   # created | status | evidence | <field name>
+    old_value: Mapped[str | None] = mapped_column(Text)
+    new_value: Mapped[str | None] = mapped_column(Text)
+    note: Mapped[str | None] = mapped_column(Text)
+    changed_by: Mapped[str] = mapped_column(String(16), default="user")
+    changed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+TITLE_REVIEW_STATUSES = ("unreviewed", "approved", "rejected", "used")
+
+
+class SavedTitleReview(Base):
+    """The owner's review of one title idea in a saved brief: approve, reject or mark used, with feedback and,
+    once published, the owner's own video ID. Owner-only: MCP cannot write these."""
+
+    __tablename__ = "saved_title_reviews"
+    __table_args__ = (UniqueConstraint("saved_brief_id", "title_index", name="uq_title_review"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    saved_brief_id: Mapped[int] = mapped_column(ForeignKey("saved_briefs.id", ondelete="CASCADE"), index=True)
+    title_index: Mapped[int] = mapped_column(Integer)   # 1-based position in the brief's titles
+    status: Mapped[str] = mapped_column(String(16), default="unreviewed")
+    feedback: Mapped[str | None] = mapped_column(Text)
+    published_video_id: Mapped[str | None] = mapped_column(String(32))  # the owner's own upload, ID only
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+
+class KeywordList(Base):
+    """A saved keyword list (the owner's own phrases), optionally tied to a research group and market."""
+
+    __tablename__ = "keyword_lists"
+    __table_args__ = (UniqueConstraint("name", name="uq_keyword_list_name"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String(128))
+    group_id: Mapped[int | None] = mapped_column(ForeignKey("research_groups.id", ondelete="SET NULL"), index=True)
+    region_code: Mapped[str | None] = mapped_column(String(8))
+    language: Mapped[str | None] = mapped_column(String(16))
+    note: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    group: Mapped[ResearchGroup | None] = relationship()
+    items: Mapped[list["KeywordListItem"]] = relationship(cascade="all, delete-orphan",
+                                                          order_by="KeywordListItem.id")
+
+
+KEYWORD_KINDS = ("seed", "related", "long_tail", "variation", "question", "problem")
+
+
+class KeywordListItem(Base):
+    """One phrase in a keyword list. Kind, cluster and intent are the owner's own labels; nothing is scored."""
+
+    __tablename__ = "keyword_list_items"
+    __table_args__ = (UniqueConstraint("list_id", "phrase", name="uq_keyword_list_phrase"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    list_id: Mapped[int] = mapped_column(ForeignKey("keyword_lists.id", ondelete="CASCADE"), index=True)
+    phrase: Mapped[str] = mapped_column(String(256))
+    kind: Mapped[str] = mapped_column(String(16), default="seed")
+    cluster: Mapped[str | None] = mapped_column(String(64))
+    search_intent: Mapped[str] = mapped_column(String(32), default="unknown")
+    source: Mapped[str | None] = mapped_column(String(128))  # where the phrase came from, owner's words
+    note: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

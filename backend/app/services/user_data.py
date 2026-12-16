@@ -55,14 +55,16 @@ from ..models import (
     ChannelProfile, ChannelRelationship, DiscoveryQuery, ResearchGroup,
     TOPIC_EVIDENCE_KINDS, Niche, ResearchNote, ResearchTopic, TopicEvidence, TopicQuery, Video, utcnow,
     KEYWORD_SOURCE_TYPES, OPPORTUNITY_STATUSES, SAVED_BRIEF_STATUSES, SEARCH_INTENTS, KeywordEvidence, Opportunity,
-    SavedBrief,
+    SavedBrief, KEYWORD_KINDS, TITLE_REVIEW_STATUSES, KeywordList, KeywordListItem, OpportunityEvent,
+    SavedTitleReview,
 )
 from .research import is_web_url
 
 log = logging.getLogger(__name__)
 
 FORMAT = "yti-user-data"
-VERSION = 2  # 2: saved briefs, keyword evidence, opportunities (version 1 files still import)
+VERSION = 3  # 2: saved briefs, keyword evidence, opportunities; 3: 12-part opportunities with history, title
+# reviews, keyword lists (version 1 and 2 files still import)
 _EVIDENCE_ID = {"video": re.compile(r"[A-Za-z0-9_-]{11}"), "channel": re.compile(r"UC[A-Za-z0-9_-]{22}")}
 FILE_PREFIX = "yti-user-data-"
 # Title shown for a channel restored from an export until the next collect refreshes it.
@@ -240,7 +242,23 @@ def export_user_data(session: Session, *, now: datetime | None = None) -> dict:
             "hypothesis": o.hypothesis, "recommendation": o.recommendation,
             "target_youtube_channel_id": o.target_channel_id, "status": o.status, "owner_note": o.owner_note,
             "created_by": o.created_by, "created_at": _ts(o.created_at), "updated_at": _ts(o.updated_at),
+            # version 3
+            "target_audience": o.target_audience, "search_intent": o.search_intent, "content_gap": o.content_gap,
+            "content_angle": o.content_angle, "market_relevance": o.market_relevance,
+            "evidence_limitations": o.evidence_limitations,
+            "saved_brief": _brief_key(session.get(SavedBrief, o.saved_brief_id)) if o.saved_brief_id
+            and session.get(SavedBrief, o.saved_brief_id) else None,
+            "history": [{"field": e.field, "old_value": e.old_value, "new_value": e.new_value, "note": e.note,
+                         "changed_by": e.changed_by, "changed_at": _ts(e.changed_at)}
+                        for e in session.scalars(select(OpportunityEvent).where(
+                            OpportunityEvent.opportunity_id == o.id).order_by(OpportunityEvent.id))],
         } for o in session.scalars(select(Opportunity).order_by(Opportunity.id))],
+        "keyword_lists": [{
+            "name": k.name, "group": group_slug.get(k.group_id), "region_code": k.region_code,
+            "language": k.language, "note": k.note, "created_at": _ts(k.created_at),
+            "items": [{"phrase": i.phrase, "kind": i.kind, "cluster": i.cluster, "search_intent": i.search_intent,
+                       "source": i.source, "note": i.note, "created_at": _ts(i.created_at)} for i in k.items],
+        } for k in session.scalars(select(KeywordList).order_by(KeywordList.id))],
     }
     return {
         "format": FORMAT,
@@ -268,7 +286,21 @@ def _brief_out(b: SavedBrief, topic_by_id: dict, group_slug: dict) -> dict:
         "insufficient_evidence_reason": b.insufficient_evidence_reason, "complete": bool(b.complete),
         "status": b.status, "owner_note": b.owner_note, "created_by": b.created_by,
         "created_at": _ts(b.created_at), "reviewed_at": _ts(b.reviewed_at),
+        "missing_title_details": check.get("missing_title_details", []),
+        "title_reviews": [{"title_index": r.title_index, "status": r.status, "feedback": r.feedback,
+                           "published_video_id": r.published_video_id, "updated_at": _ts(r.updated_at)}
+                          for r in sorted(_title_reviews_of(b), key=lambda x: x.title_index)],
     }
+
+
+def _title_reviews_of(b: SavedBrief) -> list:
+    from sqlalchemy.orm import object_session
+    s = object_session(b)
+    return list(s.scalars(select(SavedTitleReview).where(SavedTitleReview.saved_brief_id == b.id))) if s else []
+
+
+def _brief_key(b: SavedBrief) -> dict:
+    return {"topic_title": b.topic_title, "created_at": _ts(b.created_at)}
 
 
 def write_export(session: Session, out_dir: Path, *, keep: int | None = None,
@@ -336,7 +368,7 @@ def _check(doc: Any) -> dict:
         raise UserDataError("missing data section")
     for key in ("niches", "discovery_queries", "channels", "channel_profiles", "channel_relationships",
                 "research_topics", "research_notes", "research_groups", "channel_group_links", "channel_labels",
-                "saved_briefs", "keyword_evidence", "opportunities"):
+                "saved_briefs", "keyword_evidence", "opportunities", "keyword_lists"):
         if not isinstance(data.get(key, []), list):
             raise UserDataError(f"data.{key} must be a list")
     for i, c in enumerate(data.get("channels", [])):
@@ -387,6 +419,24 @@ def _check(doc: Any) -> dict:
                 or o.get("status", "proposed") not in OPPORTUNITY_STATUSES \
                 or not isinstance(o.get("evidence", []), list):
             raise UserDataError(f"opportunities[{i}]: empty title, bad status or evidence")
+        if o.get("search_intent") not in (None, *SEARCH_INTENTS) or not isinstance(o.get("history", []), list):
+            raise UserDataError(f"opportunities[{i}]: bad search_intent or history")
+    for i, b in enumerate(data.get("saved_briefs", [])):
+        for t in b.get("title_reviews", []) or []:
+            if not isinstance(t, dict) or t.get("status", "unreviewed") not in TITLE_REVIEW_STATUSES \
+                    or not isinstance(t.get("title_index"), int):
+                raise UserDataError(f"saved_briefs[{i}]: bad title review")
+            vid = t.get("published_video_id")
+            if vid and not _EVIDENCE_ID["video"].fullmatch(str(vid)):
+                raise UserDataError(f"saved_briefs[{i}]: bad published_video_id")
+    for i, k in enumerate(data.get("keyword_lists", [])):
+        if not isinstance(k, dict) or not str(k.get("name") or "").strip() or not isinstance(k.get("items", []), list):
+            raise UserDataError(f"keyword_lists[{i}]: name and items are required")
+        for it in k.get("items", []):
+            if not isinstance(it, dict) or not str(it.get("phrase") or "").strip() \
+                    or it.get("kind", "seed") not in KEYWORD_KINDS \
+                    or it.get("search_intent", "unknown") not in SEARCH_INTENTS:
+                raise UserDataError(f"keyword_lists[{i}]: bad item")
     return data
 
 
@@ -807,6 +857,15 @@ def _import(session: Session, data: dict, r: ImportResult) -> None:
             insufficient_evidence_reason=item.get("insufficient_evidence_reason"),
             complete=bool(item.get("complete", True))))
         session.flush()
+        sb_new = session.scalars(select(SavedBrief).order_by(SavedBrief.id.desc())).first()
+        n_titles = len(item.get("titles") or [])
+        for tr in item.get("title_reviews") or []:
+            if 1 <= tr["title_index"] <= n_titles:
+                session.add(SavedTitleReview(saved_brief_id=sb_new.id, title_index=tr["title_index"],
+                                             status=tr.get("status") or "unreviewed", feedback=tr.get("feedback"),
+                                             published_video_id=tr.get("published_video_id"),
+                                             updated_at=_parse_ts(tr.get("updated_at"), "title review") or utcnow()))
+        session.flush()
         r._bump("added", "saved_briefs")
 
     for item in data.get("keyword_evidence", []):
@@ -849,7 +908,19 @@ def _import(session: Session, data: dict, r: ImportResult) -> None:
             r.warnings.append(f"{what}: its topic belongs to another group here; imported without the topic link")
             topic = None
         note = find_note(item.get("problem_note"))
-        session.add(Opportunity(
+        brief = None
+        bk = item.get("saved_brief")
+        if bk:
+            bcreated = _parse_ts(bk.get("created_at"), "opportunity brief link")
+            brief = next((b for b in session.scalars(select(SavedBrief).where(
+                SavedBrief.topic_title == bk.get("topic_title"))) if _same_ts(b.created_at, bcreated)), None)
+            if brief is not None and (brief.group_id or None) != (g.id if g else None):
+                brief = None
+        opp_new = Opportunity(
+            target_audience=item.get("target_audience"), search_intent=item.get("search_intent"),
+            content_gap=item.get("content_gap"), content_angle=item.get("content_angle"),
+            market_relevance=item.get("market_relevance"), evidence_limitations=item.get("evidence_limitations"),
+            saved_brief_id=brief.id if brief else None,
             group_id=g.id if g else None, topic_id=topic.id if topic else None,
             problem_note_id=note.id if note else None, title=item["title"],
             audience_problem=item.get("audience_problem"), evidence_json=json.dumps(item.get("evidence") or []),
@@ -858,6 +929,45 @@ def _import(session: Session, data: dict, r: ImportResult) -> None:
             target_channel_id=target(item.get("target_youtube_channel_id"), g, what),
             status=item.get("status") or "proposed", owner_note=item.get("owner_note"),
             created_by=item.get("created_by") or "import", created_at=created or utcnow(),
-            updated_at=_parse_ts(item.get("updated_at"), "opportunity") or created or utcnow()))
+            updated_at=_parse_ts(item.get("updated_at"), "opportunity") or created or utcnow())
+        session.add(opp_new)
+        session.flush()
+        for h in item.get("history") or []:
+            if isinstance(h, dict) and h.get("field"):
+                session.add(OpportunityEvent(opportunity_id=opp_new.id, field=str(h["field"])[:32],
+                                             old_value=h.get("old_value"), new_value=h.get("new_value"),
+                                             note=h.get("note"), changed_by=h.get("changed_by") or "import",
+                                             changed_at=_parse_ts(h.get("changed_at"), "history") or utcnow()))
         session.flush()
         r._bump("added", "opportunities")
+
+    for item in data.get("keyword_lists", []):
+        what = f"keyword list {item.get('name')!r}"
+        ok, g = group_or_skip(item, what)
+        if not ok:
+            continue
+        kl = session.scalar(select(KeywordList).where(KeywordList.name == item["name"].strip()))
+        if kl is not None and (kl.group_id or None) != (g.id if g else None):
+            r.warnings.append(f"{what} skipped: a list with that name belongs to another group here")
+            continue
+        if kl is None:
+            kl = KeywordList(name=item["name"].strip(), group_id=g.id if g else None,
+                             region_code=item.get("region_code"), language=item.get("language"),
+                             note=item.get("note"),
+                             created_at=_parse_ts(item.get("created_at"), "keyword list") or utcnow())
+            session.add(kl)
+            session.flush()
+            r._bump("added", "keyword_lists")
+        else:
+            r._bump("unchanged", "keyword_lists")
+        have = {i.phrase.lower() for i in kl.items}
+        for it in item.get("items") or []:
+            phrase = " ".join(str(it["phrase"]).split())
+            if phrase.lower() in have:
+                continue
+            have.add(phrase.lower())
+            kl.items.append(KeywordListItem(phrase=phrase, kind=it.get("kind") or "seed", cluster=it.get("cluster"),
+                                            search_intent=it.get("search_intent") or "unknown",
+                                            source=it.get("source"), note=it.get("note"),
+                                            created_at=_parse_ts(it.get("created_at"), "keyword") or utcnow()))
+        session.flush()

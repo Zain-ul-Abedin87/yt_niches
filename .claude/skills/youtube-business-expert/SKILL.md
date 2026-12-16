@@ -119,7 +119,22 @@ owner supplies them.
 1. After a brief, you may call `propose_opportunity` (writes enabled only) with the audience
    problem, evidence refs (Q, V, C, A or keyword evidence ids, with URLs), competitor coverage,
    owned coverage, a hypothesis and a recommendation. A gap or a search alone is refused.
-2. It stays `proposed` until the owner approves it on the Opportunities page.
+   Fill the other parts too: target_audience, search_intent (unknown, learn, how_to, compare, buy, news,
+   entertainment or problem_solving), content_gap, content_angle, market_relevance,
+   evidence_limitations, and saved_brief_id when it came from a saved brief of the same group.
+   The result's `support` says supported / partly supported / hypothesis and which parts are
+   missing. Competitor coverage alone is a hypothesis: a competitor not covering a topic does
+   not show that viewers want it.
+2. It stays `proposed` until the owner approves it on the Opportunities page. While it is still
+   `proposed` you may correct it with `update_proposed_opportunity` (every change is logged with
+   who made it); after that only the owner edits it. `get_opportunity` shows its history and
+   `compare_opportunities` compares 2–6 of the same group.
+
+### Keyword lists
+`list_keyword_lists` / `get_keyword_list` read the owner's saved keyword lists (seed, related,
+long-tail, variation, question, problem; clusters and intent are the owner's labels). A phrase in
+a list is an idea to check, not demand; the list counts only the owner's own keyword evidence
+rows by source type and never shows search volume. Claude can't add to lists.
 
 ### Market (geographic/language) research
 1. `list_discovery_queries` shows which searches the owner saved for more than one region.
@@ -193,7 +208,8 @@ Use this when the owner asks for a brief, video ideas or titles on a topic.
    first next step. Never promise views or virality.
 8. Save the work when the owner wants it kept (or asks for a brief "to review later"):
    `save_research_brief(group, topic, report_markdown, titles=[7 × {title, hook, angle,
-   why_this_channel, audience_problem_id, evidence_ids}], evidence_fingerprint=<from the get_research_brief result you
+   why_this_channel, audience_problem_id, evidence_ids, target_audience, reason,
+   differentiation, structure, limitations}], evidence_fingerprint=<from the get_research_brief result you
    wrote from>, target_channel=<owned channel of the same group>)`. It refuses the save if the
    brief's evidence changed since you read it (fetch it again and recheck the IDs), if a title
    names no audience_problem_id (an A or Q item in the brief) or cites nothing besides it,
@@ -201,7 +217,10 @@ Use this when the owner asks for a brief, video ideas or titles on a topic.
    older than 30 days, if the report copies a stored YouTube title, or if it quotes view,
    subscriber, like or comment figures (saved briefs outlive the 30-day limit). When the
    evidence can't honestly support seven distinct titles, save fewer (zero is allowed) with
-   `insufficient_evidence_reason` and say so in the report; never pad to seven. Read any
+   `insufficient_evidence_reason` and say so in the report; never pad to seven. A title
+   without target_audience, reason, differentiation and structure is saved but listed in
+   `missing_title_details`, and the brief shows as incomplete until they are filled. Only the
+   owner approves, rejects or marks titles used, and links the published video. Read any
    `warnings` it returns (evidence that shares no words with a title, or is aging) to the owner. It only works if the owner set YTI_MCP_ALLOW_WRITES=true; if refused, give the
    report in chat and say how to enable saving. `list_saved_research_briefs` /
    `get_saved_research_brief` show earlier work and the owner's review status.

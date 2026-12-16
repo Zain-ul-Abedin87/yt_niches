@@ -73,13 +73,14 @@ NAV_GROUPS = [
                   ("/reports", "Research Reports"), ("/briefs", "Saved Briefs"),
                   ("/opportunities", "Opportunities"), ("/research-workflow", "Research workflow")]),
     ("Workspace", [("/start", "Start here"), ("/suggestions", "Suggestions"), ("/groups", "Research groups"),
-                   ("/compare", "Compare channels"), ("/keywords", "Keyword Research"), ("/trends", "Trends"),
+                   ("/compare", "Compare channels"), ("/keywords", "Keyword Research"),
+                   ("/keyword-lists", "Keyword Lists"), ("/trends", "Trends"),
                    ("/saved", "Saved Research"), ("/creative", "Creative References")]),
     ("System", [("/automation", "Automation"), ("/quota", "API Quota"), ("/settings", "Settings")]),
 ]
 NAV_ICONS = {
     "/": "home", "/my-channels": "user", "/competitors": "target", "/videos": "globe", "/emerging": "sprout",
-    "/topics": "hash", "/topics/gaps": "bulb", "/audience": "message", "/reports": "file", "/briefs": "file", "/opportunities": "bulb", "/keyword-evidence": "list", "/research-workflow": "search", "/start": "flag",
+    "/topics": "hash", "/topics/gaps": "bulb", "/audience": "message", "/reports": "file", "/briefs": "file", "/opportunities": "bulb", "/keyword-evidence": "list", "/keyword-lists": "list", "/research-workflow": "search", "/start": "flag",
     "/suggestions": "sparkle", "/groups": "layers", "/compare": "columns", "/keywords": "list", "/trends": "clock",
     "/saved": "bookmark", "/creative": "palette", "/automation": "play", "/quota": "gauge", "/settings": "settings",
 }
@@ -112,6 +113,8 @@ PAGE_HELP = {
                       "what competitors and your channels already cover, and the idea. Approve or reject each one.",
     "/research-workflow": "Research any phrase or niche without an owned channel: what your searches found "
                           "automatically, what you recorded by hand, what's missing and what to do next.",
+    "/keyword-lists": "Your saved keyword lists: seed, related, long-tail and question phrases with your own "
+                      "cluster and intent labels. A phrase in a list is an idea to check, not proven demand.",
     "/keyword-evidence": "What a named source showed for a phrase, typed by you: Google Trends, Keyword Planner, "
                          "your Studio, a third-party tool. Each source type stays separate. The app computes nothing.",
     "/groups": "Research groups keep niches apart. Your survival channels and FuturesTech never share "
@@ -816,6 +819,46 @@ def opportunities_page(request: Request, status: str = "", session: Session = De
                                                  "statuses": OPPORTUNITY_STATUSES}, session)
 
 
+@router.get("/opportunities/compare", response_class=HTMLResponse)
+def opportunities_compare_page(request: Request, ids: str = "", session: Session = Depends(get_session)):
+    from .services import intelligence as I
+    data, error = None, None
+    try:
+        data = I.compare_opportunities(session, [int(x) for x in ids.replace(" ", "").split(",") if x])
+    except Exception as exc:
+        error = str(exc)
+    rows = [("Status", "status"), ("Support", "support"), ("Target audience", "target_audience"),
+            ("Audience problem", "audience_problem"), ("Search intent", "search_intent"), ("Evidence", "evidence"),
+            ("Competitor coverage", "competitor_coverage"), ("Your coverage", "owned_coverage"),
+            ("Potential gap", "potential_gap"), ("Angle", "content_angle"), ("Market relevance", "market_relevance"),
+            ("Limitations", "evidence_limitations"), ("Next action", "recommendation")]
+    return _page(request, "opportunity_compare.html", {"data": data, "error": error, "rows": rows}, session)
+
+
+@router.get("/opportunities/{opp_id}", response_class=HTMLResponse)
+def opportunity_page(request: Request, opp_id: int, session: Session = Depends(get_session)):
+    from .models import Opportunity
+    from .services import intelligence as I
+    o = session.get(Opportunity, opp_id)
+    if o is None:
+        return _back("/opportunities", "Opportunity not found")
+    return _page(request, "opportunity.html", {"o": I.opportunity_dict(o),
+                                               "history": I.opportunity_history(session, opp_id)}, session)
+
+
+@router.post("/ui/briefs/{brief_id}/titles/{index}")
+def ui_review_title(brief_id: int, index: int, status: str = Form("unreviewed"), feedback: str = Form(""),
+                    video: str = Form(""), session: Session = Depends(get_session)):
+    from .services.research_workflow import review_title
+    try:
+        review_title(session, brief_id, index, status=status, feedback=feedback, published_video_id=_opt(video))
+        msg = f"Title {index} saved"
+    except Exception as exc:
+        session.rollback()
+        msg = str(exc)
+    return _back(f"/briefs/{brief_id}", msg)
+
+
 @router.post("/ui/opportunities/{opp_id}/status")
 def ui_opportunity_status(opp_id: int, status: str = Form(...), note: str = Form(""),
                           session: Session = Depends(get_session)):
@@ -856,6 +899,63 @@ def keyword_evidence_page(request: Request, phrase: str = "", session: Session =
                                                     "source_types": I.SOURCE_TYPE_TEXT,
                                                     "intents": SEARCH_INTENTS,
                                                     "type_keys": KEYWORD_SOURCE_TYPES}, session)
+
+
+@router.get("/keyword-lists", response_class=HTMLResponse)
+def keyword_lists_page(request: Request, list: str = "", compare: str = "", session: Session = Depends(get_session)):
+    from .models import KEYWORD_KINDS, SEARCH_INTENTS
+    from .services import intelligence as I
+    grp = _scope(request, session)
+    lists = I.list_keyword_lists(session, group=grp.slug if grp is not None else "all")
+    current, cmp, error = None, None, None
+    try:
+        if list:
+            current = I.keyword_list_dict(session, I.get_keyword_list(session, list))
+            if compare:
+                cmp = I.compare_keyword_lists(session, list, compare)
+    except Exception as exc:
+        error = str(exc)
+    return _page(request, "keyword_lists.html", {"lists": lists, "current": current, "cmp": cmp, "error": error,
+                                                 "kinds": KEYWORD_KINDS, "intents": SEARCH_INTENTS,
+                                                 "group_slugs": [g.slug for g in G.list_groups(session)]}, session)
+
+
+@router.post("/ui/keyword-lists")
+def ui_new_keyword_list(name: str = Form(...), group: str = Form(""), market: str = Form(""),
+                        language: str = Form(""), note: str = Form(""), session: Session = Depends(get_session)):
+    from .services import intelligence as I
+    try:
+        kl = I.create_keyword_list(session, name, group=_opt(group), region_code=_opt(market),
+                                   language=_opt(language), note=_opt(note))
+        return _back(f"/keyword-lists?list={kl.id}", f"Created {kl.name}")
+    except Exception as exc:
+        session.rollback()
+        return _back("/keyword-lists", str(exc))
+
+
+@router.post("/ui/keyword-lists/{list_id}/add")
+def ui_add_keywords(list_id: int, phrases: str = Form(...), kind: str = Form("seed"), cluster: str = Form(""),
+                    intent: str = Form("unknown"), source: str = Form(""), session: Session = Depends(get_session)):
+    from .services import intelligence as I
+    try:
+        r = I.add_keywords(session, list_id, [p for p in phrases.splitlines()], kind=kind, cluster=_opt(cluster),
+                           search_intent=intent, source=_opt(source))
+        msg = f"Added {len(r['added'])}" + (f", {len(r['already_in_list'])} already there" if r["already_in_list"] else "")
+    except Exception as exc:
+        session.rollback()
+        msg = str(exc)
+    return _back(f"/keyword-lists?list={list_id}", msg)
+
+
+@router.post("/ui/keyword-lists/{list_id}/remove")
+def ui_remove_keyword(list_id: int, phrase: str = Form(...), session: Session = Depends(get_session)):
+    from .services import intelligence as I
+    try:
+        msg = "Removed" if I.remove_keyword(session, list_id, phrase) else "Not in the list"
+    except Exception as exc:
+        session.rollback()
+        msg = str(exc)
+    return _back(f"/keyword-lists?list={list_id}", msg)
 
 
 @router.post("/ui/keyword-evidence")

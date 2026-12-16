@@ -773,7 +773,7 @@ def get_research_workflow(phrase: str, group: str = "global", region: str | None
 @tool
 def list_opportunities(group: str | None = "all", status: str | None = None) -> dict:
     """Content opportunities: each links an audience problem to evidence, competitor coverage, the owner's own
-    coverage, a hypothesis and a recommendation. status: proposed | researching | approved | rejected | produced."""
+    coverage, a hypothesis and a recommendation. status: proposed | researching | approved | rejected | produced | used."""
     from .services.intelligence import list_opportunities as _list, opportunity_dict
     with session_scope() as s:
         return {"items": [opportunity_dict(o) for o in _list(s, group=group, status=status)],
@@ -785,13 +785,20 @@ def propose_opportunity(title: str, evidence: list[dict], group: str | None = No
                         problem_note_id: int | None = None, audience_problem: str | None = None,
                         competitor_coverage: str | None = None, owned_coverage: str | None = None,
                         hypothesis: str | None = None, recommendation: str | None = None,
-                        target_channel: str | None = None) -> dict:
+                        target_channel: str | None = None, target_audience: str | None = None,
+                        search_intent: str | None = None, content_gap: str | None = None,
+                        content_angle: str | None = None, market_relevance: str | None = None,
+                        evidence_limitations: str | None = None, saved_brief_id: int | None = None) -> dict:
     """WRITE. Propose one content opportunity for the owner to review (saved as 'proposed'; only the owner
     approves). evidence: [{"kind": "audience_question"|"audience_problem"|"video"|"competitor"|"keyword_evidence"|
     "gap", "ref": "Q1" or an id, "source_url", "date"}]. Gap checks alone are refused: a missing word match is not
     proof of demand. Put facts in competitor_coverage / owned_coverage, unproven ideas in hypothesis and the
     proposed video in recommendation. No YouTube figures (kept beyond 30 days). target_channel must be an owned
-    channel of the same group."""
+    channel of the same group. Fill all 12 parts where the evidence allows: title (topic), target_audience,
+    audience_problem, search_intent (unknown|learn|how_to|compare|buy|news|entertainment|problem_solving),
+    evidence, competitor_coverage, owned_coverage, content_gap (a POTENTIAL gap), content_angle,
+    market_relevance, evidence_limitations, recommendation (next action). The result's support label says whether
+    it is backed by audience evidence or is only a hypothesis; report that label, never upgrade it."""
     _writes_allowed()
     from .services.intelligence import create_opportunity, opportunity_dict
     with session_scope() as s:
@@ -799,13 +806,72 @@ def propose_opportunity(title: str, evidence: list[dict], group: str | None = No
                                audience_problem=audience_problem, evidence=evidence,
                                competitor_coverage=competitor_coverage, owned_coverage=owned_coverage,
                                hypothesis=hypothesis, recommendation=recommendation, target_channel=target_channel,
-                               created_by="mcp")
+                               created_by="mcp", target_audience=target_audience, search_intent=search_intent,
+                               content_gap=content_gap, content_angle=content_angle,
+                               market_relevance=market_relevance, evidence_limitations=evidence_limitations,
+                               saved_brief_id=saved_brief_id)
         return opportunity_dict(o)
 
 
+@tool
+def update_proposed_opportunity(opportunity_id: int, note: str, evidence: list[dict] | None = None,
+                                fields: dict | None = None, search_intent: str | None = None) -> dict:
+    """WRITE. Edit an opportunity Claude proposed that the owner has not reviewed yet (status 'proposed'), or
+    replace its evidence after new research. fields: any of title, audience_problem, target_audience,
+    competitor_coverage, owned_coverage, content_gap, content_angle, market_relevance, evidence_limitations,
+    hypothesis, recommendation. note says why it changed; every change is kept in the opportunity's history."""
+    _writes_allowed()
+    from .services.intelligence import opportunity_dict, update_opportunity
+    with session_scope() as s:
+        o = update_opportunity(s, opportunity_id, changed_by="mcp", note=note, evidence=evidence,
+                               search_intent=search_intent, **(fields or {}))
+        return opportunity_dict(o)
+
+
+@tool
+def get_opportunity(opportunity_id: int) -> dict:
+    """One opportunity with its full history (status changes, evidence updates, edits, who made them)."""
+    from .services.intelligence import IntelligenceError, opportunity_dict, opportunity_history
+    from .models import Opportunity
+    with session_scope() as s:
+        o = s.get(Opportunity, opportunity_id)
+        if o is None:
+            raise IntelligenceError(f"opportunity {opportunity_id} not found")
+        return {**opportunity_dict(o), "history": opportunity_history(s, o.id)}
+
+
+@tool
+def compare_opportunities(opportunity_ids: list[int]) -> dict:
+    """Two to six opportunities side by side, same research group only."""
+    from .services.intelligence import compare_opportunities as _cmp
+    with session_scope() as s:
+        return _cmp(s, opportunity_ids)
+
+
+@tool
+def list_keyword_lists(group: str | None = "all") -> dict:
+    """The owner's saved keyword lists (names, group, market, phrase counts)."""
+    from .services.intelligence import list_keyword_lists as _list
+    with session_scope() as s:
+        return {"items": [{"id": k.id, "name": k.name, "group": k.group.slug if k.group else "global",
+                           "market": k.region_code, "language": k.language, "phrases": len(k.items)}
+                          for k in _list(s, group=group)]}
+
+
+@tool
+def get_keyword_list(list_ref: str) -> dict:
+    """One saved keyword list by id or name, grouped by the owner's clusters, with how many evidence rows the
+    owner recorded per phrase and source type. Counts of rows are not search volume."""
+    from .services.intelligence import get_keyword_list as _get, keyword_list_dict
+    with session_scope() as s:
+        return keyword_list_dict(s, _get(s, list_ref))
+
+
 TOOL_NAMES = TOOL_NAMES + ("get_competitor_research", "get_keyword_research", "list_keyword_evidence",
-                           "get_niche_research", "get_research_workflow", "list_opportunities", "propose_opportunity")
-WRITE_TOOLS = WRITE_TOOLS + ("propose_opportunity",)
+                           "get_niche_research", "get_research_workflow", "list_opportunities", "propose_opportunity",
+                           "update_proposed_opportunity", "get_opportunity", "compare_opportunities",
+                           "list_keyword_lists", "get_keyword_list")
+WRITE_TOOLS = WRITE_TOOLS + ("propose_opportunity", "update_proposed_opportunity")
 # --- end research intelligence ---
 
 

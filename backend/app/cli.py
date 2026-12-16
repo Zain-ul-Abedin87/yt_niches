@@ -925,6 +925,72 @@ def _phase_a_add_parsers(sub) -> None:
     oa.add_argument("--hypothesis")
     oa.add_argument("--recommendation")
     oa.add_argument("--channel", help="your channel this is for (same group)")
+    for a in (oa,):
+        a.add_argument("--audience", help="target audience, your words")
+        a.add_argument("--intent", choices=SEARCH_INTENTS, help="search intent, your label")
+        a.add_argument("--gap", help="the POTENTIAL content gap (not proof of demand)")
+        a.add_argument("--angle", help="proposed content angle")
+        a.add_argument("--market-relevance", help="which markets this suits and why")
+        a.add_argument("--limitations", help="what the evidence does not show")
+        a.add_argument("--brief", type=int, help="id of a saved brief of the same group")
+    ou = rsub.add_parser("opportunity-update", help="Edit an opportunity or replace its evidence (kept in history)")
+    ou.add_argument("id", type=int)
+    ou.add_argument("--title")
+    ou.add_argument("--problem")
+    ou.add_argument("--audience")
+    ou.add_argument("--intent", choices=SEARCH_INTENTS)
+    ou.add_argument("--competitor-coverage")
+    ou.add_argument("--owned-coverage")
+    ou.add_argument("--gap")
+    ou.add_argument("--angle")
+    ou.add_argument("--market-relevance")
+    ou.add_argument("--limitations")
+    ou.add_argument("--hypothesis")
+    ou.add_argument("--recommendation")
+    ou.add_argument("--brief", type=int)
+    ou.add_argument("--evidence", action="append", help="kind:ref[:url]; replaces all evidence (repeatable)")
+    ou.add_argument("--note", help="why it changed")
+    oh = rsub.add_parser("opportunity-history", help="Every change to one opportunity")
+    oh.add_argument("id", type=int)
+    oc = rsub.add_parser("opportunity-compare", help="Two to six opportunities side by side (same group only)")
+    oc.add_argument("ids", type=int, nargs="+")
+    tr = rsub.add_parser("title-review", help="Approve, reject or mark a saved title idea used; add feedback; "
+                                              "link the published video")
+    tr.add_argument("brief", type=int)
+    tr.add_argument("title_index", type=int, help="1 to 7")
+    tr.add_argument("--status", choices=("unreviewed", "approved", "rejected", "used"))
+    tr.add_argument("--feedback")
+    tr.add_argument("--video", help="the 11-character ID of your published video")
+    kln = rsub.add_parser("kwlist-new", help="Create a saved keyword list")
+    kln.add_argument("name")
+    kln.add_argument("--group")
+    kln.add_argument("--market")
+    kln.add_argument("--language")
+    kln.add_argument("--note")
+    kla = rsub.add_parser("kwlist-add", help="Add phrases to a keyword list (your own words or a named source)")
+    kla.add_argument("list")
+    kla.add_argument("phrases", nargs="+")
+    kla.add_argument("--kind", default="seed",
+                     choices=("seed", "related", "long_tail", "variation", "question", "problem"))
+    kla.add_argument("--cluster")
+    kla.add_argument("--intent", default="unknown", choices=SEARCH_INTENTS)
+    kla.add_argument("--source", help="where the phrases came from")
+    kll = rsub.add_parser("kwlist-label", help="Change one phrase's kind, cluster, intent or note")
+    kll.add_argument("list")
+    kll.add_argument("phrase")
+    kll.add_argument("--kind", choices=("seed", "related", "long_tail", "variation", "question", "problem"))
+    kll.add_argument("--cluster")
+    kll.add_argument("--intent", choices=SEARCH_INTENTS)
+    kll.add_argument("--note")
+    klr = rsub.add_parser("kwlist-remove", help="Remove a phrase from a keyword list")
+    klr.add_argument("list")
+    klr.add_argument("phrase")
+    kls = rsub.add_parser("kwlist", help="Show keyword lists, or one list by cluster")
+    kls.add_argument("list", nargs="?")
+    kls.add_argument("--group", default="all")
+    klc = rsub.add_parser("kwlist-compare", help="Phrases in both lists and in only one (same group only)")
+    klc.add_argument("a")
+    klc.add_argument("b")
     ol = rsub.add_parser("opportunities", help="List opportunities")
     ol.add_argument("--group", default="all")
     ol.add_argument("--status", choices=OPPORTUNITY_STATUSES)
@@ -986,10 +1052,27 @@ def _research_cli(args, settings) -> int:
             print(_json.dumps(W.channel_research(s, W.owned_channel(s, args.channel)), indent=2,
                               ensure_ascii=False, default=str))
             return 0
+        if c == "title-review":
+            r = W.review_title(s, args.brief, args.title_index, status=args.status, feedback=args.feedback,
+                               published_video_id=args.video)
+            print(f"Brief {args.brief}, title {r.title_index}: {r.status}"
+                  + (f", video {r.published_video_id}" if r.published_video_id else "") + ".")
+            return 0
         if c in ("keyword-add", "keyword", "niche", "workflow", "competitor", "opportunity-add", "opportunities",
-                 "opportunity-status"):
+                 "opportunity-status", "opportunity-update", "opportunity-history", "opportunity-compare",
+                 "kwlist-new", "kwlist-add", "kwlist-label", "kwlist-remove", "kwlist", "kwlist-compare"):
             return _intel_cli(s, args, _json)
     raise ValueError(f"unknown research command {args.research_cmd}")
+
+
+def _cli_evidence(items) -> list[dict]:
+    ev = []
+    for item in items or []:
+        parts = item.split(":", 2)
+        if len(parts) < 2:
+            raise ValueError("--evidence must be kind:ref[:url]")
+        ev.append({"kind": parts[0], "ref": parts[1], "source_url": parts[2] if len(parts) > 2 else None})
+    return ev
 
 
 def _intel_cli(s, args, _json) -> int:
@@ -1018,19 +1101,58 @@ def _intel_cli(s, args, _json) -> int:
         from .mcp_server import _find_channel
         out = I.competitor_research(s, _find_channel(s, args.channel))
     elif c == "opportunity-add":
-        ev = []
-        for item in args.evidence:
-            parts = item.split(":", 2)
-            if len(parts) < 2:
-                raise ValueError("--evidence must be kind:ref[:url]")
-            ev.append({"kind": parts[0], "ref": parts[1], "source_url": parts[2] if len(parts) > 2 else None})
         o = I.create_opportunity(s, title=args.title, group=args.group, topic_id=args.topic,
-                                 problem_note_id=args.problem_note, evidence=ev,
+                                 problem_note_id=args.problem_note, evidence=_cli_evidence(args.evidence),
                                  competitor_coverage=args.competitor_coverage, owned_coverage=args.owned_coverage,
                                  hypothesis=args.hypothesis, recommendation=args.recommendation,
-                                 target_channel=args.channel)
-        print(f"Saved opportunity #{o.id} (status proposed).")
+                                 target_channel=args.channel, target_audience=args.audience,
+                                 search_intent=args.intent, content_gap=args.gap, content_angle=args.angle,
+                                 market_relevance=args.market_relevance, evidence_limitations=args.limitations,
+                                 saved_brief_id=args.brief)
+        sup = I.opportunity_support(o)
+        print(f"Saved opportunity #{o.id} (status proposed; {sup['label']}).")
+        if sup["missing_fields"]:
+            print("Still empty: " + ", ".join(sup["missing_fields"]))
         return 0
+    elif c == "opportunity-update":
+        fields = {k: v for k, v in (
+            ("title", args.title), ("audience_problem", args.problem), ("target_audience", args.audience),
+            ("competitor_coverage", args.competitor_coverage), ("owned_coverage", args.owned_coverage),
+            ("content_gap", args.gap), ("content_angle", args.angle), ("market_relevance", args.market_relevance),
+            ("evidence_limitations", args.limitations), ("hypothesis", args.hypothesis),
+            ("recommendation", args.recommendation)) if v is not None}
+        o = I.update_opportunity(s, args.id, note=args.note, search_intent=args.intent, saved_brief_id=args.brief,
+                                 evidence=_cli_evidence(args.evidence) if args.evidence else None, **fields)
+        print(f"Opportunity #{o.id} updated ({I.opportunity_support(o)['label']}).")
+        return 0
+    elif c == "opportunity-history":
+        out = I.opportunity_history(s, args.id)
+    elif c == "opportunity-compare":
+        out = I.compare_opportunities(s, args.ids)
+    elif c == "kwlist-new":
+        kl = I.create_keyword_list(s, args.name, group=args.group, region_code=args.market, language=args.language,
+                                   note=args.note)
+        print(f"Created keyword list #{kl.id} {kl.name!r}.")
+        return 0
+    elif c == "kwlist-add":
+        out = I.add_keywords(s, args.list, args.phrases, kind=args.kind, cluster=args.cluster,
+                             search_intent=args.intent, source=args.source)
+    elif c == "kwlist-label":
+        i = I.label_keyword(s, args.list, args.phrase, kind=args.kind, cluster=args.cluster,
+                            search_intent=args.intent, note=args.note)
+        print(f"{i.phrase!r}: {i.kind}, cluster {i.cluster or '-'}, intent {i.search_intent}.")
+        return 0
+    elif c == "kwlist-remove":
+        print("Removed." if I.remove_keyword(s, args.list, args.phrase) else "That phrase is not in the list.")
+        return 0
+    elif c == "kwlist":
+        if args.list:
+            out = I.keyword_list_dict(s, I.get_keyword_list(s, args.list))
+        else:
+            out = [{"id": k.id, "name": k.name, "group": k.group.slug if k.group else "global",
+                    "market": k.region_code, "phrases": len(k.items)} for k in I.list_keyword_lists(s, group=args.group)]
+    elif c == "kwlist-compare":
+        out = I.compare_keyword_lists(s, args.a, args.b)
     elif c == "opportunities":
         out = [I.opportunity_dict(o) for o in I.list_opportunities(s, group=args.group, status=args.status)]
     else:

@@ -54,7 +54,7 @@ def test_export_v2_holds_briefs_keywords_opportunities_without_api_evidence(sess
     raw = json.loads(session.scalar(select(SavedBrief)).evidence_json)
     assert any("collected_at" in v or "key" in v for v in raw.values())  # the live row has API details
     doc = export_user_data(session)
-    assert doc["version"] == 2
+    assert doc["version"] == 3
     d = doc["data"]
     b = d["saved_briefs"][0]
     assert b["group"] == "firearms-survival" and b["status"] == "reviewed" and b["owner_note"] == "good one"

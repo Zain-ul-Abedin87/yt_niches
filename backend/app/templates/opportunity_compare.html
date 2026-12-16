@@ -1,0 +1,9 @@
+{% extends "base.html" %}{% from "_ui.html" import page_head %}{% block title %}Compare opportunities{% endblock %}{% block body %}
+{% call page_head("Compare opportunities", help) %}{% endcall %}
+<p><a href="/opportunities">All opportunities</a></p>
+{% if error %}<p class="error">{{ error }}</p>{% else %}
+<p class="muted">Same research group only ({{ data.group }}). Support labels describe what each one cites; they are not scores.</p>
+<div style="overflow-x:auto"><table><thead><tr><th></th>{% for o in data.opportunities %}<th>#{{ o.id }} {{ o.title }}</th>{% endfor %}</tr></thead><tbody>
+{% for label, key in rows %}<tr><th>{{ label }}</th>{% for o in data.opportunities %}<td>{% if key == "evidence" %}{{ o.facts.evidence|length }} item(s){% elif key == "support" %}{{ o.support.label }}{% elif key in ("competitor_coverage", "owned_coverage") %}{{ o.facts[key] or "-" }}{% else %}{{ o[key] or "-" }}{% endif %}</td>{% endfor %}</tr>{% endfor %}
+</tbody></table></div>{% endif %}
+{% endblock %}

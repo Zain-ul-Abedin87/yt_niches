@@ -1,0 +1,7 @@
+{% extends "base.html" %}{% from "_ui.html" import page_head %}{% block title %}Opportunity history{% endblock %}{% block body %}
+{% call page_head("Opportunity #" ~ o.id ~ ": " ~ o.title, help) %}{% endcall %}
+<p><a href="/opportunities">All opportunities</a> · {{ o.group }} · {{ o.status }} · support: {{ o.support.label }}</p>
+<table><thead><tr><th>When</th><th>What</th><th>From</th><th>To</th><th>By</th><th>Note</th></tr></thead><tbody>
+{% for e in history %}<tr><td>{{ e.changed_at }}</td><td>{{ e.field }}</td><td>{{ e.old or "" }}</td><td>{{ e.new or "" }}</td><td>{{ e.changed_by }}</td><td>{{ e.note or "" }}</td></tr>{% else %}<tr><td colspan="6" class="muted">No history recorded (opportunities saved before 16 Dec 2026 start their history at their next change).</td></tr>{% endfor %}
+</tbody></table>
+{% endblock %}

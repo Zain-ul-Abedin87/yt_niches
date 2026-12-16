@@ -282,10 +282,11 @@ def stage_copy(r: Report, tmp: Path) -> dict | None:
         r.row(FAIL, "User-data export from the copy", f"exit {code}: {tail(out)}")
     else:
         data = json.loads(export.read_text(encoding="utf-8"))
-        kinds = [k for k in ("saved_briefs", "keyword_evidence", "opportunities") if k in data.get("data", {})]
-        r.row(PASS if data.get("version") == 2 and len(kinds) == 3 else FAIL, "User-data export (version 2)",
-              f"version {data.get('version')}; includes saved briefs, keyword evidence and opportunities"
-              if len(kinds) == 3 else f"version {data.get('version')}; missing sections")
+        want = ("saved_briefs", "keyword_evidence", "opportunities", "keyword_lists")
+        kinds = [k for k in want if k in data.get("data", {})]
+        r.row(PASS if data.get("version") == 3 and len(kinds) == len(want) else FAIL, "User-data export (version 3)",
+              f"version {data.get('version')}; includes saved briefs, keyword evidence, opportunities and "
+              "keyword lists" if len(kinds) == len(want) else f"version {data.get('version')}; missing sections")
         code, out = cli(["import-user-data", str(export), "--dry-run"], env=env)
         r.row(PASS if code == 0 else FAIL, "Dry-run import of that export into the same copy",
               tail(out, 3) if code == 0 else f"exit {code}: {tail(out)}")

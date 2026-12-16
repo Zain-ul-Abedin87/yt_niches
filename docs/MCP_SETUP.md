@@ -39,7 +39,12 @@ on that before registering the server. The privacy policy page discloses it.
 | `get_niche_research` | read | Global niche research from your saved searches: newly discovered channels with age, subscribers and uploads as stored. Needs no owned channel or group. Nothing is labelled fast-growing. |
 | `get_research_workflow` | read | The one research workflow for a phrase or niche, owned channel optional: automated discovery, manual keyword evidence, competitors you classified, audience problems, opportunities, missing evidence and next actions. Scope is one group or `global`; groups are never mixed. Each section says whether it was found automatically or recorded by hand. |
 | `list_opportunities` | read | Opportunities: problem, evidence, competitor and owned coverage, hypothesis, recommendation, status |
-| `propose_opportunity` | write | Proposes one opportunity (status `proposed`; you approve or reject it). Needs real evidence; a gap check or a search definition alone is refused. |
+| `propose_opportunity` | write | Proposes one opportunity (status `proposed`; you approve or reject it). Needs real evidence; a gap check or a search definition alone is refused. 
+| `update_proposed_opportunity` | write | Corrects an opportunity while it is still `proposed`; each change is logged with who made it. After you decide on it, Claude can't edit it. |
+| `get_opportunity` | read | One opportunity with its support label (supported, partly supported, hypothesis), missing parts and change history |
+| `compare_opportunities` | read | 2–6 opportunities side by side, same group only |
+| `list_keyword_lists` | read | Your saved keyword lists (no tool to add to them) |
+| `get_keyword_list` | read | One list: phrases by cluster with kind and intent, and how many keyword evidence rows of each source type you recorded. Never search volume. |
 
 List tools (since Phase 2, 2026-12-15) return `{context, items, paging, sources, limitations}` instead of a bare list.
 `group` defaults to `all`; `all` keeps every item's group labels and never adds groups together.
