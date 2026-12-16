@@ -169,4 +169,21 @@
     const g = e.target.closest && e.target.closest(".chart g[data-tip]"); if (!g) return;
     const tip = g.closest(".chart").querySelector(".tip"); if (tip) tip.textContent = g.dataset.tip;
   }));
+  // ---- loading state for GET filters (the date range, list filters, the group picker) ------
+  // POST forms get the busy banner in base.html; a GET filter only marks itself busy so a slow
+  // page load shows that the click registered. The page that loads next resets everything.
+  document.addEventListener("submit", e => {
+    const f = e.target;
+    if (e.defaultPrevented || (f.method || "get").toLowerCase() !== "get") return;
+    f.setAttribute("aria-busy", "true");
+    const main = document.getElementById("content");
+    if (main) main.setAttribute("aria-busy", "true");
+    const b = e.submitter || f.querySelector("button");
+    if (b && !b.dataset.html) { b.dataset.html = b.innerHTML; setTimeout(() => { b.textContent = "Loading…"; }, 0); }
+  });
+  window.addEventListener("pageshow", () => {
+    $$("[aria-busy=true]").forEach(x => x.removeAttribute("aria-busy"));
+    $$("button[data-html]").forEach(b => { b.innerHTML = b.dataset.html; delete b.dataset.html; });
+  });
+
 })();

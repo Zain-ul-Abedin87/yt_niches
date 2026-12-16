@@ -1,14 +1,12 @@
-{% extends "base.html" %}{% from "_macros.html" import dt, ytc %}{% block title %}Creative References{% endblock %}{% block body %}
-<h1>Creative References</h1>
-{% if help %}<p class="help">{{ help }}</p>{% endif %}
+{% extends "base.html" %}{% from "_macros.html" import dt, ytc %}{% from "_ui.html" import icon, badge, page_head, panel_head, empty, avatar %}{% block title %}Creative References{% endblock %}{% block body %}
+{% call page_head("Creative References", help) %}{% endcall %}
 <p class="muted">Channels you study for craft (editing, storytelling, thumbnails), not as competitors. Study the techniques; never copy scripts, thumbnails, branding or footage. Written analysis lives in docs/REFERENCE_CHANNEL_FUTURESTECH.md.</p>
-<form method="post" action="/ui/competitors" class="row"><input name="url" placeholder="https://www.youtube.com/@handle" size="40" required>
-<select name="classification">{% for c in ["creative_reference","thumbnail_reference","inspiration"] %}<option value="{{ c }}">{{ labels[c] }}</option>{% endfor %}</select><button>Add reference</button></form>
-{% for c in chans %}<h2><a href="/channels/{{ c.id }}">{{ c.title }}</a> <span class="tag">{{ labels[c.classification] }}</span></h2>
-<p class="muted">{{ ytc(c) }} · {{ c.youtube_channel_id }}</p>
-{% if profiles[c.id] and profiles[c.id].purpose %}<p>{{ profiles[c.id].purpose }}</p>{% endif %}
-<div class="grid">{% for v in vids[c.id] %}<div>{% if v.thumbnail_url %}<a href="https://www.youtube.com/watch?v={{ v.youtube_video_id }}" rel="noopener"><img src="{{ v.thumbnail_url }}" alt="Thumbnail: {{ v.title }}" loading="lazy"></a>{% endif %}
+<form method="post" action="/ui/competitors" class="row form-card"><label class="sr-only" for="ref-url">Channel address</label><input id="ref-url" name="url" placeholder="https://www.youtube.com/@handle" size="40" required>
+<select name="classification" aria-label="Reference type">{% for c in ["creative_reference","thumbnail_reference","inspiration"] %}<option value="{{ c }}">{{ labels[c] }}</option>{% endfor %}</select><button class="primary">{{ icon('plus') }} Add reference</button></form>
+{% for c in chans %}<section class="panel section-gap"><div class="panel-h">{{ avatar(c, "sm") }}<h2><a href="/channels/{{ c.id }}">{{ c.title }}</a></h2>{{ badge(labels[c.classification], "accent") }}<span class="more muted">{{ ytc(c) }}</span></div>
+<div class="panel-b">{% if profiles[c.id] and profiles[c.id].purpose %}<p>{{ profiles[c.id].purpose }}</p>{% endif %}
+<div class="grid">{% for v in vids[c.id] %}<div>{% if v.thumbnail_url is weburl %}<a href="https://www.youtube.com/watch?v={{ v.youtube_video_id }}" rel="noopener"><img src="{{ v.thumbnail_url }}" alt="Thumbnail: {{ v.title }}" loading="lazy"></a>{% endif %}
 <div><a href="https://www.youtube.com/watch?v={{ v.youtube_video_id }}" rel="noopener">{{ v.title }}</a></div><div class="muted">published {{ dt(v.published_at) }}</div></div>
-{% else %}<p class="muted">No uploads collected yet. Run a collection (references are tracked).</p>{% endfor %}</div>
-{% else %}<p class="muted">No reference channels yet. Add a channel you study for craft above. Your own channels never go here.</p>{% endfor %}
+{% else %}<p class="muted">No uploads collected yet. Run a collection (references are tracked).</p>{% endfor %}</div></div></section>
+{% else %}{{ empty("No reference channels yet.", "Add a channel you study for craft above. Your own channels never go here.") }}{% endfor %}
 {% endblock %}

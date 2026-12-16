@@ -1,26 +1,25 @@
-{% extends "base.html" %}{% from "_macros.html" import ytc %}{% block title %}Research groups{% endblock %}{% block body %}
-<h1>Research groups</h1>
-{% if help %}<p class="help">{{ help }}</p>{% endif %}
+{% extends "base.html" %}{% from "_macros.html" import ytc %}{% from "_ui.html" import icon, badge, page_head, panel_head, empty %}{% block title %}Research groups{% endblock %}{% block body %}
+{% call page_head("Research groups", help) %}{% endcall %}
 <p class="muted">A channel is in a group only because you (or the one-time migration, from your own earlier choices) linked it there. A name, a language or a search never puts it in a group. One outside channel can be in several groups. Your own channels can't be linked as a competitor or reference anywhere.</p>
-{% if plan.has_work %}<p class="msg warn">Your own channels' groups don't match config/channel_profiles.json yet. Run <code>python -m backend.app.cli groups repair</code> to see the plan; it changes nothing until you add <code>--apply</code>.</p>{% endif %}
-{% for g, members in rows %}<div class="card"><h2>{{ g.name }} <span class="muted">({{ g.slug }})</span></h2>
-{% if g.description %}<p class="muted">{{ g.description }}</p>{% endif %}
-<div class="tbl"><table><tr><th>Channel</th><th>Role</th><th>Why</th><th>Linked</th><th></th></tr>
-{% for c, l in members %}<tr><td><a href="/channels/{{ c.id }}">{{ c.title }}</a> <span class="muted">{{ ytc(c) }}</span></td><td>{{ l.role }}</td><td>{{ l.reason or "—" }}</td><td>{{ l.created_at.date() if l.created_at else "" }} by {{ l.approved_by or "?" }}</td>
-<td>{% if l.role != "owned" %}<form class="inline" method="post" action="/ui/groups/unlink" data-confirm="Take this channel out of the research group? The change is written to its history." data-confirm-ok="Remove from group"><input type="hidden" name="channel_id" value="{{ c.id }}"><input type="hidden" name="group" value="{{ g.slug }}"><button>Remove from group</button></form>{% endif %}</td></tr>
-{% else %}<tr><td colspan="5" class="muted">No channels linked yet.</td></tr>{% endfor %}</table></div></div>{% endfor %}
-<h2>Link a channel to a group</h2>
-<form method="post" action="/ui/groups/link" class="row card">
+{% if plan.has_work %}<p class="msg warn">{{ icon('alert') }}<span>Your own channels' groups don't match config/channel_profiles.json yet. Run <code>python -m backend.app.cli groups repair</code> to see the plan; it changes nothing until you add <code>--apply</code>.</span></p>{% endif %}
+{% for g, members in rows %}<section class="panel section-gap"><div class="panel-h">{{ icon('layers') }}<h2>{{ g.name }}</h2><span class="count">{{ members|length }}</span>{{ badge(g.slug, "muted") }}</div>
+{% if g.description %}<p class="muted panel-b">{{ g.description }}</p>{% endif %}
+<div class="tbl"><table class="stack"><thead><tr class="head"><th>Channel</th><th>Role</th><th>Why</th><th>Linked</th><th></th></tr></thead>
+{% for c, l in members %}<tr><td data-label="Channel"><a href="/channels/{{ c.id }}">{{ c.title }}</a> <span class="muted">{{ ytc(c) }}</span></td><td data-label="Role">{{ badge(l.role, "accent" if l.role == "owned" else "") }}</td><td data-label="Why">{{ l.reason or "—" }}</td><td data-label="Linked">{{ l.created_at.date() if l.created_at else "" }} by {{ l.approved_by or "?" }}</td>
+<td>{% if l.role != "owned" %}<form class="inline" method="post" action="/ui/groups/unlink" data-confirm="Take this channel out of the research group? The change is written to its history." data-confirm-ok="Remove from group"><input type="hidden" name="channel_id" value="{{ c.id }}"><input type="hidden" name="group" value="{{ g.slug }}"><button class="sm danger">Remove from group</button></form>{% endif %}</td></tr>
+{% else %}<tr><td colspan="5" class="muted">No channels linked yet.</td></tr>{% endfor %}</table></div></section>{% endfor %}
+<section class="panel section-gap">{{ panel_head("Link a channel to a group", icon_name="plus") }}
+<form method="post" action="/ui/groups/link" class="row panel-b">
 <label>Channel <select name="channel_id">{% for c in channels %}<option value="{{ c.id }}">{{ c.title }}</option>{% endfor %}</select></label>
 <label>Group <select name="group">{% for g in groups %}<option value="{{ g.slug }}">{{ g.name }}</option>{% endfor %}</select></label>
 <label>As <select name="role">{% for r in roles %}<option>{{ r }}</option>{% endfor %}</select></label>
 <label>Reason <input name="reason" size="30" placeholder="why it belongs here"></label>
-<button>Link</button></form>
-<h2>Add a research group</h2>
-<form method="post" action="/ui/groups" class="row card">
+<button class="primary">Link</button></form></section>
+<section class="panel section-gap">{{ panel_head("Add a research group", icon_name="layers") }}
+<form method="post" action="/ui/groups" class="row panel-b">
 <label>Short name <input name="slug" placeholder="e.g. cooking" pattern="[a-z0-9][a-z0-9-]{1,63}" required></label>
 <label>Display name <input name="name" required></label>
 <label>Description <input name="description" size="30"></label>
-<button>Add group</button></form>
+<button class="primary">Add group</button></form></section>
 <p class="muted">A new group starts empty. New niches found by discovery are never put into a group automatically.</p>
 {% endblock %}

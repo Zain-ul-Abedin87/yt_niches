@@ -1,8 +1,8 @@
-{% extends "base.html" %}{% block title %}Privacy policy{% endblock %}{% block body %}
-<h1>Privacy policy</h1>
-{% if help %}<p class="help">{{ help }}</p>{% endif %}
+{% extends "base.html" %}{% from "_ui.html" import icon, page_head %}{% block title %}Privacy policy{% endblock %}{% block body %}
+{% call page_head("Privacy policy", help) %}{% endcall %}
+<article class="card prose">
 <p class="muted">Version {{ version }}. Applies to this local copy of YT Intelligence, run by its owner on their own computer.</p>
-{% if not accepted %}<p class="msg">Please read and agree to this policy before using the dashboard (YouTube API Developer Policies III.A.2).</p>{% endif %}
+{% if not accepted %}<p class="msg warn">{{ icon('alert') }}<span>Please read and agree to this policy before using the dashboard (YouTube API Developer Policies III.A.2).</span></p>{% endif %}
 
 <h2>This tool uses YouTube API Services</h2>
 <p>It reads public data through the YouTube Data API v3. By using it you agree to be bound by the
@@ -33,6 +33,7 @@
 <h2>Deleting data</h2>
 <p>Stop the dashboard and delete <code>data\yti.db</code> and the files in <code>database\backups\</code> and <code>logs\</code>. That removes everything the tool stored. Individual channels can be deleted through the API (<code>DELETE /api/channels/{id}</code>).</p>
 
-{% if not accepted %}<form method="post" action="/ui/privacy/accept"><button>I have read and agree to this privacy policy</button></form>
+</article>
+{% if not accepted %}<form method="post" action="/ui/privacy/accept" class="section-gap"><button class="primary">I have read and agree to this privacy policy</button></form>
 {% else %}<p class="muted">Agreed on {{ accepted }}.</p>{% endif %}
 {% endblock %}

@@ -1,12 +1,11 @@
-{% extends "base.html" %}{% from "_macros.html" import dt, dur, n, review_buttons %}{% block title %}Video Research{% endblock %}{% block body %}
-<h1>Video Research</h1>
-{% if help %}<p class="help">{{ help }}</p>{% endif %}
+{% extends "base.html" %}{% from "_macros.html" import dt, dur, n, review_buttons %}{% from "_ui.html" import icon, badge, page_head, panel_head, empty %}{% block title %}Global Discovery{% endblock %}{% block body %}
+{% call page_head("Global Discovery", help) %}<a class="btn" href="/keywords">{{ icon('list') }} Saved searches</a>{% endcall %}
 
-<h2>Search YouTube now</h2>
-<form method="post" action="/ui/videos/search" class="card">
+<section class="panel">{{ panel_head("Search YouTube now", icon_name="search") }}
+<form method="post" action="/ui/videos/search" class="panel-b">
 <div class="row"><input name="query_text" placeholder="the words you'd type into YouTube" size="44" required maxlength="256"
  value="{{ live.query.query_text if live else '' }}">
-<button>Search YouTube</button></div>
+<button class="primary">{{ icon('search') }} Search YouTube</button></div>
 <div class="row">
 <label>Region <input name="region_code" value="{{ live.query.region_code or '' if live else 'US' }}" size="3"></label>
 <label>Language <input name="relevance_language" value="{{ live.query.relevance_language or '' if live else 'en' }}" size="3"></label>
@@ -17,7 +16,7 @@
 <input name="niche" placeholder="niche (optional)" list="niches" value="{{ live.query.niche.name if live and live.query.niche else '' }}"><datalist id="niches">{% for x in niches %}<option value="{{ x }}">{% endfor %}</datalist>
 </div>
 <p class="muted">One search costs 1 unit of the separate search allowance ({{ search_left }} of {{ search_budget }} left today, Pacific time), plus about 2 ordinary units to read the videos and channels it returns. The same search within 20 hours shows the stored results instead of spending again. Leave "days" empty (or 0) for no date limit. Length and order are YouTube's own search filters.</p>
-</form>
+</form></section>
 
 {% if live %}
 <h2>Results for "{{ live.query.query_text }}"</h2>
@@ -30,7 +29,7 @@
 <div class="tbl"><table><tr><th class="num">Pos.</th><th>Video</th><th>Length</th><th>Published (UTC)</th><th class="num">Views</th><th class="num">Likes</th><th class="num">Comments</th><th>Channel</th></tr>
 {% for r in live.rows %}{% set s = r.video_snapshot %}{% set c = r.channel %}{% set cs = r.channel_snapshot %}<tr>
 <td class="num">{{ r.position }}</td>
-<td>{% if r.video and r.video.thumbnail_url %}<img src="{{ r.video.thumbnail_url }}" alt="" width="120" loading="lazy"><br>{% endif %}<a href="https://www.youtube.com/watch?v={{ r.youtube_video_id }}" rel="noopener">{{ r.title or r.youtube_video_id }}</a>
+<td>{% if r.video and r.video.thumbnail_url is weburl %}<img src="{{ r.video.thumbnail_url }}" alt="" width="120" loading="lazy"><br>{% endif %}<a href="https://www.youtube.com/watch?v={{ r.youtube_video_id }}" rel="noopener">{{ r.title or r.youtube_video_id }}</a>
 {% if open_topics %}<form method="post" action="/ui/topics/pin">
 <input type="hidden" name="kind" value="video"><input type="hidden" name="youtube_id" value="{{ r.youtube_video_id }}">
 <input type="hidden" name="back" value="/videos?search={{ live.query.id }}&run={{ run }}">
@@ -38,7 +37,7 @@
 <td>{{ dur(r.video.duration_seconds) if r.video else "—" }}</td>
 <td>{{ dt(r.published_at) }}</td>
 <td class="num">{{ n(s.view_count) if s else "—" }}</td><td class="num">{{ n(s.like_count) if s else "—" }}</td><td class="num">{{ n(s.comment_count) if s else "—" }}{% if s %}<br><span class="muted">collected {{ dt(s.collected_at) }}</span>{% endif %}</td>
-<td>{% if c %}<a href="/channels/{{ c.id }}">{{ c.title or c.youtube_channel_id }}</a> <span class="tag">{{ c.tracking_status }}</span>
+<td>{% if c %}<a href="/channels/{{ c.id }}">{{ c.title or c.youtube_channel_id }}</a> {{ badge(c.tracking_status, "muted") }}
 {% if cs %}<br><span class="muted">{% if cs.subscriber_count_hidden %}subscribers hidden{% else %}{{ n(cs.subscriber_count) }} subscribers{% endif %} · {{ n(cs.video_count) }} videos · {{ dt(cs.collected_at) }}</span>{% endif %}
 {% if not c.is_owned %}<br>{{ review_buttons(c, "/videos?search=" ~ live.query.id) }}{% endif %}
 {% else %}<span class="muted">{{ r.youtube_channel_id }}</span>{% endif %}</td></tr>
@@ -49,12 +48,12 @@
 {% if recent %}<h2>Recent searches</h2>
 <p>{% for rq in recent %}<a href="/videos?search={{ rq.id }}">{{ rq.query_text }}</a> <span class="muted">({{ rq.region_code or "any" }}, {{ dt(rq.last_run_at) }})</span>{% if not loop.last %} · {% endif %}{% endfor %}</p>{% endif %}
 
-<h2>Search videos already collected</h2>
-<form method="get" class="row"><input name="q" value="{{ q }}" placeholder="words in title or description" size="40"><button>Search stored videos</button></form>
-<p class="muted">Searches the local database only. Costs no quota.</p>
+<section class="panel section-gap">{{ panel_head("Search videos already collected", icon_name="video") }}
+<form method="get" class="row panel-b">{% if datebar %}{% if datebar['from'] %}<input type="hidden" name="from" value="{{ datebar['from'].isoformat() }}">{% endif %}{% if datebar['to'] %}<input type="hidden" name="to" value="{{ datebar['to'].isoformat() }}">{% endif %}{% endif %}<label class="sr-only" for="stored-q">Words in title or description</label><input id="stored-q" name="q" value="{{ q }}" placeholder="words in title or description" size="40"><button>Search stored videos</button></form>
+<p class="muted panel-b">Searches the local database only. Costs no quota. The date range in the top bar filters these results by publish date.</p>
 {% if q %}<div class="tbl"><table><tr><th>Video</th><th>Channel</th><th>Published (UTC)</th><th class="num">Views</th><th>Collected (UTC)</th></tr>
-{% for v, s in rows %}<tr><td>{% if v.thumbnail_url %}<img src="{{ v.thumbnail_url }}" alt="" width="120" loading="lazy"><br>{% endif %}<a href="https://www.youtube.com/watch?v={{ v.youtube_video_id }}" rel="noopener">{{ v.title }}</a></td>
+{% for v, s in rows %}<tr><td>{% if v.thumbnail_url is weburl %}<img src="{{ v.thumbnail_url }}" alt="" width="120" loading="lazy"><br>{% endif %}<a href="https://www.youtube.com/watch?v={{ v.youtube_video_id }}" rel="noopener">{{ v.title }}</a></td>
 <td><a href="/channels/{{ v.channel_id }}">{{ v.channel.title }}</a></td><td>{{ dt(v.published_at) }}</td>
 <td class="num">{{ "{:,}".format(s.view_count) if s and s.view_count is not none else "—" }}</td><td>{{ dt(s.collected_at) if s else "—" }}</td></tr>
-{% else %}<tr><td colspan="5" class="muted">No stored video matches "{{ q }}". Search YouTube above to collect some.</td></tr>{% endfor %}</table></div>{% endif %}
+{% else %}<tr><td colspan="5" class="muted">No stored video matches "{{ q }}"{% if datebar and datebar.active %} in this date range{% endif %}. Search YouTube above to collect some.</td></tr>{% endfor %}</table></div>{% endif %}</section>
 {% endblock %}

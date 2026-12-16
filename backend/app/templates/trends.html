@@ -1,9 +1,16 @@
-{% extends "base.html" %}{% from "_macros.html" import dt %}{% block title %}Trends{% endblock %}{% block body %}
-<h1>Trends</h1>
-{% if help %}<p class="help">{{ help }}</p>{% endif %}
-<p class="msg">No trend data source is connected. The YouTube Data API has no search-trend endpoint, and this tool does not compute trend lines, growth rates or rankings (derived metrics need Google's approval). Below is a plain, dated list of what your own searches returned, newest publish date first.</p>
-<form method="get" class="row"><select name="niche"><option value="">all niches</option>{% for n in niches %}<option {{ 'selected' if n == niche else '' }}>{{ n }}</option>{% endfor %}</select><button>Show</button></form>
-<div class="tbl"><table><tr><th>Published (UTC)</th><th>Video</th><th>Found by</th><th>Observed (UTC)</th></tr>
-{% for h in rows %}<tr><td>{{ dt(h.video_published_at) }}</td><td><a href="https://www.youtube.com/watch?v={{ h.youtube_video_id }}" rel="noopener">{{ h.video_title }}</a></td><td><a href="/keywords/{{ h.query_id }}">{{ h.query.query_text }}</a></td><td>{{ dt(h.observed_at) }}</td></tr>
-{% else %}<tr><td colspan="4" class="muted">Nothing yet. Add competitors, then run the daily job on <a href="/automation">Automation</a>; their new uploads show up here.</td></tr>{% endfor %}</table></div>
+{% extends "base.html" %}{% from "_macros.html" import dt %}{% from "_ui.html" import icon, badge, page_head, panel_head, empty %}
+{% block title %}Trends{% endblock %}{% block body %}
+{% call page_head("Trends", help) %}<a class="btn" href="/keywords">{{ icon('list') }} Saved searches</a>{% endcall %}
+<p class="msg">{{ icon('alert') }}<span>No trend data source is connected. The YouTube Data API has no search-trend endpoint, and this tool does not compute trend lines, growth rates or rankings (derived metrics need Google's approval). Below is a plain, dated list of what your own searches returned, newest publish date first.</span></p>
+<div class="toolbar"><form method="get" class="row">{% if datebar %}{% if datebar['from'] %}<input type="hidden" name="from" value="{{ datebar['from'].isoformat() }}">{% endif %}{% if datebar['to'] %}<input type="hidden" name="to" value="{{ datebar['to'].isoformat() }}">{% endif %}{% endif %}
+<label class="check">Niche <select name="niche"><option value="">all niches</option>{% for n in niches %}<option {{ 'selected' if n == niche else '' }}>{{ n }}</option>{% endfor %}</select></label><button>{{ icon('filter') }} Show</button></form></div>
+<section class="panel">
+{{ panel_head("Videos your searches returned", count=rows|length, icon_name="clock") }}
+{% if rows %}
+<div class="tbl"><table class="stack"><thead><tr class="head"><th>Published (UTC)</th><th>Video</th><th>Found by</th>{% if not current_group %}<th>Research group</th>{% endif %}<th>Observed (UTC)</th></tr></thead><tbody>
+{% for h in rows %}<tr><td data-label="Published (UTC)">{{ dt(h.video_published_at) }}</td><td data-label="Video"><a href="https://www.youtube.com/watch?v={{ h.youtube_video_id }}" rel="noopener">{{ h.video_title }}</a></td><td data-label="Found by"><a href="/keywords/{{ h.query_id }}">{{ h.query.query_text }}</a></td>{% if not current_group %}<td data-label="Research group">{{ group_names.get(h.query.group_id, "none (global discovery)") }}</td>{% endif %}<td data-label="Observed (UTC)">{{ dt(h.observed_at) }}</td></tr>
+{% endfor %}</tbody></table></div>
+{% elif datebar and datebar.active or niche %}<div class="panel-b">{{ empty("Nothing in this range.", "No stored search result matches the niche or dates you picked.", datebar.clear if datebar else "/trends", "Show any date") }}</div>
+{% else %}<div class="panel-b">{{ empty("Nothing yet.", "Add competitors and saved searches, then run the daily job on Automation; what your searches return shows up here.", "/automation", "Open Automation") }}</div>{% endif %}
+</section>
 {% endblock %}

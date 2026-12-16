@@ -4,6 +4,7 @@
 <p class="muted">Channels found by your own searches (Keyword Research / Topic Research). Each shows where it came from and its raw dated observations. Growth is not calculated: rates, differences and scores stay off until Google approves derived metrics. History is kept for at most 30 days (YouTube API policy).</p>
 
 {% set active = f.values()|select|list|length %}
+{% for e in filter_errors %}<p class="msg bad" role="alert">{{ icon('alert') }}<span>{{ e }}</span></p>{% endfor %}
 <details class="filters"{% if active %} open{% endif %}><summary>{{ icon('filter') }} Filters{% if active %} <span class="badge accent">{{ active }} on</span>{% endif %}</summary>
 <form method="get">
 <label>Niche <select name="niche"><option value="">all</option>{% for n in niches %}<option {{ 'selected' if f.niche == n else '' }}>{{ n }}</option>{% endfor %}</select></label>
@@ -17,11 +18,17 @@
 <label>Candidate niche <input name="candidate" value="{{ f.candidate }}" size="12"></label>
 <label>First found on/after <input type="date" name="found_after" value="{{ f.found_after }}"></label>
 <label>First found on/before <input type="date" name="found_before" value="{{ f.found_before }}"></label>
-<label>Subscribers from <input name="subs_min" value="{{ f.subs_min }}" size="7"></label>
-<label>to <input name="subs_max" value="{{ f.subs_max }}" size="7"></label>
+<fieldset class="range"><legend>Subscribers (raw YouTube value)</legend>
+<label>from <input name="subs_min" value="{{ f.subs_min }}" size="9" inputmode="numeric" placeholder="any"></label>
+<label>to <input name="subs_max" value="{{ f.subs_max }}" size="9" inputmode="numeric" placeholder="any"></label>
+<label>Hidden counts <select name="hidden"><option value="">left out when a range is set</option>{% for k, t in hidden_choices.items() %}<option value="{{ k }}" {{ 'selected' if f.hidden == k }}>{{ t }}</option>{% endfor %}</select></label></fieldset>
+<fieldset class="range"><legend>Videos (raw YouTube value)</legend>
+<label>from <input name="videos_min" value="{{ f.videos_min }}" size="7" inputmode="numeric" placeholder="any"></label>
+<label>to <input name="videos_max" value="{{ f.videos_max }}" size="7" inputmode="numeric" placeholder="any"></label></fieldset>
+<label>Order <select name="sort">{% for k, t in sorts.items() %}<option value="{{ '' if k == 'found' else k }}" {{ 'selected' if (f.sort or 'found') == k }}>{{ t }}</option>{% endfor %}</select></label>
 <label>Found <select name="history"><option value="">any number of times</option><option value="single" {{ 'selected' if f.history == 'single' }}>once</option><option value="multiple" {{ 'selected' if f.history == 'multiple' }}>more than once</option></select></label>
 <button class="primary">Filter</button>{% if active %} <a class="btn ghost" href="/emerging">Clear</a>{% endif %}</form>
-<p class="muted panel-b">The date filters compare YouTube's own dates with the date you pick. The tool applies no "new" or "active" thresholds of its own.</p>
+<p class="muted panel-b">The date filters compare YouTube's own dates with the date you pick. Subscriber and video ranges compare the latest raw value YouTube returned; a channel with no collection yet ("?") never matches a range, and a hidden subscriber count is never treated as 0. The tool applies no "new" or "active" thresholds of its own, and the list is never ordered by a YouTube count.</p>
 </details>
 
 <div class="toolbar">

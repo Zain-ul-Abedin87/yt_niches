@@ -1,9 +1,18 @@
-{% extends "base.html" %}{% block title %}API Quota{% endblock %}{% block body %}
-<h1>API Quota</h1>
-{% if help %}<p class="help">{{ help }}</p>{% endif %}
-<p>Today (Pacific day, resets at midnight PT): {% for b, q in today.items() %}<strong>{{ b }}</strong> {{ q.used }} of {{ q.budget }} units{% if not loop.last %} · {% endif %}{% endfor %}</p>
-<p class="muted">These are this tool's own self-imposed budgets (.env). search.list has its own bucket. Unit costs used: {% for e, c in costs.items() %}{{ e }} {{ c }}{% if not loop.last %}, {% endif %}{% endfor %} (per Google's Quota Calculator, checked 2026-12-14).</p>
-<div class="tbl"><table><tr><th>Quota day (PT)</th><th>Endpoint</th><th class="num">Calls</th><th class="num">Units</th></tr>
-{% for r in rows %}<tr><td>{{ r.quota_day }}</td><td>{{ r.endpoint }}</td><td class="num">{{ r.calls }}</td><td class="num">{{ r.units }}</td></tr>
-{% else %}<tr><td colspan="4" class="muted">No API calls recorded yet.</td></tr>{% endfor %}</table></div>
+{% extends "base.html" %}{% from "_ui.html" import icon, badge, page_head, panel_head, empty %}
+{% block title %}API Quota{% endblock %}{% block body %}
+{% call page_head("API Quota", help) %}<a class="btn" href="/settings">{{ icon('settings') }} Settings</a>{% endcall %}
+<div class="stats">{% for b, q in today.items() %}
+<div class="stat"><div class="k">{{ b }} today</div><div class="v">{{ q.used }}</div><div class="s">of {{ q.budget }} units (your own budget)</div>
+<div class="progress" role="progressbar" aria-label="{{ b }} units used today" aria-valuemin="0" aria-valuemax="{{ q.budget }}" aria-valuenow="{{ q.used }}"><span style="width:{{ [100, (100 * q.used / q.budget)|round|int]|min if q.budget else 0 }}%"></span></div></div>
+{% endfor %}</div>
+<p class="muted">Today is the Pacific day; it resets at midnight PT. These are this tool's own self-imposed budgets (.env). search.list has its own bucket. Unit costs used: {% for e, c in costs.items() %}{{ e }} {{ c }}{% if not loop.last %}, {% endif %}{% endfor %} (per Google's Quota Calculator, checked 2026-12-14).</p>
+<section class="panel">
+{{ panel_head("Calls by day and endpoint", count=rows|length, icon_name="gauge") }}
+{% if rows %}
+<div class="tbl"><table class="stack"><thead><tr class="head"><th>Quota day (PT)</th><th>Endpoint</th><th class="num">Calls</th><th class="num">Units</th></tr></thead><tbody>
+{% for r in rows %}<tr><td data-label="Quota day (PT)">{{ r.quota_day }}</td><td data-label="Endpoint">{{ r.endpoint }}</td><td data-label="Calls" class="num">{{ r.calls }}</td><td data-label="Units" class="num">{{ r.units }}</td></tr>
+{% endfor %}</tbody></table></div>
+{% elif datebar and datebar.active %}<div class="panel-b">{{ empty("No API calls in this range.", "Pick other dates or show any date.", datebar.clear, "Show any date") }}</div>
+{% else %}<div class="panel-b">{{ empty("No API calls recorded yet.", "Calls are recorded here as soon as the tool reads anything from YouTube.") }}</div>{% endif %}
+</section>
 {% endblock %}

@@ -106,7 +106,22 @@ svg.i{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-widt
 .icon-btn .pip{position:absolute;top:6px;right:6px;width:8px;height:8px;border-radius:50%;background:var(--bad);border:2px solid var(--surface)}
 .menu-btn{display:none}
 .content{padding:var(--s6) var(--s6) var(--s10);max-width:1320px;width:100%}
-.scope-note{font-size:var(--fs-xs);color:var(--muted);padding:var(--s2) var(--s6) 0}
+.scope-note{font-size:var(--fs-xs);color:var(--muted);padding:var(--s2) var(--s6) 0;margin:0}
+/* second header row: group scope on the left, date range (dated pages only) on the right */
+.subbar{display:flex;align-items:center;justify-content:space-between;gap:var(--s2) var(--s4);flex-wrap:wrap;
+  padding:0 var(--s6) 0 0}
+.subbar .scope-note{padding-top:var(--s2)}
+.datebar{display:flex;align-items:center;gap:var(--s2);flex-wrap:wrap;margin:var(--s2) 0 0 var(--s6);
+  padding:6px var(--s3);background:var(--surface);border:1px solid var(--border);border-radius:var(--r);box-shadow:var(--shadow-sm)}
+.datebar .lbl{font-size:var(--fs-xs);font-weight:600;color:var(--fg-2)}
+.datebar svg.i{color:var(--muted)}
+.datebar label{margin:0}
+.datebar input[type=date]{padding:4px 8px;font-size:var(--fs-sm)}
+.msg.info{background:var(--info-bg);border-color:var(--info-bg)}
+fieldset.range{display:flex;flex-wrap:wrap;gap:var(--s2) var(--s3);align-items:end;border:1px solid var(--border);
+  border-radius:var(--r-sm);padding:var(--s2) var(--s3);margin:0}
+fieldset.range legend{font-size:var(--fs-xs);color:var(--muted);padding:0 4px}
+.mv.unknown,.hidden-val{color:var(--muted);font-style:italic}
 
 /* ---- page header ----------------------------------------------------------------- */
 .page-head{display:flex;align-items:flex-start;justify-content:space-between;gap:var(--s4);flex-wrap:wrap;margin-bottom:var(--s5)}
@@ -357,12 +372,17 @@ footer.foot{margin-top:var(--s10);border-top:1px solid var(--border);padding-top
   .topbar .group-pick .lbl{display:none}
   .topbar .group-pick select{min-width:0;max-width:44vw}
   .content{padding:var(--s4) var(--s4) var(--s8)}
+  .subbar{padding:0 var(--s4) 0 0}
+  .scope-note{padding-left:var(--s4)}
+  .datebar{margin-left:var(--s4)}
   .grid-2,.grid-3{grid-template-columns:1fr}
 }
 @media (max-width:640px){
   .topbar .search{display:none}
   .topbar .search.open{display:block;position:absolute;left:var(--s3);right:var(--s3);top:calc(var(--top-h) - 2px);max-width:none}
   .search-toggle{display:inline-grid !important}
+  .datebar{width:calc(100% - var(--s4))}
+  .datebar input[type=date]{flex:1;min-width:0}
   h1{font-size:20px}
   .cards{grid-template-columns:1fr}
   .metrics{grid-template-columns:repeat(3,minmax(0,1fr))}
@@ -380,3 +400,11 @@ footer.foot{margin-top:var(--s10);border-top:1px solid var(--border);padding-top
 table.cal { table-layout: fixed; }
 table.cal th, table.cal td { text-align: center; vertical-align: top; padding: .35rem .25rem; min-width: 2.4rem; }
 table.cal td a { font-variant-numeric: tabular-nums; font-size: .78rem; }
+
+/* ---- Phase A form helpers ---------------------------------------------------------- */
+.full{flex-basis:100%}
+details.filters h3.full{margin:var(--s2) 0 0}
+details.filters label.check,label.check{flex-direction:row;align-items:center;gap:6px}
+.section-gap{margin-top:var(--s5)}
+form[aria-busy=true] button,#content[aria-busy=true]{cursor:progress}
+#content[aria-busy=true]{opacity:.72;transition:opacity .2s .15s}

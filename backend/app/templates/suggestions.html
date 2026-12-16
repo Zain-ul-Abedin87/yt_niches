@@ -1,6 +1,5 @@
-{% extends "base.html" %}{% block title %}Suggestions{% endblock %}{% block body %}
-<h1>Suggestions</h1>
-{% if help %}<p class="help">{{ help }}</p>{% endif %}
+{% extends "base.html" %}{% from "_ui.html" import icon, badge, page_head, panel_head, empty %}{% block title %}Suggestions{% endblock %}{% block body %}
+{% call page_head("Suggestions", help) %}{% endcall %}
 <div class="stats">
 <div class="stat"><div class="k">Waiting</div><div class="v">{{ counts.new }}</div><div class="s">{{ counts.new }} waiting for your click</div></div>
 <div class="stat"><div class="k">Added</div><div class="v">{{ counts.added }}</div><div class="s">already in your lists</div></div>
@@ -23,7 +22,7 @@
 {% else %}<form method="post" action="/ui/suggestions/add" class="inline"><input type="hidden" name="ids" value="{{ it.id }}"><button>Add</button></form>
 <form method="post" action="/ui/suggestions/hide" class="inline"><input type="hidden" name="ids" value="{{ it.id }}"><button>Hide</button></form>{% endif %}</td>
 </tr>{% endfor %}</table></div></div>
-{% else %}<p class="empty">No channel suggestions.</p>{% endfor %}
+{% else %}{{ empty("No channel suggestions.") }}{% endfor %}
 
 <h2>Searches to watch</h2>
 <p class="muted">Add saves the search on Keyword Research: {{ search_defaults.region_code }}, English, videos from the past year, re-run every week by the daily job. Each run costs 100 API units. The channels it finds go to Emerging Channels for you to review.</p>
@@ -36,5 +35,5 @@
 {% elif it.state == 'hidden' %}<form method="post" action="/ui/suggestions/hide" class="inline"><input type="hidden" name="ids" value="{{ it.id }}"><button name="undo" value="1">Show again</button></form>
 {% else %}<form method="post" action="/ui/suggestions/add" class="inline"><input type="hidden" name="ids" value="{{ it.id }}"><button>Add</button></form>
 <form method="post" action="/ui/suggestions/hide" class="inline"><input type="hidden" name="ids" value="{{ it.id }}"><button>Hide</button></form>{% endif %}</li>{% endfor %}</ul></div>
-{% else %}<p class="empty">No search suggestions.</p>{% endfor %}
+{% else %}{{ empty("No search suggestions.") }}{% endfor %}
 {% endblock %}
