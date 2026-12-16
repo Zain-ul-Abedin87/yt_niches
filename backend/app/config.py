@@ -40,6 +40,11 @@ class Settings(BaseSettings):
     comments_per_video: int = Field(default=100, ge=1, le=100)  # one call, 1 unit, per video
     # ---- Automation (scripts/run_daily.ps1 -> `cli daily`) -------------------
     automation_discovery_enabled: bool = True
+    # Phase A (owner's decision D1, 2026-12-16): after the scheduled backup, the daily run removes
+    # YouTube API data older than 30 days from existing backup files, each on a temporary copy that
+    # must pass an integrity check and keep every user-data row before it replaces the original.
+    # Set YTI_AUTO_PRUNE_BACKUPS=false to turn it off (then clean them with `backup --prune-old`).
+    auto_prune_backups: bool = True
     # Hard cap on scheduled searches per run (each is 1 unit of the 100/day search bucket).
     discovery_max_queries_per_run: int = Field(default=20, ge=0, le=100)
     weekly_report_weekday: int = Field(default=0, ge=0, le=6)  # 0 = Monday

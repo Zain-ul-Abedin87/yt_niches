@@ -5,6 +5,9 @@ import os
 os.environ.setdefault("YTI_YOUTUBE_API_KEY", "test-key")
 os.environ["YTI_DATABASE_URL"] = "sqlite:///:memory:"
 os.environ.setdefault("YTI_REQUIRE_PRIVACY_ACCEPTANCE", "false")  # tested explicitly in test_privacy.py
+# Never let a test's `cli daily` (often a subprocess) clean the owner's real database/backups folder.
+# Tests of the automatic backup clean-up turn it on explicitly with temp folders.
+os.environ["YTI_AUTO_PRUNE_BACKUPS"] = "false"
 os.environ.setdefault("YTI_ALLOWED_HOSTS", "127.0.0.1,localhost,[::1],testserver")  # TestClient sends Host: testserver
 
 import logging

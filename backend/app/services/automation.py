@@ -158,12 +158,16 @@ def group_summary(session: Session, run_start: datetime, new_channel_ids: list[s
 
 
 def run_daily(session: Session, client: YouTubeClient | None, settings: Settings, *, weekly_report: bool = False,
-              now: datetime | None = None) -> dict:
+              now: datetime | None = None, backup_dir=None) -> dict:
     """client=None (no API key) still runs the 30-day retention, the reports and compaction;
-    the API steps are recorded as failed. Raises JobAlreadyRunning if another run is in progress."""
+    the API steps are recorded as failed. Raises JobAlreadyRunning if another run is in progress.
+
+    backup_dir: the folder the scheduled run just backed up into (`cli daily` passes it). With
+    YTI_AUTO_PRUNE_BACKUPS on, expired API data is then removed from those backups, each one on a
+    verified temporary copy (backup.auto_prune_backups). Without it, that step is skipped."""
     job = _start_job(session, DAILY_JOB)
     try:
-        out = _run_daily(session, client, settings, weekly_report=weekly_report, now=now)
+        out = _run_daily(session, client, settings, weekly_report=weekly_report, now=now, backup_dir=backup_dir)
     except BaseException as exc:  # crash or Ctrl+C: don't leave the run looking "in progress"
         session.rollback()
         job.status, job.finished_at = "failed", datetime.now(timezone.utc)
@@ -184,7 +188,7 @@ def run_daily(session: Session, client: YouTubeClient | None, settings: Settings
 
 
 def _run_daily(session: Session, client: YouTubeClient | None, settings: Settings, *, weekly_report: bool,
-               now: datetime | None) -> dict:
+               now: datetime | None, backup_dir=None) -> dict:
     now = now or datetime.now(timezone.utc)
     out: dict = {"steps": {}, "reports": [], "status": "succeeded",
                  "notifications": "in-app alerts only; no e-mail or push integration is connected"}
@@ -305,6 +309,28 @@ def _run_daily(session: Session, client: YouTubeClient | None, settings: Setting
         session.commit()
         return compact_database(session.get_bind())
     step("compact", compact)
+
+    # Phase A (D1): clean expired API data out of existing backups, safely, one file at a time.
+    def backup_retention():
+        if not settings.auto_prune_backups:
+            return {"status": "skipped", "note": "YTI_AUTO_PRUNE_BACKUPS=false; clean old backups with "
+                                                 "`backup --no-create --prune-old --apply`"}
+        if backup_dir is None:
+            return {"status": "skipped", "note": "no backup folder given (the scheduled `cli daily` passes it)"}
+        from pathlib import Path
+
+        from .backup import auto_prune_backups, sqlite_path
+        try:
+            live = sqlite_path(settings.resolved_database_url())
+        except ValueError:
+            live = None
+        r = auto_prune_backups(Path(backup_dir), retention_days=settings.snapshot_retention_days, live_db=live)
+        res = {"status": "succeeded", "cleaned": r.cleaned, "unchanged": r.unchanged, "failed": r.failed}
+        if r.failed:  # a warning, not a failed run: the originals are untouched and `doctor` shows it
+            res["warning"] = (f"{len(r.failed)} backup(s) could not be cleaned and were left as they were; "
+                              "see 'failed' and run `doctor`")
+        return res
+    step("backup_retention", backup_retention)
 
     try:
         out["groups"] = group_summary(session, run_start, new_channels, passes)

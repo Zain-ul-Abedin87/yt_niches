@@ -430,7 +430,8 @@ def _main(argv: list[str] | None) -> int:
         print(f"database: {db_path or settings.database_url}", file=sys.stderr)
         try:
             with session_scope() as s:
-                r = run_daily(s, client, settings, weekly_report=args.weekly_report)
+                r = run_daily(s, client, settings, weekly_report=args.weekly_report,
+                              backup_dir=default_backup_dir())  # --- phase A backend --- (auto backup clean-up)
         except JobAlreadyRunning as exc:
             print(f"not started: {exc}", file=sys.stderr)
             return 3

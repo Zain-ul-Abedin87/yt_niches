@@ -22,7 +22,11 @@ if ($IfNeeded) {
 
 # Back up the database first (SQLite online backup, safe while the dashboard is open).
 # This makes one new, independent snapshot and never changes or deletes an older backup.
-# Cleaning old backups (14 kept, 30-day rule) is a separate step you run yourself:
+# After it, `cli daily` removes YouTube API data older than 30 days from the existing backups
+# (YTI_AUTO_PRUNE_BACKUPS, on by default): each file is cleaned on a temporary copy that must pass
+# an integrity check and keep every row of your own data before it replaces the original; a file
+# that fails a check is left as it was. No backup file is deleted automatically. Deleting backups
+# beyond the newest 14 is still a step you run yourself:
 #   cli backup --no-create --prune-old            (preview)
 #   cli backup --no-create --prune-old --apply    (really clean)
 # Python runs under "Continue": the app writes its INFO log lines to stderr, and Windows
