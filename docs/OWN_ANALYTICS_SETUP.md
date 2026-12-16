@@ -58,7 +58,7 @@ access that data" (and, in the clause's example, that a stored video has not bee
    answers for another channel. (III.D.2.c asks for deletion within 7 days after a revocation.)
 4. `own-analytics revoke` revokes at Google (flag on), deletes the token file and all stored data (III.E.4.g).
 
-So: run `own-analytics fetch` or `own-analytics verify` at least once every 30 days, or the data is removed.
+When the flag is on, the scheduled daily run (`cli daily`) fetches every authorized channel, and each fetch re-verifies the authorization, so a working daily task keeps the data. Without the daily task, run `own-analytics fetch` or `own-analytics verify` at least once every 30 days, or the data is removed.
 
 Limitation: database backups made before a deletion still hold the old rows until that backup is cleaned
 (`backup --prune-old --apply` applies the same rule) or deleted.

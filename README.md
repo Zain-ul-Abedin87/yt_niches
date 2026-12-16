@@ -66,6 +66,7 @@ copy .env.example .env             # then put your API key in .env
 .venv\Scripts\python -m backend.app.cli import-user-data FILE --dry-run    # see what a restore would add; drop --dry-run to apply
 .venv\Scripts\python -m backend.app.cli daily                              # what the scheduled task runs (after backup)
 .venv\Scripts\python -m backend.app.cli mcp                                # MCP server for Claude Code (see docs/MCP_SETUP.md)
+.venv\Scripts\python -m backend.app.cli own-analytics status              # PRIVATE analytics for your own channels; off until set up (docs/OWN_ANALYTICS_SETUP.md)
 ```
 
 **Research groups** (2026-12-15). Your research is split into groups: `firearms-survival` (Survival Pulse Zone, The Survival Legacy) and `technology` (FuturesTech). The selector at the top of every page shows All research or one group; All keeps each group in its own section and never adds them together. A channel joins a group only when you link it (Research groups page, the Emerging review form, or `groups link`), and your own channels can never be competitors. Searches without a group are global research in any niche. See docs/DISCOVERY_METHODS.md.
@@ -182,3 +183,7 @@ Run tests with `.venv\Scripts\python -m pytest backend/tests`.
 **Snapshot retention defaults to 30 days.** See audit §2. All API data (including titles, old job records and logs) is deleted or refreshed within 30 days.
 
 **Outlier ratio is off by default** (`YTI_DERIVED_METRICS_APPROVED=false`). It's a custom ratio score, which YouTube's Developer Policies (III.E.4.h) allow only after approval. See `docs/POLICY_COMPLIANCE.md`.
+
+## Browser checks
+
+Optional real-browser tests: `.venv\Scripts\pip install -r requirements-dev.txt`, `.venv\Scripts\python -m playwright install chromium`, then `.venv\Scripts\python -m pytest backend/tests/test_browser_optional.py -v`. Manual click-through: docs/BROWSER_CHECKLIST.md.

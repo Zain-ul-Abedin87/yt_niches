@@ -304,6 +304,37 @@ def _run_daily(session: Session, client: YouTubeClient | None, settings: Setting
             return {"status": "succeeded", "report_id": r.id}
         step(f"report:{rtype}", make)
 
+    # Own-channel analytics (private, OAuth). Off unless YTI_OWN_ANALYTICS_ENABLED=true. When on, each
+    # authorized channel is fetched; fetch re-verifies the authorization first, which also keeps the
+    # stored data within Developer Policies III.E.4.b (re-check every 30 days). One channel's failure
+    # never stops the others or the run; it is reported as a warning.
+    def own_analytics():
+        if not settings.own_analytics_enabled:
+            return {"status": "skipped", "note": "YTI_OWN_ANALYTICS_ENABLED is off"}
+        from .own_analytics import OwnAnalyticsError
+        from .own_analytics import service as OS
+        deps = OS.default_deps(settings)
+        done, errors = [], {}
+        try:
+            targets = [st.channel_id for st in OS.status(session, settings, deps.store) if st.token_file]
+            for ch in targets:
+                try:
+                    run = OS.fetch_channel(session, settings, ch, deps)
+                    session.commit()
+                    done.append({"channel_id": ch, "status": run.status})
+                except OwnAnalyticsError as exc:
+                    session.rollback()
+                    errors[ch] = str(exc)[:300]
+        finally:
+            deps.http.close()
+        res = {"status": "succeeded", "fetched": done}
+        if not targets:
+            res["note"] = "no owned channel is authorized yet (own-analytics authorize --channel ...)"
+        if errors:
+            res["warning"] = errors
+        return res
+    step("own_analytics", own_analytics)
+
     # Make the retention deletions physical (free pages, WAL).
     def compact():
         session.commit()
