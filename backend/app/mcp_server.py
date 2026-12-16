@@ -488,6 +488,26 @@ TOOL_NAMES = (
 WRITE_TOOLS = ("create_research_note", "discover_emerging_channels", "generate_research_report")
 
 
+# --- phase A docs/tools ---
+@tool
+def get_research_brief(group: str, topic: str) -> dict:
+    """One research brief for ONE research group: the topic's saved searches, top stored videos (YouTube's
+    order, raw figures with collection dates and URLs), pinned items, competitors/references linked to that
+    group, stored audience questions (no author names), content-gap status per search, and limitations.
+    Every item has an evidence ID (S1, V1, P1, C1, Q1, G1), a source_url and collected_at: cite those IDs.
+    group: a research group slug (list_research_groups); 'all' is refused. topic: topic id or exact title
+    (get_saved_research_topics). Reads the local database only: no quota, no derived metrics."""
+    from .services.research_brief import build_research_brief
+    st = get_settings()
+    with session_scope() as s:
+        return build_research_brief(s, group, topic, questions_enabled=st.audience_questions_enabled,
+                                    derived_metrics_approved=st.derived_metrics_approved)
+
+
+TOOL_NAMES = TOOL_NAMES + ("get_research_brief",)
+# --- end phase A docs/tools ---
+
+
 def run_stdio() -> None:
     from .logging_setup import configure_logging
     from .migrate import safe_upgrade_to_head

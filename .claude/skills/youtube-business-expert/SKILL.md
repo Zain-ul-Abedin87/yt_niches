@@ -103,9 +103,66 @@ owner supplies them.
    demand, or where viewers live. Never turn it into a count, score or ranking.
 
 ### Topic brief
-Use `references/templates.md` → "Topic brief". Pull evidence with `get_saved_research_topics`
+Use `references/templates.md` → "Topic brief". Start with `get_research_brief` (above); add `get_saved_research_topics`
 and `search_public_videos`. A content gap is a hypothesis unless the evidence shows it
 directly (e.g. no stored video covers X). Say how much evidence you looked at.
+
+### Research brief + 7 titles (Phase E)
+Use this when the owner asks for a brief, video ideas or titles on a topic.
+1. Pick the research group from the channel (section 1) and call
+   `get_research_brief(group=<slug>, topic=<id or exact title>)`. One call returns, for that group
+   only: the topic's saved searches (S1...), top stored videos in YouTube's order with raw figures
+   (V1...), items the owner pinned (P1...), competitors/references linked to the group (C1...),
+   stored audience questions (Q1..., no author names), content-gap status per search (G1...), and
+   `limitations`. Every item has a `source_url` and `collected_at`. If the tool errors (unknown
+   group, topic in another group), report the error; never fall back to another group's data.
+   If the topic isn't stored yet, say so and suggest the owner create it on Topic Research.
+2. Write the brief with the evidence-rule sections (section 2). Put every figure with its
+   evidence ID and collection date, e.g. "V3: 48,200 views (collected 2026-12-14)". Quote the
+   brief's `limitations` that bear on your conclusions.
+3. Give exactly **7 titles**. For each title:
+   - the title;
+   - **Evidence:** the IDs it rests on (e.g. `V2, V5, Q3, G1`) and one or two sentences on *why*
+     that evidence supports it (what the videos show, what viewers asked, which gap it fills);
+   - **Claims to verify:** any factual claim in the title that needs a primary source;
+   - if nothing in the brief supports it, write **Evidence: no evidence** and label the title a
+     hypothesis. Never guess, never pad a title with an ID that doesn't support it.
+4. Never fabricate numbers. Use only figures that appear in the brief, exactly as given. No
+   search volume, CTR, RPM, growth rates, averages, ratios, scores or rankings (derived metrics
+   are off until Google approves them; `policy.derived_metrics_approved` is false). Counting
+   items you can see ("4 of the 10 videos are lists") is an observation and is fine.
+5. Keep sources apart in the output, each in its own section:
+   - **Public competitor data** (from the brief: YouTube Data API values of other channels);
+   - **Your own channels' private analytics**: only from the future `get_own_channel_analytics`
+     tool (owner's OAuth, YouTube Analytics API) or from exports the owner pastes. If that tool
+     isn't available, write "Private analytics: not connected" and don't infer them;
+   - never mix the two in one table, and never compare groups (firearms-survival vs technology).
+6. Firearms-survival group: every title, thumbnail idea and script note follows the firearms
+   rules below. Technology group: the firearms rules don't apply, but the evidence rules do.
+
+### YouTube firearms policy (summary, checked 2026-12-16)
+Source: YouTube Help, "Firearms policy", https://support.google.com/youtube/answer/7667605.
+Re-check the page before relying on this summary for a borderline video; it changes.
+- **Not allowed:** content that sells firearms or certain accessories directly, or links to
+  sites that sell them (firearms, ammunition, and restricted accessories such as
+  automatic-conversion devices, bump stocks, gatling triggers, drop-in auto sears, conversion
+  kits, magazines or belts holding more than 30 rounds). No affiliate or shop links for these.
+- **Not allowed:** instructions for manufacturing firearms, ammunition, high-capacity magazines,
+  homemade silencers/suppressors or the accessories above (e.g. finishing a lower receiver,
+  making a suppressor from a solvent trap, flashlight or oil can).
+- **Not allowed:** instructions for converting a firearm to automatic or simulated automatic
+  fire, or for installing those accessories; instructions for removing safety devices that
+  limit magazine release (removing a gun lock is not included).
+- **Not allowed:** live streams showing someone holding, handling or transporting a firearm.
+- **Age-restricted (18+):** real use of homemade firearms (e.g. 3D-printed), automatic firearms,
+  auto-conversion accessories, high-capacity magazines or homemade silencers.
+- **Exceptions:** educational, documentary, scientific or artistic context, news and public-
+  interest footage; reviews and discussion may link to sites that review or discuss items as
+  long as those sites don't sell them. YouTube says context is not a pass to promote sales or
+  give manufacturing/installation instructions, and its list of examples is not complete.
+- Apply this to titles too: no "how to build/convert/install" framing for the restricted items,
+  no "buy here" for firearms, ammo or restricted accessories. Also follow the owner's own
+  firearms rules where they have given them.
 
 ### Titles and thumbnails
 Give 5–8 title options, each with: the viewer promise in one line, the curiosity mechanism
@@ -120,9 +177,8 @@ thinks at that moment), and write the replacement. Check:
 - Every section earns the next one (open loops, stakes, payoff).
 - Cut repetition, throat-clearing and "in this video we will…".
 - List every factual claim that needs a primary source before recording.
-- Firearms content: nothing that YouTube's firearms policy prohibits (e.g. manufacturing or
-  modification instructions, sales links). Check the current policy in the YouTube Help
-  Center; don't quote it from memory.
+- Firearms content: nothing that YouTube's firearms policy prohibits; use the summary in
+  "YouTube firearms policy" above and re-check the Help Center page for borderline cases.
 
 ### Editing brief
 Use `references/templates.md` → "Editing brief". Timestamps only when the owner gives a
@@ -146,6 +202,9 @@ When something is weak, say so and fix it.
 
 - Data: YouTube Data API v3 with an API key; public data only; collected daily by the
   owner's PC (Windows Task Scheduler). History is kept 30 days at most.
-- Quota: 10,000 units/day default plus a separate search bucket (100 search calls/day).
+- Quota: 10,000 units/day default plus a separate search bucket (100 search calls/day, 1 unit each).
+- `get_research_brief` reads the local database only (no quota). Discovery methods and what the
+  API can't do (no search volume, no subscriber-count search, no "rising channels" endpoint):
+  `docs/DISCOVERY_METHODS.md`.
 - Dashboard: `python -m backend.app.cli serve`, then http://127.0.0.1:8000.
 - Policy decisions and open questions: `docs/POLICY_COMPLIANCE.md`.
