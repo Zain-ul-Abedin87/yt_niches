@@ -5,7 +5,8 @@ Safety rules
 - No SQL tool, no file access beyond the reference-channel doc, no settings dump: the
   API key is never returned.
 - Only public YouTube Data API data already stored by the platform (30-day retention
-  applies). No YouTube Analytics, no OAuth, nothing is published anywhere.
+  applies). Nothing is published anywhere. The one exception is get_own_channel_analytics: the
+  owner's PRIVATE stored YouTube Analytics data, only when YTI_OWN_ANALYTICS_ENABLED=true, no network.
 - No live search with words Claude makes up: discovery runs only queries the user
   stored. search_public_videos searches the local database.
 
@@ -486,6 +487,50 @@ TOOL_NAMES = (
     "create_research_note", "discover_emerging_channels", "generate_research_report",
 )
 WRITE_TOOLS = ("create_research_note", "discover_emerging_channels", "generate_research_report")
+
+
+# --- own analytics ---
+@tool
+def get_own_channel_analytics(channel: str, max_rows: int = 50) -> dict:
+    """READ-ONLY, PRIVATE. Stored YouTube Analytics (OAuth) data for ONE of the owner's own channels
+    (channel ID, profile key such as futurestech, or @handle). Only works when the owner enabled
+    YTI_OWN_ANALYTICS_ENABLED. Makes no network call: returns what `own-analytics fetch` stored.
+    Values are raw API values; null means 'not available' (never treat it as 0). This is private data:
+    never compare it with competitors' public figures, never derive growth rates, ratios or rankings
+    from it, and never put it into notes or anything shared."""
+    from .services.own_analytics import OwnAnalyticsDisabled
+    from .services.own_analytics import store as OAS
+    from .services.own_analytics.channels import resolve_owned
+    settings = get_settings()
+    if not settings.own_analytics_enabled:
+        raise PermissionError(str(OwnAnalyticsDisabled()))
+    owned = resolve_owned(channel)
+    max_rows = max(1, min(int(max_rows), 200))
+    with session_scope() as s:
+        summ = OAS.channel_summary(s, owned.channel_id)
+        run = summ["run"]
+        a = summ["authorization"]
+        return {
+            "label": "PRIVATE owned-channel analytics (YouTube Analytics API, OAuth). Not public data.",
+            "private": True,
+            "channel": {"channel_id": owned.channel_id, "key": owned.key, "niche": owned.niche},
+            "authorization": None if a is None else {
+                "status": a["status"], "last_verified_at": ser.iso(a["last_verified_at"]),
+                "reverify_by": ser.iso(a["reverify_by"])},
+            "period": None if run is None else {"start": run.start_date.isoformat(), "end": run.end_date.isoformat(),
+                                                "fetched_at": run.started_at.isoformat(), "status": run.status},
+            "reports": {} if run is None else OAS.run_data(s, run, max_rows=max_rows),
+            "limitations": [
+                "null = not available from the API (or not requested), not zero",
+                "impressions and impressions CTR are not available (YouTube Analytics API has no such metric)",
+                "no derived metrics: derived_metrics_approved is off",
+                "kept only while authorization is re-verified every 30 days (Developer Policies III.E.4.b)",
+            ],
+        }
+
+
+TOOL_NAMES = TOOL_NAMES + ("get_own_channel_analytics",)
+# --- end own analytics ---
 
 
 def run_stdio() -> None:
