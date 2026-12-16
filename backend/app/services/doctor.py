@@ -196,10 +196,13 @@ def _newest(folder: Path, pattern: str) -> Path | None:
     return max(files, key=lambda p: p.stat().st_mtime) if files else None
 
 
-def check_backups(repo: Path = REPO_ROOT, now: datetime | None = None) -> list[Check]:
+def check_backups(repo: Path = REPO_ROOT, now: datetime | None = None,
+                  backup_dir: Path | None = None) -> list[Check]:
+    """backup_dir: where `cli backup` writes (YTI_BACKUP_DIR, else database/backups)."""
     now = now or datetime.now(timezone.utc)
     out = []
-    for name, folder, pattern in (("Database backups", repo / "database" / "backups", "*.db"),
+    bdir = backup_dir or repo / "database" / "backups"
+    for name, folder, pattern in (("Database backups", bdir, "*.db"),
                                   ("User-data exports", repo / "database" / "exports", "*.json")):
         newest = _newest(folder, pattern)
         if newest is None:
@@ -210,6 +213,15 @@ def check_backups(repo: Path = REPO_ROOT, now: datetime | None = None) -> list[C
         recent = now - when < timedelta(days=2)
         out.append(Check(name, "PASS" if recent else "WARN", f"newest {_age(when, now)}",
                          "" if recent else "Run .venv\\Scripts\\python -m backend.app.cli backup"))
+    # Old backups are no longer cleaned automatically: say when one may hold API data past 30 days.
+    old = [p for p in bdir.glob("*.db") if p.is_file()
+           and now - datetime.fromtimestamp(p.stat().st_mtime, tz=timezone.utc) > timedelta(days=30)] \
+        if bdir.is_dir() else []
+    if old:
+        out.append(Check("Old backups", "WARN",
+                         f"{len(old)} backup(s) in {bdir} older than 30 days may hold YouTube data past the 30-day limit",
+                         "Preview: .venv\\Scripts\\python -m backend.app.cli backup --no-create --no-export --prune-old "
+                         "(add --apply only when you decide to clean them)"))
     return out
 
 
@@ -288,7 +300,11 @@ def run_doctor(settings: Settings, *, repo: Path = REPO_ROOT, platform: str = sy
     checks += check_git(repo, runner)
     checks += check_env(settings, repo)
     checks += check_database(settings, repo, now)
-    checks += check_backups(repo, now)
+    if repo == REPO_ROOT:
+        from ..migrate import default_backup_dir
+        checks += check_backups(repo, now, default_backup_dir())
+    else:
+        checks += check_backups(repo, now)
     checks += check_scheduled_task(platform, runner, repo)
     checks += check_mcp(repo, home)
     return checks

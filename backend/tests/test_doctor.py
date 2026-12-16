@@ -114,3 +114,22 @@ def test_format_and_cli(tmp_path):
     r = subprocess.run([sys.executable, "-m", "backend.app.cli", "doctor", "--json"], cwd=REPO_ROOT, env=env,
                        capture_output=True, text=True)
     assert any(c["name"] == "YouTube API key" and c["status"] == "PASS" for c in json.loads(r.stdout))
+
+
+def test_backups_check_uses_backup_dir_and_flags_old_backups(tmp_path):
+    import os
+    bdir = tmp_path / "elsewhere"
+    bdir.mkdir()
+    old, new = bdir / "yti-20261001-010000.db", bdir / "yti-20261215-010000.db"
+    old.write_bytes(b"x")
+    new.write_bytes(b"x")
+    os.utime(old, ((NOW - timedelta(days=40)).timestamp(),) * 2)
+    os.utime(new, ((NOW - timedelta(hours=1)).timestamp(),) * 2)
+    before = {p.name: p.stat().st_mtime_ns for p in bdir.iterdir()}
+    c = _by(check_backups(tmp_path, NOW, bdir))
+    assert c["Database backups"].status == "PASS"
+    assert c["Old backups"].status == "WARN" and "1 backup(s)" in c["Old backups"].detail
+    assert "--apply only when you decide" in c["Old backups"].fix
+    assert {p.name: p.stat().st_mtime_ns for p in bdir.iterdir()} == before  # the check only reads
+    os.utime(old, ((NOW - timedelta(days=3)).timestamp(),) * 2)
+    assert "Old backups" not in _by(check_backups(tmp_path, NOW, bdir))

@@ -8,9 +8,24 @@ os.environ.setdefault("YTI_REQUIRE_PRIVACY_ACCEPTANCE", "false")  # tested expli
 os.environ.setdefault("YTI_ALLOWED_HOSTS", "127.0.0.1,localhost,[::1],testserver")  # TestClient sends Host: testserver
 
 import logging
+from pathlib import Path
+
+import pytest
+
+from backend.tests.requirements_check import missing_requirements
+
+# A venv made before a package was added to requirements.txt fails deep inside test
+# collection (e.g. "No module named 'mcp'"). This runs before any other import here or in a
+# test module, so it says plainly what's wrong and how to fix it.
+_MISSING = missing_requirements(Path(__file__).resolve().parents[2] / "requirements.txt")
+if _MISSING:
+    pytest.exit("This Python environment is missing packages from requirements.txt: "
+                + ", ".join(_MISSING) + ". Install them with: "
+                + r".venv\Scripts\pip install -r requirements.txt (Windows) or "
+                + ".venv/bin/pip install -r requirements.txt", returncode=4)
+
 
 import httpx
-import pytest
 from sqlalchemy.pool import StaticPool
 from sqlalchemy import create_engine
 
