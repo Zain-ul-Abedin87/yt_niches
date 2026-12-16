@@ -5,7 +5,7 @@ Updated 16 Dec 2026, branch `claude/phase-a`. Only issues that are real and stil
 | # | Issue | Effect | Status |
 |---|---|---|---|
 | 1 | No browser in the cloud | pages are checked by status code and content only; nobody has looked at them in a browser since Phase 3 | your look on Windows |
-| 2 | Day 2 live check not run | discovery, quota and retention are proven on Day 1 only | your `-LiveCheck`, 20+ hours after Day 1 |
+| 2 | Day 2 live check not passed yet | your first Day 2 run (16 Dec 23:23) failed 2 of its checks because of the check's own timing, not your data (see below); discovery and reports are proven on Day 1 only | your `-LiveCheck` on the fixed commit, after 00:00 on 17 Dec |
 
 Closed in milestone 2 (mocked tests only): emerging-channel categories, provider last-verified call and data
 kind, "skipped" daily runs and the daily run report, competitor tags.
@@ -14,3 +14,10 @@ Not issues, by design: no search volume, difficulty, RPM, revenue, demographics 
 LLM off; own analytics, derived metrics and MCP writes off by default.
 
 Closed 16 Dec: zero Windows test failures (validate.ps1 on 61b654f: 534 passed, 1 skipped, 0 failed), and the reader-thread fix confirmed on your PC. Your database migrated to `f1b3d5e7a9c2` (backup first) the same evening.
+
+Day 2 on 16 Dec 23:23 (61b654f): every snapshot, duplicate and key check passed, and the daily job succeeded. Two checks failed:
+"query #1 ran again on Day 2" (the query already had results from 2 runs, so it had run after Day 1, in an earlier Day 2 try,
+and was not due again) and "daily report says what changed" (report #5 was still Day 1's first report, because Day 1 ran
+just after local midnight and Day 2 fell on the same local date, when the daily job builds no second report). Fix: Day 2
+now waits for 20+ hours and a later local day, and both checks are judged against Day 1 instead of against the current
+try. New tests reproduce both cases and one shows the checks still fail when nothing ran after Day 1.

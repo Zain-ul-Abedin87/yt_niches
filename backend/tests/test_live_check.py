@@ -105,8 +105,10 @@ def test_two_day_live_check_end_to_end(fake, tmp_path):
     early = lc.run_live_check(now=t0 + timedelta(hours=5), **kw)
     assert early.exit_code == lc.EXIT_WAIT and "Day 2 can run from" in "\n".join(early.lines)
 
-    _age_check_db(folder, 21)
-    d2 = lc.run_live_check(now=t0 + timedelta(hours=21), **kw)
+    from backend.app.config import get_settings
+    t2 = lc.day2_ready(t0, get_settings().local_utc_offset_hours) + timedelta(minutes=1)
+    _age_check_db(folder, int((t2 - t0).total_seconds() // 3600) + 1)
+    d2 = lc.run_live_check(now=t2, **kw)
     text2 = "\n".join(d2.lines)
     assert d2.day == 2 and d2.exit_code == lc.EXIT_PASS, text2
     assert f"[PASS] second channel snapshot {SPZ}: 2 raw snapshots stored" in text2
@@ -116,10 +118,85 @@ def test_two_day_live_check_end_to_end(fake, tmp_path):
     assert "[PASS] discovered channels shown as raw observations, not growth" in text2
     assert "Secret Rival Video Title" not in d2.summary_path.read_text(encoding="utf-8")
 
-    done = lc.run_live_check(now=t0 + timedelta(hours=30), **kw)
+    done = lc.run_live_check(now=t2 + timedelta(hours=9), **kw)
     assert done.exit_code == lc.EXIT_WAIT and "both passed" in done.lines[0]
-    again = lc.run_live_check(now=t0 + timedelta(hours=30), restart=True, **kw)
+    again = lc.run_live_check(now=t2 + timedelta(hours=9), restart=True, **kw)
     assert again.day == 1 and again.exit_code == lc.EXIT_PASS
+
+
+def test_day2_waits_for_a_later_local_day_and_a_retry_still_passes(fake, tmp_path, monkeypatch):
+    """Found on the owner's PC (16 Dec): Day 1 ran just after local midnight, so a Day 2 20+ hours
+    later fell on the same local date. The daily job then (rightly) didn't build a second daily report
+    that day, and a Day 2 retry found the query already run by the earlier Day 2 try. Both checks
+    failed though nothing was wrong with the data. Day 2 now waits for a later local day, and both
+    checks are judged against Day 1, not against the current try."""
+    from backend.app.config import get_settings
+    t0 = datetime.now(timezone.utc)
+    hour = t0.hour + t0.minute / 60
+    offset = round(((0.5 - hour + 12) % 24) - 12, 4)  # Day 1 at 00:30 local time
+    if offset > 14:
+        offset -= 24
+    monkeypatch.setenv("YTI_LOCAL_UTC_OFFSET_HOURS", str(offset))
+    get_settings.cache_clear()
+    try:
+        _world(fake)
+        real = _real_db(tmp_path)
+        folder = tmp_path / "live_check"
+        kw = dict(key=KEY, key_source=".env file", real_db_url=real, folder=folder,
+                  client_factory=_factory(fake), repo=tmp_path)
+        d1 = lc.run_live_check(now=t0, **kw)
+        assert d1.exit_code == lc.EXIT_PASS, "\n".join(d1.lines)
+
+        same_day = lc.run_live_check(now=t0 + timedelta(hours=21), **kw)  # 21:30 local, same date
+        text = "\n".join(same_day.lines)
+        assert same_day.exit_code == lc.EXIT_WAIT and "later local day" in text, text
+        ready = lc.day2_ready(t0, offset)
+        assert timedelta(hours=23, minutes=29) <= ready - t0 <= timedelta(hours=23, minutes=31)
+
+        t2 = ready + timedelta(minutes=5)
+        _age_check_db(folder, 24)
+        d2 = lc.run_live_check(now=t2, **kw)
+        text2 = "\n".join(d2.lines)
+        assert d2.exit_code == lc.EXIT_PASS, text2
+        assert "(in this run)" in text2
+
+        # A Day 2 try that failed on something else leaves the query run and today's report built.
+        state_path = folder / "state.json"
+        state = json.loads(state_path.read_text(encoding="utf-8"))
+        state.pop("day2_passed")
+        state_path.write_text(json.dumps(state), encoding="utf-8")
+        retry = lc.run_live_check(now=t2 + timedelta(hours=1), **kw)
+        text3 = "\n".join(retry.lines)
+        assert retry.exit_code == lc.EXIT_PASS, text3
+        assert "no scheduled queries due" in text3
+        assert "[PASS] query #1 ran again on Day 2: results recorded from 2 separate runs" in text3
+        assert "(in an earlier Day 2 try)" in text3
+        assert "[PASS] daily report says what changed since the previous one" in text3
+    finally:
+        get_settings.cache_clear()
+
+
+def test_day2_check_fails_when_nothing_ran_after_day1(fake, tmp_path):
+    """The checks still fail when Day 2 truly didn't search again or build a new report."""
+    _world(fake)
+    real = _real_db(tmp_path)
+    folder = tmp_path / "live_check"
+    t0 = datetime.now(timezone.utc)
+    kw = dict(key=KEY, key_source=".env file", real_db_url=real, folder=folder, client_factory=_factory(fake),
+              repo=tmp_path)
+    assert lc.run_live_check(now=t0, **kw).exit_code == lc.EXIT_PASS
+    con = sqlite3.connect(folder / "validation.db")
+    con.execute("UPDATE discovery_queries SET enabled = 0")  # the search is not run on Day 2
+    con.commit()
+    con.close()
+    from backend.app.config import get_settings
+    t2 = lc.day2_ready(t0, get_settings().local_utc_offset_hours) + timedelta(minutes=1)
+    _age_check_db(folder, int((t2 - t0).total_seconds() // 3600) + 1)
+    d2 = lc.run_live_check(now=t2, **kw)
+    text = "\n".join(d2.lines)
+    assert d2.exit_code == lc.EXIT_FAIL
+    assert "[FAIL] query #1 ran again on Day 2: results recorded from 1 separate runs" in text
+    assert "Day 2 needs a run at least 20 hours after Day 1" in text
 
 
 def test_failed_day1_is_reported_and_retried(fake, tmp_path):

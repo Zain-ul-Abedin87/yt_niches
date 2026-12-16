@@ -1,6 +1,6 @@
 # One-command live check against the real YouTube Data API.
 #
-#   .\scripts\live_check.ps1                      # Day 1 now; run the same line again 20+ hours later for Day 2
+#   .\scripts\live_check.ps1                      # Day 1 now; again 20+ hours later, on a later local day, for Day 2
 #   .\scripts\live_check.ps1 -Query "bug out bag" # test discovery with this search (default: your first saved query)
 #   .\scripts\live_check.ps1 -Restart             # start a new two-day check
 #   .\scripts\live_check.ps1 -NoSeed              # after Day 1 passes, don't add your channels to your own database

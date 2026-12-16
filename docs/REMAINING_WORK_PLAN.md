@@ -20,6 +20,7 @@ older stage commands (PHASE_B_VALIDATION.md and the "Stage 3" / "Stage 5" lists 
 | 61b654f | targeted: 29 passed, no thread warning | the two files that failed before (test_subprocess_encoding, test_markets), run with `-W error::pytest.PytestUnhandledThreadExceptionWarning` on 16 Dec |
 | 61b654f | full suite: 534 passed, 1 skipped, 0 failed | `validate.ps1` read-only, 16 Dec 23:12: 15 PASS, 0 FAIL, 5 NOT YET; live database at `d4f6a8c0e2b3`, migration rehearsal on a copy to `f1b3d5e7a9c2` passed; 25 pages answered 200 |
 | 61b654f | `-SkipTests -Migrate`: 16 PASS, 0 FAIL | 16 Dec 23:21: backup `yti-20261216-232117.db` and export first, then your database moved `d4f6a8c0e2b3` to `f1b3d5e7a9c2`; restore-test of the new backup PASS |
+| 61b654f | `-SkipTests -LiveCheck` (Day 2): 14 PASS, 1 FAIL | 16 Dec 23:23: snapshots, no duplicates, key checks and the daily job passed; 2 checks failed on the check's own timing (Day 2 on Day 1's local date, after an earlier Day 2 try), not on your data. Fixed in the next commit; run Day 2 again on it |
 
 Already PASS on your PC in the read-only run: setup and flags, restore-test, migration rehearsal on a copy,
 export v2, dry-run import, 24 pages, database unchanged. Tests run in the cloud (Linux, including a
@@ -37,7 +38,7 @@ clipboard, and never writes `.env`, resets Day 1 or runs `--restart`.
    run has no FAIL line on the current commit. An unregistered Task Scheduler shows as NOT YET, not FAIL.
 3. `.\scripts\validate.ps1 -SkipTests -Migrate`: backup first, migration `d4f6a8c0e2b3` to `f1b3d5e7a9c2`,
    then a restore-test. Writes your database.
-4. `.\scripts\validate.ps1 -SkipTests -LiveCheck` (20+ hours after Day 1): Day 2 live check, always
+4. `.\scripts\validate.ps1 -SkipTests -LiveCheck` (20+ hours after Day 1, on a later local day): Day 2 live check, always
    `--no-seed`, so Day 1 is kept. Uses quota.
 5. `.\scripts\validate.ps1 -SkipTests -DailyRun`: one manual daily run, backup first. Uses quota and writes
    your database.

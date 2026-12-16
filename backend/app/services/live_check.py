@@ -9,7 +9,7 @@ printed or written anywhere.
 Day 1 resolves your channels from config/channel_profiles.json, runs the real daily job
 (collection with pagination, discovery with one of your own queries, reports, retention),
 checks error handling, the dashboard pages, that no derived figure leaks out, and that the
-key appears nowhere. Day 2 (20+ hours later, same command) checks that a second raw
+key appears nowhere. Day 2 (20+ hours later and on a later local day, same command) checks that a second raw
 snapshot was stored per channel and video, that the query ran again without duplicating
 anything, and that reports say what changed since the previous one. Two snapshots are raw
 observations; nothing here calls them growth.
@@ -34,6 +34,16 @@ from ..config import REPO_ROOT
 
 STATE_DIR = REPO_ROOT / "data" / "live_check"
 DAY2_AFTER = timedelta(hours=20)
+
+
+def day2_ready(day1_at: datetime, offset_hours: float) -> datetime:
+    """Earliest Day 2 time: 20 hours after Day 1 AND on a later local day than Day 1.
+    The daily job builds each report once per local day, so a Day 2 on Day 1's local date
+    would find Day 1's report and could never show "what changed since the previous one"."""
+    offset = timedelta(hours=offset_hours)
+    local = day1_at + offset
+    next_local_day = local.replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(days=1) - offset
+    return max(day1_at + DAY2_AFTER, next_local_day)
 UPLOADS = 60  # more than 50, so the uploads playlist needs a second page
 RETENTION_DAYS = 30
 
@@ -120,6 +130,12 @@ def _read_first_query(real_db: Path | None) -> dict | None:
     return dict(zip(keys, row))
 
 
+def _as_utc(ts: datetime | None) -> datetime | None:
+    if ts is None:
+        return None
+    return ts if ts.tzinfo else ts.replace(tzinfo=timezone.utc)
+
+
 def _fmt_local(ts: datetime, offset_hours: float) -> str:
     return (ts + timedelta(hours=offset_hours)).strftime("%Y-%m-%d %H:%M") + f" (UTC{offset_hours:+g})"
 
@@ -190,12 +206,13 @@ def run_live_check(
             "Run with -Restart (PowerShell) or --restart to start a new two-day check."])
     if state.get("day1_passed"):
         day1_at = datetime.fromisoformat(state["day1_at"])
-        ready = day1_at + DAY2_AFTER
+        ready = day2_ready(day1_at, offset)
         if now < ready:
             return LiveCheckOutcome(EXIT_WAIT, 2, [
                 f"Day 1 passed at {_fmt_local(day1_at, offset)}.",
-                f"Day 2 can run from {_fmt_local(ready, offset)}, 20 hours later, so YouTube's figures",
-                "get a second raw snapshot. Run the same command again after that time."])
+                f"Day 2 can run from {_fmt_local(ready, offset)}: at least 20 hours later, so YouTube's figures",
+                "get a second raw snapshot, and on a later local day, so the daily report is built again.",
+                "Run the same command again after that time."])
         day = 2
     else:
         if state:  # a Day 1 that failed: start it again on a fresh database
@@ -263,7 +280,7 @@ def run_live_check(
         lines.append("Next: paste this summary back so the failures can be fixed. The full local record is "
                      f"{report_path.name} (it holds API data; don't share it).")
     elif day == 1:
-        ready = now + DAY2_AFTER
+        ready = day2_ready(now, offset)
         lines.append(f"Next: run the same command again after {_fmt_local(ready, offset)} for Day 2.")
     else:
         lines.append("Both days passed. The full local record is " + report_path.name + ".")
@@ -463,15 +480,30 @@ def _day2(run: _Run, report: dict, client, settings, state, now) -> None:
             select(func.count(func.distinct(Channel.youtube_channel_id))))
         run.add("no duplicate videos or channels", dup_v == 0 and dup_c == 0, f"{dup_v} duplicate videos, {dup_c} "
                 "duplicate channels")
+        # Judged against Day 1, not against this run: an earlier Day 2 try that failed on something
+        # else has already run the query and built today's report, and a retry must still see them.
+        day1_at = datetime.fromisoformat(state["day1_at"])
+        after = day1_at + DAY2_AFTER
         for q in s.scalars(select(DiscoveryQuery)):
-            ran_again = q.last_run_at is not None and q.last_run_at != query_runs_before.get(q.id)
+            last = _as_utc(q.last_run_at)
+            ran_again = last is not None and last >= after
             jobs = s.scalar(select(func.count(func.distinct(DiscoveryHit.job_id))).where(DiscoveryHit.query_id == q.id))
-            run.add(f"query #{q.id} ran again on Day 2", ran_again, f"results recorded from {jobs} separate runs")
+            when = (f"last run {_fmt_local(last, settings.local_utc_offset_hours)}" if last else "never run")
+            this_run = "in this run" if last is not None and q.last_run_at != query_runs_before.get(q.id) else \
+                "in an earlier Day 2 try"
+            run.add(f"query #{q.id} ran again on Day 2", ran_again and jobs >= 2,
+                    f"results recorded from {jobs} separate runs; {when}"
+                    + (f" ({this_run})" if ran_again else "; Day 2 needs a run at least 20 hours after Day 1"))
         prev = s.scalars(select(Report).where(Report.report_type == "daily_research")
                          .order_by(Report.id.desc()).limit(1)).first()
-        run.add("daily report says what changed since the previous one",
-                prev is not None and "since the previous report" in (prev.body_markdown or ""),
-                f"report #{prev.id}" if prev else "no daily report")
+        built = _as_utc(prev.created_at) if prev else None
+        says = prev is not None and "since the previous report" in (prev.body_markdown or "")
+        # Day 1 builds exactly one daily report (the first, "nothing to compare with"), so a daily
+        # report that compares with a previous one was built after Day 1.
+        run.add("daily report says what changed since the previous one", says,
+                (f"report #{prev.id}, built {_fmt_local(built, settings.local_utc_offset_hours)}"
+                 + ("" if says else "; it is the first daily report, so it has nothing to compare with"))
+                if prev else "no daily report")
         views = list_emerging(s)
         no_growth_claim = all(v.evidence_statement.endswith(GROWTH_DISABLED) for v in views)
         run.add("discovered channels shown as raw observations, not growth", no_growth_claim,

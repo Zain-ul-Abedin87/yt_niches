@@ -387,7 +387,7 @@ def stage_live(r: Report, query: str | None) -> None:
     code, out = cli(args, timeout=3600)
     status = {0: PASS, 2: FAIL, 4: NOT_YET}.get(code, FAIL)
     detail = {0: "every check passed", 2: "some checks failed: see the [FAIL] lines",
-              4: "nothing was run now (for Day 2, wait 20+ hours after Day 1)"}.get(code, f"could not run (exit {code})")
+              4: "nothing was run now (Day 2 needs 20+ hours after Day 1 and a later local day; the Day lines below say when)"}.get(code, f"could not run (exit {code})")
     r.row(status, "Live check", detail)
     if code not in (0, 2, 4):
         r.say("    last lines (check them for anything private before pasting): " + tail(out, 4))

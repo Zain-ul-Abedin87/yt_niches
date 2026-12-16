@@ -60,7 +60,7 @@ columns). Nothing you stored is removed.
 
 ## Stage 4. Day 2 live check (USES QUOTA, separate check database)
 
-At least 20 hours after Day 1:
+At least 20 hours after Day 1, and on a later local day (the check tells you the time):
 
 ```powershell
 .\scripts\validate.ps1 -SkipTests -LiveCheck
