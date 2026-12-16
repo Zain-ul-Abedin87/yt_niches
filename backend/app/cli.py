@@ -19,6 +19,7 @@
     python -m backend.app.cli import-user-data FILE --dry-run   # show what a restore would add, change nothing
     python -m backend.app.cli db-info                # which database file is in use, and what it holds
     python -m backend.app.cli doctor                 # check the setup (read-only), with the fix for each problem
+    python -m backend.app.cli restore-test           # prove the newest backup restores (reads only, writes nothing)
     python -m backend.app.cli live-check             # live API check, Day 1 now and Day 2 20+ hours later
 """
 from __future__ import annotations
@@ -162,6 +163,31 @@ def _groups(args, settings, db_path) -> int:
     return 0
 
 
+# --- phase A docs/tools ---
+def _add_phase_a_parsers(sub) -> None:
+    rt = sub.add_parser("restore-test", help="Check that a backup can be restored, without restoring it: copies it "
+                                             "to a temp folder, runs an integrity check, compares the migration "
+                                             "revision and row counts. Never writes the live database or the backup.")
+    rt.add_argument("--backup", help="backup file to test (default: the newest yti-*.db in the backup folder)")
+    rt.add_argument("--dir", default=str(default_backup_dir()), help="backup folder to look in")
+
+
+def _phase_a_command(args, settings) -> int | None:
+    """Commands that must run before any migration because they only read. None = not ours."""
+    if args.cmd == "restore-test":
+        from pathlib import Path
+
+        from .services.dbinfo import database_path
+        from .services.restore_test import format_report, run_restore_test
+        rep = run_restore_test(Path(args.backup) if args.backup else None,
+                               database_path(settings.resolved_database_url()), REPO_ROOT,
+                               backup_dir=Path(args.dir))
+        print("\n".join(format_report(rep)))
+        return 0 if rep.passed else 1
+    return None
+# --- end phase A docs/tools ---
+
+
 def _main(argv: list[str] | None) -> int:
     parser = argparse.ArgumentParser(prog="yti")
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -285,6 +311,7 @@ def _main(argv: list[str] | None) -> int:
     srv = sub.add_parser("serve", help="Run the dashboard")
     srv.add_argument("--host", default="127.0.0.1")
     srv.add_argument("--port", type=int, default=8000)
+    _add_phase_a_parsers(sub)  # --- phase A docs/tools ---
     args = parser.parse_args(argv)
 
     settings = get_settings()
@@ -299,6 +326,10 @@ def _main(argv: list[str] | None) -> int:
         import uvicorn
         uvicorn.run("backend.app.main:create_app", factory=True, host=args.host, port=args.port)
         return 0
+
+    rc = _phase_a_command(args, settings)  # --- phase A docs/tools --- (read-only, before any migration)
+    if rc is not None:
+        return rc
 
     if args.cmd == "doctor":  # before upgrade_to_head: doctor only looks
         from .services.doctor import checks_json, format_checks, run_doctor

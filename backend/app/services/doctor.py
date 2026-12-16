@@ -15,6 +15,7 @@ import re
 import sqlite3
 import subprocess
 import sys
+import warnings
 from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -65,6 +66,104 @@ def check_python(version: tuple = sys.version_info[:3], prefix: str = sys.prefix
                      "running inside a venv" if in_venv else "not running inside a venv",
                      "" if in_venv else "Run commands with .venv\\Scripts\\python -m backend.app.cli ..."))
     return out
+
+
+PIP_FIX = ".venv\\Scripts\\python -m pip install -r requirements.txt"
+
+
+def _parse_requirements(text: str) -> list[tuple[str, str | None, str]]:
+    """(distribution name, pinned version or None, raw line) for each requirement that applies to this
+    environment. pip options, URLs, local paths and lines that are not plain requirements are skipped."""
+    try:
+        from packaging.requirements import InvalidRequirement, Requirement
+    except ImportError:  # packaging comes with pip/pytest; fall back to plain "name==version" lines
+        Requirement = None  # type: ignore[assignment]
+    out = []
+    logical = ""
+    for raw in text.splitlines():
+        line = "" if raw.lstrip().startswith("#") else raw.split(" #", 1)[0].rstrip()
+        if line.endswith("\\"):
+            logical += line[:-1] + " "
+            continue
+        line, logical = (logical + line).strip(), ""
+        if not line or line.startswith("-") or "://" in line.split(" @ ", 1)[0] \
+                or line.startswith((".", "/", "\\")) or ":\\" in line[:3]:
+            continue
+        line = " ".join(t for t in line.split() if not t.startswith("--"))
+        if Requirement is None:
+            m = re.match(r"^([A-Za-z0-9][A-Za-z0-9._-]*)\s*(?:==\s*([^;\s]+))?\s*(?:;.*)?$", line)
+            if m:
+                out.append((m.group(1), m.group(2), line))
+            continue
+        try:
+            req = Requirement(line)
+        except InvalidRequirement:
+            continue
+        if req.marker is not None and not req.marker.evaluate():
+            continue
+        pins = [sp.version for sp in req.specifier if sp.operator in ("==", "===")]
+        out.append((req.name, pins[0] if pins else None, line))
+    return out
+
+
+def _modules_of(dist: str) -> list[str]:
+    """Top-level import names of an installed distribution (e.g. SQLAlchemy -> sqlalchemy)."""
+    from importlib.metadata import packages_distributions
+    norm = re.sub(r"[-_.]+", "-", dist).lower()
+    mods = [m for m, ds in packages_distributions().items()
+            if any(re.sub(r"[-_.]+", "-", d).lower() == norm for d in ds) and not m.startswith("_")]
+    return sorted(mods) or [re.sub(r"[-.]", "_", dist).lower()]
+
+
+def _same_version(installed: str, pinned: str) -> bool:
+    try:
+        from packaging.version import Version
+        return Version(installed) == Version(pinned)
+    except Exception:
+        return installed == pinned
+
+
+def check_requirements(req_file: Path | None = None, *, importer: Callable[[str], object] | None = None
+                       ) -> list[Check]:
+    """Every package in requirements.txt is installed at its pinned version and can be imported.
+    Each problem names the package and gives the exact Windows command that fixes it."""
+    import importlib
+    from importlib.metadata import PackageNotFoundError, version
+    req_file = req_file or REPO_ROOT / "requirements.txt"
+    importer = importer or importlib.import_module
+    try:
+        reqs = _parse_requirements(req_file.read_text(encoding="utf-8"))
+    except OSError as exc:
+        return [Check("Python packages", "FAIL", f"can't read {req_file.name}: {exc}",
+                      "Run doctor from the repo folder (requirements.txt must be there)")]
+    problems: list[Check] = []
+    for name, pinned, _ in reqs:
+        try:
+            got = version(name)
+        except PackageNotFoundError:
+            problems.append(Check(f"Package {name}", "FAIL", f"not installed (requirements.txt wants "
+                                  f"{pinned or 'any version'})", PIP_FIX))
+            continue
+        if pinned and not _same_version(got, pinned):
+            problems.append(Check(f"Package {name}", "FAIL", f"{got} installed, requirements.txt pins {pinned}",
+                                  PIP_FIX))
+            continue
+        bad = []
+        for mod in _modules_of(name):
+            try:
+                with warnings.catch_warnings():  # e.g. python-multipart's old "multipart" alias warns
+                    warnings.simplefilter("ignore")
+                    importer(mod)
+            except Exception as exc:  # a broken install fails here, not at pip
+                bad.append(f"{mod}: {type(exc).__name__}: {str(exc)[:120]}")
+        if bad:
+            problems.append(Check(f"Package {name}", "FAIL", f"{got} installed but can't be imported ("
+                                  + "; ".join(bad) + ")",
+                                  ".venv\\Scripts\\python -m pip install --force-reinstall -r requirements.txt"))
+    if problems:
+        return problems
+    return [Check("Python packages", "PASS", f"all {len(reqs)} packages in requirements.txt installed at the "
+                                             "pinned version and importable")]
 
 
 def check_git(repo: Path = REPO_ROOT, runner: Runner = _run) -> list[Check]:
@@ -274,7 +373,7 @@ def check_mcp(repo: Path = REPO_ROOT, home: Path | None = None) -> list[Check]:
         out = [Check("MCP package", "PASS", "installed")]
     except ImportError:
         out = [Check("MCP package", "WARN", "not installed (only needed for Claude Code access)",
-                     ".venv\\Scripts\\pip install -r requirements.txt")]
+                     PIP_FIX)]
     cfg = _claude_config(home or Path.home())
     if cfg is None:
         out.append(Check("MCP registration", "SKIP", "no Claude Code config found for this user"))
@@ -297,6 +396,7 @@ def run_doctor(settings: Settings, *, repo: Path = REPO_ROOT, platform: str = sy
                runner: Runner = _run, home: Path | None = None, now: datetime | None = None) -> list[Check]:
     checks: list[Check] = []
     checks += check_python()
+    checks += check_requirements(repo / "requirements.txt")
     checks += check_git(repo, runner)
     checks += check_env(settings, repo)
     checks += check_database(settings, repo, now)
