@@ -79,6 +79,32 @@ def snapshot_from_resource(item: dict[str, Any]) -> ChannelSnapshot:
     )
 
 
+class OwnershipNotAuthorized(ValueError):
+    """A channel that is not yet yours can't become owned this way."""
+
+
+def assert_owner_authorized(yt_id: str, channel: Channel | None, *, profile_channel_id: str | None = None) -> None:
+    """The one rule for owned status (Phase A, ownership protection).
+
+    A channel may be stored or refreshed as owned only when it already is owned, or when its channel
+    ID is listed as "owned" with that "expected_channel_id" in config/channel_profiles.json, the file
+    only the owner edits. The dashboard form, the JSON API, `add-channel`, the seed and
+    `register-owned-channel` all pass through here, so none of them can make any other channel yours.
+    To add a new channel of yours: put it in that file, then run `register-owned-channel --profile KEY`.
+    """
+    if channel is not None and channel.is_owned:
+        return
+    if profile_channel_id and yt_id == profile_channel_id:
+        return  # the seed or register-owned-channel, checked against an "owned" entry of the profile file
+    from . import groups as G
+    if yt_id in G.configured_owned_ids():
+        return
+    raise OwnershipNotAuthorized(
+        f"{yt_id} is not one of your registered channels, so nothing was stored. To add a new channel of yours, "
+        "list it in config/channel_profiles.json (classification owned, expected_channel_id, group), then run "
+        "`register-owned-channel --profile KEY` (preview), then add --apply.")
+
+
 def add_owned_channel(
     session: Session,
     client: YouTubeClient,
@@ -90,6 +116,7 @@ def add_owned_channel(
     expected_channel_id: str | None = None,
     keep_existing_labels: bool = False,
     group=None,
+    profile_channel_id: str | None = None,
 ) -> tuple[Channel, bool]:
     """Returns (channel, created). Re-adding an existing channel updates it.
 
@@ -99,6 +126,8 @@ def add_owned_channel(
 
     expected_channel_id: if given, the API's answer must match it or nothing is stored.
     keep_existing_labels: only fill category, niche and market where they are empty.
+    profile_channel_id: only the seed and register-owned-channel pass this, from an "owned" entry
+    of the profile file; see assert_owner_authorized for who may make a channel owned.
     """
     item = resolve_channel_resource(client, raw_url)
     yt_id = item["id"]
@@ -106,6 +135,7 @@ def add_owned_channel(
         raise ChannelIdentityMismatch(
             f"{raw_url} resolved to {yt_id}, not the expected {expected_channel_id}. Nothing was stored.")
     channel = session.scalar(select(Channel).where(Channel.youtube_channel_id == yt_id))
+    assert_owner_authorized(yt_id, channel, profile_channel_id=profile_channel_id)
     created = channel is None
     if channel is None:
         channel = Channel(youtube_channel_id=yt_id, title="", source_url=raw_url)

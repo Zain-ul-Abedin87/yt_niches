@@ -15,7 +15,7 @@ from ..config import get_settings
 from ..db import session_scope
 from ..models import Channel, ResearchJob
 from ..schemas import ChannelCreate, ChannelOut, ChannelUpdate, JobOut, SnapshotOut
-from ..services.channels import ChannelNotFound, add_owned_channel
+from ..services.channels import ChannelNotFound, OwnershipNotAuthorized, add_owned_channel
 from ..services.collection import JobAlreadyRunning, collect_tracked_channels
 from ..services.runtime import build_client, build_quota
 
@@ -59,6 +59,9 @@ def create_channel(body: ChannelCreate, session: Session = Depends(get_session),
     try:
         ch, _ = add_owned_channel(session, client, body.url, category_label=body.category_label,
                                   niche_label=body.niche_label, target_markets=body.target_markets)
+    except OwnershipNotAuthorized as exc:
+        session.rollback()
+        raise HTTPException(403, str(exc)) from exc
     except UnsupportedUrlError as exc:
         raise HTTPException(422, str(exc)) from exc
     except ChannelNotFound as exc:

@@ -58,7 +58,7 @@ def seed_profiles(session: Session, client: YouTubeClient, path: Path | None = N
                 ch, created = add_owned_channel(
                     session, client, entry["url"], niche_label=entry.get("niche"),
                     target_markets=entry.get("target_markets"), expected_channel_id=entry.get("expected_channel_id"),
-                    keep_existing_labels=True)
+                    keep_existing_labels=True, profile_channel_id=entry.get("expected_channel_id"))
             else:
                 ch, created = add_external_channel(
                     session, client, entry["url"], classification=entry["classification"],

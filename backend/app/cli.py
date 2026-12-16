@@ -292,7 +292,7 @@ def _phase_a_command(args, settings) -> int | None:
 def _main(argv: list[str] | None) -> int:
     parser = argparse.ArgumentParser(prog="yti")
     sub = parser.add_subparsers(dest="cmd", required=True)
-    a = sub.add_parser("add-channel", help="Add a channel you own by URL")
+    a = sub.add_parser("add-channel", help="Add or refresh one of your registered channels (listed as owned in config/channel_profiles.json)")
     a.add_argument("url")
     a.add_argument("--niche")
     a.add_argument("--category")
@@ -618,11 +618,15 @@ def _main(argv: list[str] | None) -> int:
         return 0
 
     if args.cmd == "add-channel":
-        from .services.channels import add_owned_channel
-        with session_scope() as s:
-            ch, created = add_owned_channel(s, client, args.url, category_label=args.category,
-                                            niche_label=args.niche, target_markets=args.markets)
-            print(f"{'Added' if created else 'Refreshed'}: {ch.title} ({ch.youtube_channel_id})")
+        from .services.channels import OwnershipNotAuthorized, add_owned_channel
+        try:
+            with session_scope() as s:
+                ch, created = add_owned_channel(s, client, args.url, category_label=args.category,
+                                                niche_label=args.niche, target_markets=args.markets)
+                print(f"{'Added' if created else 'Refreshed'}: {ch.title} ({ch.youtube_channel_id})")
+        except OwnershipNotAuthorized as exc:
+            print(f"Refused: {exc}", file=sys.stderr)
+            return 2
         return 0
 
     if args.cmd == "collect":

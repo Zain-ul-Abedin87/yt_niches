@@ -161,3 +161,17 @@ def fake():
 def client(fake):
     http = httpx.Client(transport=httpx.MockTransport(fake.handler))
     return YouTubeClient("test-key", QuotaTracker(daily_budget=1000), http=http, backoff_seconds=0)
+
+
+def pytest_configure(config):
+    config.addinivalue_line("markers", "ownership_guard: run with the real owned-status guard (see channels.assert_owner_authorized)")
+
+
+@pytest.fixture(autouse=True)
+def _relax_owner_guard(request, monkeypatch):
+    """Most tests add made-up channels as owned to set up data; they don't test who may do that.
+    Tests marked ownership_guard (test_ownership_guard.py) run with the real guard."""
+    if request.node.get_closest_marker("ownership_guard"):
+        return
+    from backend.app.services import channels
+    monkeypatch.setattr(channels, "assert_owner_authorized", lambda *a, **k: None)

@@ -124,7 +124,7 @@ def apply_registration(session: Session, client: YouTubeClient, plan: Registrati
         raise RegistrationError("verify the channel through the API before applying")
     ch, _ = add_owned_channel(session, client, plan.url, niche_label=plan.niche, target_markets=plan.target_markets,
                               expected_channel_id=plan.expected_channel_id, keep_existing_labels=True,
-                              group=plan.group_slug)
+                              group=plan.group_slug, profile_channel_id=plan.expected_channel_id)
     G.link_channel(session, ch, plan.group_slug, "owned", reason=f"Registered from profile {plan.key!r}", by="user")
     # An owned channel is never a competitor or reference anywhere: drop such earlier links (kept in history).
     for link in G.links_of(session, [ch.id])[ch.id]:

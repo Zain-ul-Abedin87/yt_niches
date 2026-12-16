@@ -3,13 +3,14 @@
 {% call page_head("Owned Channels", help) %}<form method="post" action="/ui/collect" class="inline" data-confirm="This collects every tracked channel now and uses part of today's YouTube API quota." data-confirm-ok="Run collection"><button class="primary">{{ icon('refresh') }} Run collection now</button></form>{% endcall %}
 <p class="muted"><a href="/my-channels/private">My channels — private analytics</a> (YouTube Analytics with your Google authorization; separate from all public research).</p>
 
-<details class="filters"{% if not channels %} open{% endif %}><summary>{{ icon('plus') }} Add a channel you own</summary>
+<details class="filters"{% if not channels %} open{% endif %}><summary>{{ icon('plus') }} Add or refresh one of your registered channels</summary>
 <form method="post" action="/ui/channels">
   <label>Channel link <input name="url" placeholder="https://www.youtube.com/@handle" size="40" required></label>
   <label>Niche (optional) <input name="niche_label" placeholder="survival"></label>
   <label>Target markets (optional) <input name="target_markets" placeholder="US,UK"></label>
   <button class="primary">Add</button>
 </form>
+<p class="msg warn panel-b">This form only adds or refreshes channels already registered as yours in <code>config/channel_profiles.json</code>; any other channel is refused and nothing is stored. To add a new channel of yours: list it in that file (classification owned, expected_channel_id, group), then run <code>.venv\Scripts\python -m backend.app.cli register-owned-channel --profile KEY</code> (preview) and add <code>--apply</code>.</p>
 <p class="muted panel-b">Accepts @handle, /channel/UC…, /user/…, or any video/Shorts URL. Public data only, no Google login. The three channels from your brief can be added in one step with <code>python -m backend.app.cli seed-profiles</code> (checks each channel ID through the API).</p>
 </details>
 
