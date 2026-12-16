@@ -33,6 +33,12 @@ on that before registering the server. The privacy policy page discloses it.
 | `create_research_note` | write | Saves a note marked `created_by=mcp` |
 | `discover_emerging_channels` | write, spends quota | Runs **your stored** searches (1 search unit each) |
 | `generate_research_report` | write | Builds a report from stored evidence (`group`: one group, or `all` with each group in its own section) |
+| `get_competitor_research` | read | One competitor: recent uploads, the searches it appeared in (same group or global only), audience questions, and your notes split into facts, hypotheses and recommendations. Refuses your own channels. |
+| `get_keyword_research` | read | One phrase: evidence you recorded, kept by source type (YouTube search results, Google Search demand, Trends relative interest, your analytics, third-party estimate), saved searches with dated runs, longer related phrases from your searches, and which source types are missing |
+| `list_keyword_evidence` | read | Your recorded keyword evidence, by source type. There is no tool to add it: only you record it. |
+| `get_niche_research` | read | Global niche research from your saved searches: newly discovered channels with age, subscribers and uploads as stored. Needs no owned channel or group. Nothing is labelled fast-growing. |
+| `list_opportunities` | read | Opportunities: problem, evidence, competitor and owned coverage, hypothesis, recommendation, status |
+| `propose_opportunity` | write | Proposes one opportunity (status `proposed`; you approve or reject it). Needs real evidence; a gap check or a search definition alone is refused. |
 
 List tools (since Phase 2, 2026-12-15) return `{context, items, paging, sources, limitations}` instead of a bare list.
 `group` defaults to `all`; `all` keeps every item's group labels and never adds groups together.
@@ -41,6 +47,9 @@ List tools (since Phase 2, 2026-12-15) return `{context, items, paging, sources,
   brief) refuse until you set `YTI_MCP_ALLOW_WRITES=true` in `.env` and restart Claude Code.
 - **Comment text stays on your PC by default.** Audience questions are left out of what Claude receives
   unless you set `YTI_MCP_SHARE_AUDIENCE_QUESTIONS=true`. Audience problems you record yourself are sent.
+- Claude can't record keyword evidence (figures from Trends, Keyword Planner, Studio or another tool); you
+  record them on Keyword evidence or with `yti research keyword-add`. Claude can propose opportunities but
+  can't approve them.
 - Claude can't record audience problems; you add them on the topic page or with `yti research problem-add`.
 - There is no SQL tool and no general file access. The API key is never returned.
 - Claude can't search YouTube with words it makes up: live discovery runs only searches you stored.

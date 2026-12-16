@@ -1,0 +1,457 @@
+"""Research intelligence (audit remediation, 16 Dec 2026): competitor research, keyword evidence, opportunities,
+independent niche research and channel-profile questions.
+
+Rules every function here keeps:
+- Facts (what YouTube or a named source showed, with link and date), hypotheses (unproven) and
+  recommendations (proposed actions) are returned in separate fields and never blended.
+- Nothing is counted, scored, ranked, categorised or compared across channels by the app (policy rows 16/19,
+  46/62, 47; decision D3). Competitor "formats" are the raw duration and Shorts guess YouTube data gives;
+  "topics" are the owner's own saved searches the competitor's videos appeared in.
+- Owned channels are never competitors. Research groups stay separate unless the caller asks for global
+  (ungrouped) research, which needs no owned channel or competitor at all.
+- No search volume, difficulty, RPM, demand or growth figure is produced. Keyword evidence is only what the
+  owner read from a named source, labelled by source type.
+"""
+from __future__ import annotations
+
+import json
+from datetime import date, datetime, timedelta, timezone
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from ..models import (
+    KEYWORD_SOURCE_TYPES, OPPORTUNITY_STATUSES, SEARCH_INTENTS, Channel, DiscoveryHit, DiscoveryQuery,
+    KeywordEvidence, Opportunity, ResearchNote, Video, utcnow,
+)
+from ..serializers import iso
+
+FACT_KINDS = ("fact", "observation")
+HYPOTHESIS_KINDS = ("hypothesis", "question")
+RECOMMENDATION_KINDS = ("recommendation",)
+RECENT_UPLOADS = 25
+
+SOURCE_TYPE_TEXT = {
+    "youtube_search_results": "YouTube search results (what a search showed; not demand or volume)",
+    "google_search_demand": "Google Search demand (Keyword Planner ranges; NOT YouTube search volume)",
+    "google_trends_relative": "Google Trends relative interest (0-100 scale, not counts)",
+    "own_analytics": "Your own YouTube Analytics (only your channels)",
+    "third_party_estimate": "Third-party estimate (the vendor's own model, not YouTube or Google figures)",
+    "other_public_source": "Other public source you read (forum, Q&A site, article)",
+}
+
+
+class IntelligenceError(ValueError):
+    pass
+
+
+def _url(u: str | None) -> str | None:
+    from .research import is_web_url
+    u = (u or "").strip() or None
+    if u and not is_web_url(u):
+        raise IntelligenceError("source_url must be an http(s) link")
+    return u
+
+
+def _group(session: Session, ref):
+    from . import groups as G
+    if ref is None or str(ref).strip().lower() in ("", "global", "none"):
+        return None
+    return G.get_group(session, ref)
+
+
+# ---- competitor intelligence ---------------------------------------------------------------------------------
+def competitor_research(session: Session, channel: Channel, *, uploads: int = RECENT_UPLOADS,
+                        share_question_text: bool = True) -> dict:
+    """What one competitor publishes, from stored public data, plus the owner's notes split into facts,
+    hypotheses and recommendations. Raw values only; nothing is categorised or counted."""
+    from ..models import AudienceQuestion
+    from . import groups as G
+    if channel.is_owned:
+        raise IntelligenceError(f"{channel.title} is one of your own channels; your channels are never "
+                                "researched as competitors")
+    vids = list(session.scalars(select(Video).where(Video.channel_id == channel.id)
+                                .order_by(Video.published_at.desc()).limit(max(1, min(uploads, 50)))))
+    links = G.links_of(session, [channel.id]).get(channel.id, [])
+    group_ids = {l.group_id for l in links}
+    names = {g.id: g for g in G.list_groups(session)}
+    # Topics: the owner's own saved searches whose latest run listed one of this channel's videos.
+    appeared = []
+    for q in session.scalars(select(DiscoveryQuery).where(DiscoveryQuery.last_run_at.is_not(None))):
+        if group_ids and q.group_id is not None and q.group_id not in group_ids:
+            continue  # another group's research stays out
+        hit = session.scalar(select(DiscoveryHit).where(
+            DiscoveryHit.query_id == q.id, DiscoveryHit.observed_at == q.last_run_at,
+            DiscoveryHit.youtube_channel_id == channel.youtube_channel_id).order_by(DiscoveryHit.result_position))
+        if hit is not None:
+            appeared.append({"search": q.query_text, "region": q.region_code, "language": q.relevance_language,
+                             "searched_at": iso(q.last_run_at), "youtube_order_position": hit.result_position,
+                             "note": "YouTube's order for that run, not a ranking"})
+    notes = list(session.scalars(select(ResearchNote).where(
+        ResearchNote.subject_type == "channel", ResearchNote.subject_id == channel.id)
+        .order_by(ResearchNote.created_at)))
+
+    def _n(kinds):
+        return [{"kind": n.kind, "text": n.body, "source_url": n.source_url, "written_by": n.created_by,
+                 "written_at": iso(n.created_at)} for n in notes if n.kind in kinds]
+    questions = []
+    if share_question_text and vids:
+        vid_ids = [v.youtube_video_id for v in vids]
+        for q in session.scalars(select(AudienceQuestion).where(AudienceQuestion.youtube_video_id.in_(vid_ids))
+                                 .limit(40)):
+            questions.append({"text": q.text, "video_url": f"https://www.youtube.com/watch?v={q.youtube_video_id}",
+                              "comment_published_at": iso(getattr(q, "comment_published_at", None))})
+    return {
+        "channel": {"title": channel.title, "youtube_channel_id": channel.youtube_channel_id,
+                    "handle": channel.handle, "classification": channel.classification,
+                    "source_url": f"https://www.youtube.com/channel/{channel.youtube_channel_id}",
+                    "groups": [names[g].slug for g in group_ids if g in names]},
+        "facts": {
+            "recent_uploads": [{"title": v.title, "published_at": iso(v.published_at),
+                                "duration_seconds": v.duration_seconds, "is_short_guess": v.is_short_guess,
+                                "default_audio_language": v.default_audio_language,
+                                "source_url": f"https://www.youtube.com/watch?v={v.youtube_video_id}",
+                                "stored_at": iso(v.last_updated_at)} for v in vids],
+            "appeared_in_your_searches": appeared,
+            "audience_questions_on_these_videos": questions,
+            "your_notes": _n(FACT_KINDS + ("note",)),
+            "publishing_pattern": "Listed as raw upload dates above and on the channel's upload calendar; "
+                                  "the app doesn't compute a frequency.",
+        },
+        "hypotheses": _n(HYPOTHESIS_KINDS),
+        "recommendations": _n(RECOMMENDATION_KINDS),
+        "limitations": [
+            "Formats are YouTube's raw duration and Shorts guess, not a category the app assigned.",
+            "Topics are your own saved searches this channel's videos appeared in; the app doesn't categorise "
+            "other channels' videos (policy rows 16/19).",
+            "Creative approaches and opportunities come from your notes or Claude's own reading of the links, "
+            "never from automated analysis.",
+            "Stored YouTube data is at most 30 days old; open the links for current data.",
+        ],
+    }
+
+
+# ---- keyword and market evidence ------------------------------------------------------------------------------
+def record_keyword_evidence(session: Session, phrase: str, *, source_type: str, observation: str,
+                            group=None, region_code: str | None = None, language: str | None = None,
+                            source_name: str | None = None, value_text: str | None = None,
+                            search_intent: str = "unknown", source_url: str | None = None,
+                            observed_on: date | None = None, created_by: str = "user") -> KeywordEvidence:
+    """The owner's record of what one named source showed for a phrase. Only the owner records these (the MCP
+    server has no write tool for them), so no figure here was produced by Claude or by the app."""
+    phrase = " ".join((phrase or "").split())
+    if not phrase:
+        raise IntelligenceError("phrase is empty")
+    if source_type not in KEYWORD_SOURCE_TYPES:
+        raise IntelligenceError(f"source_type must be one of {KEYWORD_SOURCE_TYPES}")
+    if search_intent not in SEARCH_INTENTS:
+        raise IntelligenceError(f"search_intent must be one of {SEARCH_INTENTS}")
+    observation = (observation or "").strip()
+    if not observation:
+        raise IntelligenceError("observation is empty: say what the source showed")
+    url = _url(source_url)
+    if source_type != "own_analytics" and not url:
+        raise IntelligenceError("a source_url is required so the evidence can be checked later")
+    if value_text and source_type in ("youtube_search_results", "other_public_source"):
+        raise IntelligenceError(f"{source_type} gives no demand figure; leave value_text empty")
+    grp = _group(session, group)
+    row = KeywordEvidence(phrase=phrase, group_id=grp.id if grp else None,
+                          region_code=(region_code or "").upper() or None, language=(language or "").lower() or None,
+                          source_type=source_type, source_name=(source_name or "").strip() or None,
+                          observation=observation, value_text=(value_text or "").strip() or None,
+                          search_intent=search_intent, source_url=url,
+                          observed_on=observed_on or utcnow().date(), created_by=created_by)
+    session.add(row)
+    session.flush()
+    return row
+
+
+def keyword_evidence_dict(r: KeywordEvidence) -> dict:
+    return {"id": r.id, "phrase": r.phrase, "group": r.group.slug if r.group else "global",
+            "market": r.region_code, "language": r.language, "source_type": r.source_type,
+            "source_type_means": SOURCE_TYPE_TEXT[r.source_type], "source_name": r.source_name,
+            "observation": r.observation, "value_as_shown_by_source": r.value_text,
+            "search_intent_owner_label": r.search_intent, "source_url": r.source_url,
+            "observed_on": r.observed_on.isoformat(), "recorded_by": r.created_by}
+
+
+def list_keyword_evidence(session: Session, *, phrase: str | None = None, group=None,
+                          source_type: str | None = None, region_code: str | None = None) -> dict:
+    """Evidence grouped by source type, newest first, with each phrase's history kept as dated rows."""
+    stmt = select(KeywordEvidence).order_by(KeywordEvidence.observed_on.desc(), KeywordEvidence.id.desc())
+    if phrase:
+        stmt = stmt.where(KeywordEvidence.phrase.ilike(f"%{' '.join(phrase.split())}%"))
+    if group is not None and str(group).lower() != "all":
+        grp = _group(session, group)
+        stmt = stmt.where(KeywordEvidence.group_id.is_(None) if grp is None else KeywordEvidence.group_id == grp.id)
+    if source_type:
+        stmt = stmt.where(KeywordEvidence.source_type == source_type)
+    if region_code:
+        stmt = stmt.where(KeywordEvidence.region_code == region_code.upper())
+    by_type: dict[str, list] = {t: [] for t in KEYWORD_SOURCE_TYPES}
+    for r in session.scalars(stmt):
+        by_type[r.source_type].append(keyword_evidence_dict(r))
+    return {"by_source_type": {k: v for k, v in by_type.items() if v},
+            "source_types": SOURCE_TYPE_TEXT,
+            "rules": ["Each source type measures something different; they are never added, averaged or "
+                      "presented as one another.",
+                      "Google Search demand is not YouTube search demand.",
+                      "No volume, difficulty, RPM or growth figure is produced by the app. A value shown here is "
+                      "exactly what the owner read from the named source on the stated date.",
+                      "A phrase with no evidence row has no measured demand on record; that is not proof of "
+                      "low demand."]}
+
+
+def keyword_research(session: Session, phrase: str, *, group=None, region_code: str | None = None,
+                     language: str | None = None) -> dict:
+    """One phrase: owner-recorded evidence by source type, saved YouTube searches with that text and their
+    dated runs (history), related phrases from the owner's own searches and topics, and what is missing."""
+    from .research_workflow import PHRASE_LIMITATIONS
+    from .topics import search_words
+    text = " ".join((phrase or "").split())
+    if not text:
+        raise IntelligenceError("phrase is empty")
+    grp = _group(session, group)
+    words = set(search_words(text))
+    ev = list_keyword_evidence(session, phrase=text, group="all" if grp is None and group is None else group,
+                               region_code=region_code)
+    from . import groups as G
+    slugs = {g.id: g.slug for g in G.list_groups(session)}
+    searches, related = [], set()
+    for q in session.scalars(select(DiscoveryQuery).order_by(DiscoveryQuery.query_text)):
+        if grp is not None and q.group_id not in (None, grp.id):
+            continue
+        qwords = set(search_words(q.query_text))
+        if q.query_text.lower() == text.lower() and (not region_code or q.region_code == region_code.upper()) \
+                and (not language or (q.relevance_language or "") == language.lower()):
+            runs = sorted({h.observed_at for h in session.scalars(
+                select(DiscoveryHit).where(DiscoveryHit.query_id == q.id))}, reverse=True)
+            searches.append({"search_id": q.id, "market": q.region_code, "language": q.relevance_language,
+                             "group": slugs.get(q.group_id, "global"),
+                             "dated_runs_stored": [iso(r) for r in runs[:10]],
+                             "source_url": "https://www.youtube.com/results?search_query=" + "+".join(text.split())})
+        elif words and qwords and words & qwords and len(q.query_text) > len(text):
+            related.add(q.query_text)
+    missing = []
+    present = set(ev["by_source_type"])
+    for t in ("google_search_demand", "google_trends_relative", "own_analytics"):
+        if t not in present:
+            missing.append(f"No {SOURCE_TYPE_TEXT[t]} recorded for this phrase.")
+    if not searches:
+        missing.append("This phrase isn't a saved YouTube search yet, so no dated results are stored.")
+    return {"phrase": text, "group": grp.slug if grp else "global", "market": region_code, "language": language,
+            "evidence": ev, "saved_youtube_searches": searches,
+            "longer_related_phrases_from_your_searches": sorted(related)[:30],
+            "missing_evidence": missing,
+            "rising_topics": "Not available: needs Google Trends API access (alpha, by application). The "
+                             "Trends website can be read by you and recorded as google_trends_relative.",
+            "limitations": list(PHRASE_LIMITATIONS) + [
+                "Related phrases are your own saved searches that share words; they are not suggestions from "
+                "YouTube or Google and say nothing about demand."]}
+
+
+# ---- opportunities ------------------------------------------------------------------------------------------
+def _clean(text: str | None) -> str | None:
+    return (text or "").strip() or None
+
+
+def _evidence_refs(items) -> list[dict]:
+    out = []
+    for e in items or []:
+        if not isinstance(e, dict):
+            raise IntelligenceError("each evidence item must be an object: {kind, ref, source_url, date}")
+        kind, ref = _clean(e.get("kind")), _clean(str(e.get("ref") or ""))
+        if not kind or not ref:
+            raise IntelligenceError("each evidence item needs kind and ref (e.g. kind=video, ref=V2)")
+        out.append({"kind": kind, "ref": ref, "source_url": _url(e.get("source_url")), "date": _clean(e.get("date"))})
+    return out
+
+
+def create_opportunity(session: Session, *, title: str, group=None, topic_id: int | None = None,
+                       problem_note_id: int | None = None, audience_problem: str | None = None,
+                       evidence: list[dict] | None = None, competitor_coverage: str | None = None,
+                       owned_coverage: str | None = None, hypothesis: str | None = None,
+                       recommendation: str | None = None, target_channel: str | None = None,
+                       created_by: str = "user") -> Opportunity:
+    """Link a problem to its evidence, competitor coverage, owned coverage and a proposed video. Claude may
+    propose one (status 'proposed'); only the owner moves it on. An opportunity needs at least one piece of
+    evidence: a missing keyword match alone is not proof of demand."""
+    from .research_workflow import WorkflowError, owned_channel, owned_channel_groups
+    title = " ".join((title or "").split())
+    if not title:
+        raise IntelligenceError("title is empty")
+    refs = _evidence_refs(evidence)
+    if not refs:
+        raise IntelligenceError("an opportunity needs at least one evidence reference; a gap in word matches "
+                                "is not evidence of demand on its own")
+    if all(r["kind"] in ("gap", "word_match_gap", "search") for r in refs):
+        raise IntelligenceError("gap checks and search definitions alone don't show demand; add an audience "
+                                "question, audience problem, video, competitor or keyword evidence reference")
+    grp = _group(session, group)
+    problem_text = _clean(audience_problem)
+    if problem_note_id is not None:
+        note = session.get(ResearchNote, problem_note_id)
+        if note is None or note.kind != "audience_problem":
+            raise IntelligenceError(f"note {problem_note_id} is not a recorded audience problem")
+        problem_text = problem_text or note.body
+    target = None
+    if target_channel:
+        try:
+            ch = owned_channel(session, target_channel)
+        except WorkflowError as exc:
+            raise IntelligenceError(str(exc)) from exc
+        if grp is not None and grp.id not in {g.id for g in owned_channel_groups(session, ch)}:
+            raise IntelligenceError(f"{ch.title} is not in the {grp.slug} group")
+        target = ch.youtube_channel_id
+    from .research_workflow import raw_figures
+    figs = raw_figures(" ".join(filter(None, [title, competitor_coverage, owned_coverage, hypothesis,
+                                              recommendation])))
+    if figs:
+        raise IntelligenceError(f"opportunities are kept beyond 30 days, so they can't quote YouTube figures "
+                                f"({figs[0]}); cite the evidence instead")
+    opp = Opportunity(group_id=grp.id if grp else None, topic_id=topic_id, problem_note_id=problem_note_id,
+                      title=title, audience_problem=problem_text, evidence_json=json.dumps(refs),
+                      competitor_coverage=_clean(competitor_coverage), owned_coverage=_clean(owned_coverage),
+                      hypothesis=_clean(hypothesis), recommendation=_clean(recommendation),
+                      target_channel_id=target, status="proposed", created_by=created_by)
+    session.add(opp)
+    session.flush()
+    return opp
+
+
+def set_opportunity_status(session: Session, opp_id: int, status: str, note: str | None = None) -> Opportunity:
+    if status not in OPPORTUNITY_STATUSES:
+        raise IntelligenceError(f"status must be one of {OPPORTUNITY_STATUSES}")
+    opp = session.get(Opportunity, opp_id)
+    if opp is None:
+        raise IntelligenceError(f"opportunity {opp_id} not found")
+    opp.status = status
+    if note is not None:
+        opp.owner_note = _clean(note)
+    opp.updated_at = utcnow()
+    session.flush()
+    return opp
+
+
+def opportunity_dict(o: Opportunity) -> dict:
+    return {"id": o.id, "title": o.title, "group": o.group.slug if o.group else "global", "topic_id": o.topic_id,
+            "status": o.status, "created_by": o.created_by, "created_at": iso(o.created_at),
+            "updated_at": iso(o.updated_at), "target_channel_id": o.target_channel_id,
+            "audience_problem": o.audience_problem,
+            "facts": {"evidence": json.loads(o.evidence_json or "[]"),
+                      "competitor_coverage": o.competitor_coverage, "owned_coverage": o.owned_coverage},
+            "hypothesis": o.hypothesis, "recommendation": o.recommendation, "owner_note": o.owner_note}
+
+
+def list_opportunities(session: Session, *, group=None, status: str | None = None) -> list[Opportunity]:
+    stmt = select(Opportunity).order_by(Opportunity.updated_at.desc(), Opportunity.id.desc())
+    if group is not None and str(group).lower() != "all":
+        grp = _group(session, group)
+        stmt = stmt.where(Opportunity.group_id.is_(None) if grp is None else Opportunity.group_id == grp.id)
+    if status:
+        stmt = stmt.where(Opportunity.status == status)
+    return list(session.scalars(stmt))
+
+
+# ---- independent (global) niche research ----------------------------------------------------------------------
+def niche_research(session: Session, phrase: str, *, region_code: str | None = None, language: str | None = None,
+                   created_within_days: int | None = None, subscribers_min: int | None = None,
+                   subscribers_max: int | None = None, videos_min: int | None = None,
+                   videos_max: int | None = None) -> dict:
+    """Research a niche on its own: no owned channel, competitor or group is needed. Uses the owner's saved
+    searches whose text shares words with the phrase (any group or none), the channels those searches found
+    with their raw public values, and keyword evidence. Channels found are 'newly discovered'; none is called
+    fast-growing, because growth needs derived metrics, which stay off (decision D3)."""
+    from .discovery import list_emerging
+    from .topics import search_words
+    text = " ".join((phrase or "").split())
+    words = set(search_words(text))
+    if not words:
+        raise IntelligenceError("phrase is empty")
+    searches = []
+    for q in session.scalars(select(DiscoveryQuery)):
+        if not words & set(search_words(q.query_text)):
+            continue
+        if region_code and q.region_code != region_code.upper():
+            continue
+        if language and (q.relevance_language or "") != language.lower():
+            continue
+        searches.append(q)
+    found_ids = set()
+    for q in searches:
+        if q.last_run_at is None:
+            continue
+        for h in session.scalars(select(DiscoveryHit).where(DiscoveryHit.query_id == q.id,
+                                                             DiscoveryHit.observed_at == q.last_run_at)):
+            found_ids.add(h.youtube_channel_id)
+    created_after = (utcnow() - timedelta(days=created_within_days)).date() if created_within_days else None
+    views = [v for v in list_emerging(session, include_ignored=True, region=region_code, language=language,
+                                      created_on_or_after=created_after, subscribers_min=subscribers_min,
+                                      subscribers_max=subscribers_max, videos_min=videos_min,
+                                      videos_max=videos_max)
+             if v.channel.youtube_channel_id in found_ids]
+    channels = []
+    for v in views[:50]:
+        latest = v.latest
+        channels.append({
+            "title": v.channel.title, "youtube_channel_id": v.channel.youtube_channel_id,
+            "source_url": f"https://www.youtube.com/channel/{v.channel.youtube_channel_id}",
+            "channel_created_at": iso(v.channel.channel_created_at),
+            "subscriber_count": None if latest is None or latest.subscriber_count_hidden else latest.subscriber_count,
+            "subscriber_count_hidden": bool(latest and latest.subscriber_count_hidden),
+            "video_count": latest.video_count if latest else None,
+            "values_collected_at": iso(latest.collected_at) if latest else None,
+            "first_discovered": iso(v.first_discovered), "status": "newly discovered",
+            "growth_status": "not assessed: needs derived metrics, which are off until Google approves them",
+            "evidence_statement": v.evidence_statement})
+    kw = keyword_research(session, text, region_code=region_code, language=language) if searches else None
+    missing = []
+    if not searches:
+        missing.append("No saved search shares words with this phrase. Add one (any group, or none for global "
+                       "research) and run it; that costs 100 quota units per market.")
+    elif not channels:
+        missing.append("Your matching searches found no new channels within these filters.")
+    return {"phrase": text, "scope": "global: no owned channel, competitor or group needed",
+            "filters": {"market": region_code, "language": language, "created_within_days": created_within_days,
+                        "subscribers": [subscribers_min, subscribers_max], "videos": [videos_min, videos_max]},
+            "searches_used": [{"search_id": q.id, "text": q.query_text, "market": q.region_code,
+                               "language": q.relevance_language, "searched_at": iso(q.last_run_at)} for q in searches],
+            "newly_discovered_channels": channels,
+            "verified_fast_growing_channels": [],
+            "why_no_fast_growing_list": "Calling a channel fast-growing needs growth figures computed from dated "
+                                        "observations (derived metrics). They stay off until Google approves "
+                                        "them, so the app lists newly discovered channels only.",
+            "keyword_evidence": kw["evidence"] if kw else None,
+            "missing_evidence": missing + (kw["missing_evidence"] if kw else []),
+            "limitations": ["Channel age, subscriber and video counts are YouTube's raw public values at the "
+                            "stated collection time; hidden subscriber counts are never treated as 0.",
+                            "The search language is what the search asked for, not the channel's language."]}
+
+
+# ---- channel profile questions --------------------------------------------------------------------------------
+PROFILE_FIELDS = ("purpose", "content_pillars", "target_audience", "title_guidelines", "thumbnail_guidelines",
+                  "script_guidelines", "editing_guidelines")
+
+
+def profile_questions(profile_key: str, path=None) -> list[str]:
+    """Decisions still missing from an owned channel's profile (empty, or a DRAFT the owner hasn't reviewed).
+    The profile is the owner's file; nothing here changes it."""
+    from pathlib import Path
+
+    from ..config import REPO_ROOT
+    p = Path(path) if path else REPO_ROOT / "config" / "channel_profiles.json"
+    data = json.loads(p.read_text(encoding="utf-8"))
+    rows = data.get("channels", data) if isinstance(data, dict) else data
+    entry = next((c for c in rows if c.get("key") == profile_key), None)
+    if entry is None:
+        raise IntelligenceError(f"{profile_key} is not in config/channel_profiles.json")
+    prof = entry.get("profile") or {}
+    out = []
+    for f in PROFILE_FIELDS:
+        v = str(prof.get(f) or "").strip()
+        label = f.replace("_", " ")
+        if not v:
+            out.append(f"{label}: not set. What should it be?")
+        elif v.upper().startswith("DRAFT"):
+            out.append(f"{label}: still a DRAFT. Keep it as written, or change it?")
+    return out

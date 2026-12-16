@@ -1,0 +1,20 @@
+{% extends "base.html" %}{% from "_ui.html" import page_head %}{% block title %}Keyword evidence{% endblock %}{% block body %}
+{% call page_head("Keyword evidence", help) %}{% endcall %}
+<form method="get" class="inline"><input name="phrase" value="{{ phrase }}" placeholder="phrase"><button>Show</button></form>
+<ul class="muted">{% for r in data.rules %}<li>{{ r }}</li>{% endfor %}</ul>
+{% for t, rows in data.by_source_type.items() %}<h3>{{ source_types[t] }}</h3>
+<div class="tbl"><table><tr><th>Phrase</th><th>Group</th><th>Market</th><th>What the source showed</th><th>Value as shown</th><th>Your intent label</th><th>Read on</th><th>Source</th></tr>
+{% for r in rows %}<tr><td>{{ r.phrase }}</td><td>{{ r.group }}</td><td>{{ r.market or "" }}</td><td>{{ r.observation }}</td><td>{{ r.value_as_shown_by_source or "" }}</td><td>{{ r.search_intent_owner_label }}</td><td>{{ r.observed_on }}</td><td>{% if r.source_url %}<a href="{{ r.source_url }}" rel="noopener noreferrer" target="_blank">{{ r.source_name or "link" }}</a>{% else %}{{ r.source_name or "" }}{% endif %}</td></tr>{% endfor %}</table></div>
+{% else %}<p class="muted">No evidence recorded{% if phrase %} for "{{ phrase }}"{% endif %}. No evidence on record is not proof of low demand.</p>{% endfor %}
+<h3>Record what a source showed</h3>
+<form method="post" action="/ui/keyword-evidence" class="stack">
+<input name="phrase" placeholder="phrase" required>
+<select name="source_type">{% for t in type_keys %}<option value="{{ t }}">{{ source_types[t] }}</option>{% endfor %}</select>
+<input name="observation" placeholder="what the source showed, in your words" required>
+<input name="value_text" placeholder="figure exactly as shown (not for YouTube search results)">
+<input name="source_url" placeholder="link to the source">
+<input name="source_name" placeholder="source name, e.g. Google Trends, YouTube Search, US, 12 months">
+<select name="search_intent">{% for i in intents %}<option value="{{ i }}">{{ i }}</option>{% endfor %}</select>
+<input name="group" placeholder="group slug (blank = global)"><input name="region_code" placeholder="market, e.g. US"><input name="language" placeholder="language, e.g. en"><input name="observed_on" type="date">
+<button>Save</button></form>
+{% endblock %}

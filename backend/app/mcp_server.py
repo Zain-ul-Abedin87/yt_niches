@@ -614,8 +614,16 @@ def get_owned_channel_research(channel: str, include_closed: bool = False) -> di
     @handle or title): the open topics of its own research group(s), and per saved search whether THIS channel
     already has an upload containing every word, plus saved brief IDs. Other groups are never included."""
     from .services.research_workflow import channel_research, owned_channel
+    from .services.intelligence import profile_questions
+    from .services.own_analytics.channels import owned_channels as configured
     with session_scope() as s:
-        return channel_research(s, owned_channel(s, channel), include_closed=include_closed)
+        ch = owned_channel(s, channel)
+        out = channel_research(s, ch, include_closed=include_closed)
+        key = next((c.key for c in configured() if c.channel_id == ch.youtube_channel_id), None)
+        out["profile_questions"] = profile_questions(key) if key else []
+        out["profile_note"] = ("Ask the owner these profile decisions before relying on the profile; never fill "
+                               "them in yourself.")
+        return out
 
 
 @tool
@@ -685,6 +693,99 @@ TOOL_NAMES = TOOL_NAMES + ("list_owned_channels", "get_owned_channel_research", 
                            "get_saved_research_brief", "save_research_brief", "list_research_providers")
 WRITE_TOOLS = WRITE_TOOLS + ("save_research_brief",)
 # --- end research workflow ---
+
+
+# --- research intelligence (audit remediation 16 Dec 2026) ---
+@tool
+def get_competitor_research(channel: str) -> dict:
+    """ONE competitor or reference channel (not one of the owner's): recent uploads with raw dates, durations and
+    Shorts guess, the owner's saved searches its videos appeared in, audience questions on its videos (if
+    sharing is on), and the owner's notes split into facts, hypotheses and recommendations. Nothing is
+    categorised or counted by the app; describe creative approaches in your own words from the links, and keep
+    your facts, hypotheses and recommendations separate. Refused for owned channels."""
+    from .services.intelligence import competitor_research
+    st = get_settings()
+    with session_scope() as s:
+        return competitor_research(s, _find_channel(s, channel),
+                                   share_question_text=st.audience_questions_enabled and st.mcp_share_audience_questions)
+
+
+@tool
+def get_keyword_research(phrase: str, group: str | None = None, region: str | None = None,
+                         language: str | None = None) -> dict:
+    """One phrase: the owner's recorded evidence grouped by source type (YouTube search results, Google Search
+    demand, Google Trends relative interest, own analytics, third-party estimates, other public sources; never
+    mixed), the saved YouTube searches with that text and their dated runs, longer phrases from the owner's own
+    searches, and what evidence is missing. group: a research group slug, or omit for all/global. Produces no
+    volume, difficulty, RPM or growth figure; never present one source type as another."""
+    from .services.intelligence import keyword_research
+    with session_scope() as s:
+        return keyword_research(s, phrase, group=group, region_code=region, language=language)
+
+
+@tool
+def list_keyword_evidence(phrase: str | None = None, group: str | None = "all", source_type: str | None = None,
+                          region: str | None = None) -> dict:
+    """Keyword and market evidence the OWNER recorded (there is no tool for Claude to record it), grouped by
+    source type, each with its link and the date the owner read it."""
+    from .services.intelligence import list_keyword_evidence as _list
+    with session_scope() as s:
+        return _list(s, phrase=phrase, group=group, source_type=source_type, region_code=region)
+
+
+@tool
+def get_niche_research(phrase: str, region: str | None = None, language: str | None = None,
+                       created_within_days: int | None = None, subscribers_min: int | None = None,
+                       subscribers_max: int | None = None, videos_min: int | None = None,
+                       videos_max: int | None = None) -> dict:
+    """Independent (global) niche research: needs no owned channel, competitor or group. Uses the owner's saved
+    searches sharing words with the phrase and lists the channels they found with channel age, raw subscriber
+    and video counts and collection dates, filtered by the owner's own ranges. Every channel is 'newly
+    discovered'; none is called fast-growing (that needs derived metrics, which are off)."""
+    from .services.intelligence import niche_research
+    with session_scope() as s:
+        return niche_research(s, phrase, region_code=region, language=language,
+                              created_within_days=created_within_days, subscribers_min=subscribers_min,
+                              subscribers_max=subscribers_max, videos_min=videos_min, videos_max=videos_max)
+
+
+@tool
+def list_opportunities(group: str | None = "all", status: str | None = None) -> dict:
+    """Content opportunities: each links an audience problem to evidence, competitor coverage, the owner's own
+    coverage, a hypothesis and a recommendation. status: proposed | researching | approved | rejected | produced."""
+    from .services.intelligence import list_opportunities as _list, opportunity_dict
+    with session_scope() as s:
+        return {"items": [opportunity_dict(o) for o in _list(s, group=group, status=status)],
+                "note": "Only opportunities the owner approved are decisions; 'proposed' ones are suggestions."}
+
+
+@tool
+def propose_opportunity(title: str, evidence: list[dict], group: str | None = None, topic_id: int | None = None,
+                        problem_note_id: int | None = None, audience_problem: str | None = None,
+                        competitor_coverage: str | None = None, owned_coverage: str | None = None,
+                        hypothesis: str | None = None, recommendation: str | None = None,
+                        target_channel: str | None = None) -> dict:
+    """WRITE. Propose one content opportunity for the owner to review (saved as 'proposed'; only the owner
+    approves). evidence: [{"kind": "audience_question"|"audience_problem"|"video"|"competitor"|"keyword_evidence"|
+    "gap", "ref": "Q1" or an id, "source_url", "date"}]. Gap checks alone are refused: a missing word match is not
+    proof of demand. Put facts in competitor_coverage / owned_coverage, unproven ideas in hypothesis and the
+    proposed video in recommendation. No YouTube figures (kept beyond 30 days). target_channel must be an owned
+    channel of the same group."""
+    _writes_allowed()
+    from .services.intelligence import create_opportunity, opportunity_dict
+    with session_scope() as s:
+        o = create_opportunity(s, title=title, group=group, topic_id=topic_id, problem_note_id=problem_note_id,
+                               audience_problem=audience_problem, evidence=evidence,
+                               competitor_coverage=competitor_coverage, owned_coverage=owned_coverage,
+                               hypothesis=hypothesis, recommendation=recommendation, target_channel=target_channel,
+                               created_by="mcp")
+        return opportunity_dict(o)
+
+
+TOOL_NAMES = TOOL_NAMES + ("get_competitor_research", "get_keyword_research", "list_keyword_evidence",
+                           "get_niche_research", "list_opportunities", "propose_opportunity")
+WRITE_TOOLS = WRITE_TOOLS + ("propose_opportunity",)
+# --- end research intelligence ---
 
 
 def run_stdio() -> None:

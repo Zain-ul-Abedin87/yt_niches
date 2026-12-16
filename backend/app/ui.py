@@ -70,7 +70,8 @@ NAV_GROUPS = [
     ("Research", [("/", "Overview"), ("/my-channels", "Owned Channels"), ("/competitors", "Competitor Intelligence"),
                   ("/videos", "Global Discovery"), ("/emerging", "Emerging Channels"), ("/topics", "Topic Research"),
                   ("/topics/gaps", "Content Opportunities"), ("/audience", "Audience Intelligence"),
-                  ("/reports", "Research Reports"), ("/briefs", "Saved Briefs")]),
+                  ("/reports", "Research Reports"), ("/briefs", "Saved Briefs"),
+                  ("/opportunities", "Opportunities")]),
     ("Workspace", [("/start", "Start here"), ("/suggestions", "Suggestions"), ("/groups", "Research groups"),
                    ("/compare", "Compare channels"), ("/keywords", "Keyword Research"), ("/trends", "Trends"),
                    ("/saved", "Saved Research"), ("/creative", "Creative References")]),
@@ -78,7 +79,7 @@ NAV_GROUPS = [
 ]
 NAV_ICONS = {
     "/": "home", "/my-channels": "user", "/competitors": "target", "/videos": "globe", "/emerging": "sprout",
-    "/topics": "hash", "/topics/gaps": "bulb", "/audience": "message", "/reports": "file", "/briefs": "file", "/start": "flag",
+    "/topics": "hash", "/topics/gaps": "bulb", "/audience": "message", "/reports": "file", "/briefs": "file", "/opportunities": "bulb", "/keyword-evidence": "list", "/start": "flag",
     "/suggestions": "sparkle", "/groups": "layers", "/compare": "columns", "/keywords": "list", "/trends": "clock",
     "/saved": "bookmark", "/creative": "palette", "/automation": "play", "/quota": "gauge", "/settings": "settings",
 }
@@ -107,6 +108,10 @@ PAGE_HELP = {
     "/saved": "Notes and research you saved for later.",
     "/briefs": "Research briefs Claude saved for you: the report, seven title ideas and the evidence each one "
                "rests on. Mark each one reviewed, used or rejected.",
+    "/opportunities": "Video opportunities you or Claude proposed: the audience problem, the evidence behind it, "
+                      "what competitors and your channels already cover, and the idea. Approve or reject each one.",
+    "/keyword-evidence": "What a named source showed for a phrase, typed by you: Google Trends, Keyword Planner, "
+                         "your Studio, a third-party tool. Each source type stays separate. The app computes nothing.",
     "/groups": "Research groups keep niches apart. Your survival channels and FuturesTech never share "
                "competitors, gaps or reports. Link a channel to a group here.",
     "/audience": "Questions viewers asked in comments on videos you collected, kept apart by research group, "
@@ -795,6 +800,66 @@ def brief_page(request: Request, brief_id: int, session: Session = Depends(get_s
     except ValueError:
         return _back("/briefs", "Brief not found")
     return _page(request, "brief.html", {"b": b, "statuses": SAVED_BRIEF_STATUSES}, session)
+
+
+@router.get("/opportunities", response_class=HTMLResponse)
+def opportunities_page(request: Request, status: str = "", session: Session = Depends(get_session)):
+    from .models import OPPORTUNITY_STATUSES
+    from .services import intelligence as I
+    grp = _scope(request, session)
+    st = status if status in OPPORTUNITY_STATUSES else None
+    items = [I.opportunity_dict(o) for o in I.list_opportunities(
+        session, group=grp.slug if grp is not None else "all", status=st)]
+    return _page(request, "opportunities.html", {"items": items, "status": st or "",
+                                                 "statuses": OPPORTUNITY_STATUSES}, session)
+
+
+@router.post("/ui/opportunities/{opp_id}/status")
+def ui_opportunity_status(opp_id: int, status: str = Form(...), note: str = Form(""),
+                          session: Session = Depends(get_session)):
+    from .services import intelligence as I
+    try:
+        I.set_opportunity_status(session, opp_id, status, _opt(note))
+        msg = f"Opportunity {opp_id} is now {status}"
+    except Exception as exc:
+        session.rollback()
+        msg = str(exc)
+    return _back("/opportunities", msg)
+
+
+@router.get("/keyword-evidence", response_class=HTMLResponse)
+def keyword_evidence_page(request: Request, phrase: str = "", session: Session = Depends(get_session)):
+    from .models import KEYWORD_SOURCE_TYPES, SEARCH_INTENTS
+    from .services import intelligence as I
+    grp = _scope(request, session)
+    data = I.list_keyword_evidence(session, phrase=phrase.strip() or None,
+                                   group=grp.slug if grp is not None else None)
+    return _page(request, "keyword_evidence.html", {"data": data, "phrase": phrase,
+                                                    "source_types": I.SOURCE_TYPE_TEXT,
+                                                    "intents": SEARCH_INTENTS,
+                                                    "type_keys": KEYWORD_SOURCE_TYPES}, session)
+
+
+@router.post("/ui/keyword-evidence")
+def ui_add_keyword_evidence(phrase: str = Form(...), source_type: str = Form(...), observation: str = Form(...),
+                            source_url: str = Form(""), source_name: str = Form(""), value_text: str = Form(""),
+                            search_intent: str = Form("unknown"), group: str = Form(""),
+                            region_code: str = Form(""), language: str = Form(""), observed_on: str = Form(""),
+                            session: Session = Depends(get_session)):
+    from datetime import date as _date
+
+    from .services import intelligence as I
+    try:
+        r = I.record_keyword_evidence(session, phrase, source_type=source_type, observation=observation,
+                                      group=_opt(group), region_code=_opt(region_code), language=_opt(language),
+                                      source_name=_opt(source_name), value_text=_opt(value_text),
+                                      search_intent=search_intent, source_url=_opt(source_url),
+                                      observed_on=_date.fromisoformat(observed_on) if observed_on else None)
+        msg = f"Saved evidence #{r.id}"
+    except Exception as exc:
+        session.rollback()
+        msg = str(exc)
+    return _back("/keyword-evidence", msg)
 
 
 @router.post("/ui/briefs/{brief_id}/review")

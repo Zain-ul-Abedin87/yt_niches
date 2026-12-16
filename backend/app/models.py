@@ -645,3 +645,71 @@ class OwnAnalyticsRow(Base):
     relative_retention_performance: Mapped[float | None] = mapped_column(Float)
     video_thumbnail_impressions: Mapped[float | None] = mapped_column(Float)      # Reporting API (reach)
     video_thumbnail_impressions_ctr: Mapped[float | None] = mapped_column(Float)  # Reporting API (reach)
+
+
+# ---- Keyword evidence and opportunities (audit 16 Dec 2026, migration d4f6a8c0e2b3) -------------------------
+# Each row says WHICH kind of source it came from, so YouTube search results, Google Search demand, Trends
+# relative interest, the owner's own analytics and third-party estimates are never mixed or presented as one
+# another. The app computes no volume, difficulty, RPM or growth: a value is only ever what the owner read
+# from the named source, typed in by the owner, with its link and date.
+KEYWORD_SOURCE_TYPES = (
+    "youtube_search_results",   # what a YouTube search showed (results, not demand)
+    "google_search_demand",     # Google Ads Keyword Planner ranges: Google Search, NOT YouTube
+    "google_trends_relative",   # Trends relative interest 0-100 (not counts); YouTube Search property if chosen
+    "own_analytics",            # the owner's own YouTube Studio / Analytics (search terms that brought viewers)
+    "third_party_estimate",     # vidIQ, NexLev and similar: the vendor's own model, not YouTube or Google figures
+    "other_public_source",      # forums, Reddit, Q&A sites the owner read
+)
+SEARCH_INTENTS = ("unknown", "learn", "how_to", "compare", "buy", "news", "entertainment", "problem_solving")
+
+
+class KeywordEvidence(Base):
+    __tablename__ = "keyword_evidence"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    phrase: Mapped[str] = mapped_column(String(256), index=True)
+    group_id: Mapped[int | None] = mapped_column(ForeignKey("research_groups.id", ondelete="SET NULL"), index=True)
+    region_code: Mapped[str | None] = mapped_column(String(8))     # market the source was read for
+    language: Mapped[str | None] = mapped_column(String(16))
+    source_type: Mapped[str] = mapped_column(String(32))
+    source_name: Mapped[str | None] = mapped_column(String(128))   # e.g. "Google Trends, YouTube Search, past 12 months"
+    observation: Mapped[str] = mapped_column(Text)                 # the owner's words: what the source showed
+    value_text: Mapped[str | None] = mapped_column(String(128))    # optional figure exactly as the source showed it
+    search_intent: Mapped[str] = mapped_column(String(32), default="unknown")  # the owner's own label
+    source_url: Mapped[str | None] = mapped_column(String(1024))
+    observed_on: Mapped[date] = mapped_column(Date)                # when the owner read the source
+    created_by: Mapped[str] = mapped_column(String(16), default="user")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    group: Mapped[ResearchGroup | None] = relationship()
+
+
+OPPORTUNITY_STATUSES = ("proposed", "researching", "approved", "rejected", "produced")
+
+
+class Opportunity(Base):
+    """One content opportunity, linking an audience problem to its evidence, what competitors cover, what the
+    owner's channels already cover, and the proposed video. Written by the owner, or proposed by Claude in its
+    own words (status 'proposed') for the owner to approve. Holds evidence references, not API text."""
+
+    __tablename__ = "opportunities"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    group_id: Mapped[int | None] = mapped_column(ForeignKey("research_groups.id", ondelete="SET NULL"), index=True)
+    topic_id: Mapped[int | None] = mapped_column(ForeignKey("research_topics.id", ondelete="SET NULL"), index=True)
+    problem_note_id: Mapped[int | None] = mapped_column(ForeignKey("research_notes.id", ondelete="SET NULL"))
+    title: Mapped[str] = mapped_column(String(256))                 # the opportunity in one line, own words
+    audience_problem: Mapped[str | None] = mapped_column(Text)
+    evidence_json: Mapped[str] = mapped_column(Text, default="[]")   # [{"kind","ref","source_url","date"}]
+    competitor_coverage: Mapped[str | None] = mapped_column(Text)   # facts: what competitors already cover
+    owned_coverage: Mapped[str | None] = mapped_column(Text)        # facts: what the owner's channels cover
+    hypothesis: Mapped[str | None] = mapped_column(Text)            # unproven: why this could work
+    recommendation: Mapped[str | None] = mapped_column(Text)        # proposed video / next action
+    target_channel_id: Mapped[str | None] = mapped_column(String(64))
+    status: Mapped[str] = mapped_column(String(16), default="proposed")
+    owner_note: Mapped[str | None] = mapped_column(Text)
+    created_by: Mapped[str] = mapped_column(String(16), default="user")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+    group: Mapped[ResearchGroup | None] = relationship()

@@ -873,6 +873,57 @@ def _phase_a_add_parsers(sub) -> None:
     rc.add_argument("channel", help="profile key, channel ID, @handle or title")
     ph = rsub.add_parser("phrases", help="Search phrases to try, built from your topic title and problem notes")
     ph.add_argument("--topic", type=int, required=True)
+    from .models import KEYWORD_SOURCE_TYPES, OPPORTUNITY_STATUSES, SEARCH_INTENTS
+    ka = rsub.add_parser("keyword-add", help="Record what ONE named source showed for a phrase (Trends, Keyword "
+                                             "Planner, your Studio, vidIQ...). You type it; the app computes nothing.")
+    ka.add_argument("--phrase", required=True)
+    ka.add_argument("--source-type", required=True, choices=KEYWORD_SOURCE_TYPES)
+    ka.add_argument("--observation", required=True, help="what the source showed, in your words")
+    ka.add_argument("--source-url", help="link to the source (required except own_analytics)")
+    ka.add_argument("--source-name", help='e.g. "Google Trends, YouTube Search, US, past 12 months"')
+    ka.add_argument("--value", help="a figure exactly as the source showed it, e.g. 1K-10K or 100 (relative)")
+    ka.add_argument("--intent", default="unknown", choices=SEARCH_INTENTS, help="your own label")
+    ka.add_argument("--group", help="research group; omit for global research")
+    ka.add_argument("--market", help="region the source was read for, e.g. US")
+    ka.add_argument("--language")
+    ka.add_argument("--date", help="YYYY-MM-DD you read it (default today)")
+    kl = rsub.add_parser("keyword", help="One phrase: your recorded evidence by source type, its saved YouTube "
+                                         "searches with dated runs, related phrases, and what's missing")
+    kl.add_argument("phrase")
+    kl.add_argument("--group")
+    kl.add_argument("--market")
+    nr = rsub.add_parser("niche", help="Global niche research from your saved searches: newly discovered "
+                                       "channels with age, subscribers and uploads. Needs no owned channel.")
+    nr.add_argument("phrase")
+    nr.add_argument("--market")
+    nr.add_argument("--language")
+    nr.add_argument("--created-within-days", type=int)
+    nr.add_argument("--subs-min", type=int)
+    nr.add_argument("--subs-max", type=int)
+    nr.add_argument("--videos-min", type=int)
+    nr.add_argument("--videos-max", type=int)
+    cr = rsub.add_parser("competitor", help="One competitor: recent uploads, your searches it appeared in, and "
+                                            "your notes as facts / hypotheses / recommendations")
+    cr.add_argument("channel", help="channel ID, @handle or exact title")
+    oa = rsub.add_parser("opportunity-add", help="Record a content opportunity: problem, evidence, coverage, idea")
+    oa.add_argument("--title", required=True)
+    oa.add_argument("--group")
+    oa.add_argument("--topic", type=int)
+    oa.add_argument("--problem-note", type=int, help="id of an audience problem you recorded")
+    oa.add_argument("--evidence", action="append", required=True,
+                    help="kind:ref[:url], e.g. audience_question:Q1 or keyword_evidence:4 (repeatable)")
+    oa.add_argument("--competitor-coverage")
+    oa.add_argument("--owned-coverage")
+    oa.add_argument("--hypothesis")
+    oa.add_argument("--recommendation")
+    oa.add_argument("--channel", help="your channel this is for (same group)")
+    ol = rsub.add_parser("opportunities", help="List opportunities")
+    ol.add_argument("--group", default="all")
+    ol.add_argument("--status", choices=OPPORTUNITY_STATUSES)
+    os_ = rsub.add_parser("opportunity-status", help="Approve, reject or move an opportunity on")
+    os_.add_argument("id", type=int)
+    os_.add_argument("--status", required=True, choices=OPPORTUNITY_STATUSES)
+    os_.add_argument("--note")
     sub.add_parser("providers", help="External research sources and whether you have access (calls none of them)")
 
 
@@ -927,7 +978,56 @@ def _research_cli(args, settings) -> int:
             print(_json.dumps(W.channel_research(s, W.owned_channel(s, args.channel)), indent=2,
                               ensure_ascii=False, default=str))
             return 0
+        if c in ("keyword-add", "keyword", "niche", "competitor", "opportunity-add", "opportunities",
+                 "opportunity-status"):
+            return _intel_cli(s, args, _json)
     raise ValueError(f"unknown research command {args.research_cmd}")
+
+
+def _intel_cli(s, args, _json) -> int:
+    from datetime import date as _date
+
+    from .services import intelligence as I
+    c = args.research_cmd
+    if c == "keyword-add":
+        r = I.record_keyword_evidence(s, args.phrase, source_type=args.source_type, observation=args.observation,
+                                      group=args.group, region_code=args.market, language=args.language,
+                                      source_name=args.source_name, value_text=args.value,
+                                      search_intent=args.intent, source_url=args.source_url,
+                                      observed_on=_date.fromisoformat(args.date) if args.date else None)
+        print(f"Saved keyword evidence #{r.id} ({r.source_type}) for \"{r.phrase}\".")
+        return 0
+    if c == "keyword":
+        out = I.keyword_research(s, args.phrase, group=args.group, region_code=args.market)
+    elif c == "niche":
+        out = I.niche_research(s, args.phrase, region_code=args.market, language=args.language,
+                               created_within_days=args.created_within_days, subscribers_min=args.subs_min,
+                               subscribers_max=args.subs_max, videos_min=args.videos_min, videos_max=args.videos_max)
+    elif c == "competitor":
+        from .mcp_server import _find_channel
+        out = I.competitor_research(s, _find_channel(s, args.channel))
+    elif c == "opportunity-add":
+        ev = []
+        for item in args.evidence:
+            parts = item.split(":", 2)
+            if len(parts) < 2:
+                raise ValueError("--evidence must be kind:ref[:url]")
+            ev.append({"kind": parts[0], "ref": parts[1], "source_url": parts[2] if len(parts) > 2 else None})
+        o = I.create_opportunity(s, title=args.title, group=args.group, topic_id=args.topic,
+                                 problem_note_id=args.problem_note, evidence=ev,
+                                 competitor_coverage=args.competitor_coverage, owned_coverage=args.owned_coverage,
+                                 hypothesis=args.hypothesis, recommendation=args.recommendation,
+                                 target_channel=args.channel)
+        print(f"Saved opportunity #{o.id} (status proposed).")
+        return 0
+    elif c == "opportunities":
+        out = [I.opportunity_dict(o) for o in I.list_opportunities(s, group=args.group, status=args.status)]
+    else:
+        o = I.set_opportunity_status(s, args.id, args.status, args.note)
+        print(f"Opportunity #{o.id} is now {o.status}.")
+        return 0
+    print(_json.dumps(out, indent=2, ensure_ascii=False, default=str))
+    return 0
 
 
 def _phase_a_dispatch(args, settings, db_path) -> int:

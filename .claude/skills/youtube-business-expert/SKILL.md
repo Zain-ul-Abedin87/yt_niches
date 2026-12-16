@@ -92,8 +92,34 @@ owner supplies them.
 3. Report what they publish (titles, dates, formats you can see), with sources and collection
    times. Patterns you notice are *observations*; why they work is a *hypothesis*.
 4. Never label a channel a competitor yourself. Suggest a classification and let the owner set it.
+   For one competitor in depth, `get_competitor_research(channel=...)` returns facts (uploads,
+   the searches it appeared in, audience questions, the owner's notes), hypotheses and
+   recommendations already separated; keep them in those three parts in your answer. It refuses
+   the owner's channels: they are never competitors.
 5. New searches: only the owner adds them (dashboard → Keyword Research). You may suggest
    search phrases in chat, clearly as suggestions.
+
+### Independent niche research (no owned channel needed)
+1. `get_niche_research(phrase, region_code, language, created_within_days, subscribers_min/max,
+   videos_min/max)` lists channels the owner's saved searches found, with age, subscribers and
+   uploads exactly as stored, each marked "newly discovered". Never call one fast-growing: the
+   app has no approved growth metric (`verified_fast_growing_channels` stays empty).
+2. If the phrase has no saved search, say so and suggest the owner adds one; don't invent results.
+
+### Keyword research
+1. `get_keyword_research(phrase, group, region_code)` keeps each source type in its own section.
+   Report them separately: YouTube search results are what a search showed (no volume); Google
+   Search demand is Keyword Planner ranges for Google, not YouTube; Trends is relative (0-100),
+   not counts; own analytics is the owner's channel only; third-party estimates are labelled as
+   estimates with the tool's name.
+2. `missing_evidence` lists the source types with no row. Missing evidence is not low demand.
+3. Search intent shown is the owner's own label. If you suggest an intent, call it a suggestion.
+
+### Opportunities
+1. After a brief, you may call `propose_opportunity` (writes enabled only) with the audience
+   problem, evidence refs (Q, V, C, A or keyword evidence ids, with URLs), competitor coverage,
+   owned coverage, a hypothesis and a recommendation. A gap or a search alone is refused.
+2. It stays `proposed` until the owner approves it on the Opportunities page.
 
 ### Market (geographic/language) research
 1. `list_discovery_queries` shows which searches the owner saved for more than one region.
@@ -170,7 +196,9 @@ Use this when the owner asks for a brief, video ideas or titles on a topic.
    `get_saved_research_brief` show earlier work and the owner's review status.
 9. For one owned channel's view, use `list_owned_channels` and
    `get_owned_channel_research(channel=survivalpulsezone|thesurvivallegacy|futurestech)`: open
-   topics of its own group and which searches it already has an upload for.
+   topics of its own group and which searches it already has an upload for. If its
+   `profile_questions` lists empty or draft fields, ask the owner those questions; never fill or
+   change the profile yourself.
 10. For demand data, call `list_research_providers`: no Trends or Keyword Planner access is
    connected, Keyword Planner measures Google Search, not YouTube. Never use vidIQ without the
    owner's yes for the credits.

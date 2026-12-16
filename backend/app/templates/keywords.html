@@ -1,6 +1,7 @@
 {% extends "base.html" %}{% from "_macros.html" import dt %}{% from "_ui.html" import icon, badge, page_head, panel_head, empty %}
 {% block title %}Keyword Research{% endblock %}{% block body %}
 {% call page_head("Keyword Research", help) %}<a class="btn" href="/videos">{{ icon('globe') }} Search YouTube now</a>{% endcall %}
+<p><a href="/keyword-evidence">Keyword evidence</a>: what Google Trends, Keyword Planner, your Studio or another named source showed for a phrase, kept by source.</p>
 <p class="msg">{{ icon('alert') }}<span>Search volume: <strong>not available</strong>. YouTube's public API does not provide search volume, and this tool does not estimate it. What you get here is which public videos and channels YouTube returns for your words, when, and in what order. Third-party estimates (vidIQ, Google Keyword Planner, Google Trends) are not stored or shown here; why is in <code>docs/KEYWORD_SOURCES_AND_AUDIENCE_QUESTIONS.md</code>.</span></p>
 
 <details class="filters"{% if not queries %} open{% endif %}><summary>{{ icon('plus') }} Add a search</summary>

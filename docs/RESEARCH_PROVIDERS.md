@@ -55,10 +55,15 @@ Steps you do yourself:
 1. Open https://trends.google.com/ in your browser and search your phrase.
 2. In the search-type menu (it says "Web Search" by default) choose "YouTube Search".
 3. Pick the country and time range.
-4. Read the chart yourself. If something is worth keeping, add an owner note on the topic page
+4. Read the chart yourself. If something is worth keeping, record it on the Keyword evidence page (or
+   `yti research keyword-add --source-type google_trends_relative ...`) with the Trends link, the country,
+   the time range and the date you read it. You can also add an owner note on the topic page
    (kind "observation", with the Trends link as the source). Write what you saw in your own words, e.g.
    "YouTube interest in 'lever action scope' was steadier than 'lever action ammo' over 12 months in the US".
-5. Don't copy numbers off the chart into notes as if they were search volume. They are relative values.
+5. Don't copy numbers off the chart as if they were search volume. They are relative values (0-100); if
+   you type one, write it as shown, e.g. "62 (relative)". The app keeps Trends rows apart from Keyword
+   Planner rows, YouTube search results, your own analytics and third-party estimates, and never adds them
+   together. YouTube search results take no figure at all.
 
 The app never scrapes trends.google.com.
 
