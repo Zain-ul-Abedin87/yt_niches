@@ -60,6 +60,7 @@ copy .env.example .env             # then put your API key in .env
 .venv\Scripts\python -m backend.app.cli export-user-data                   # your own data only -> database\exports\*.json
 .venv\Scripts\python -m backend.app.cli db-info                            # which database file is in use, and what it holds
 .venv\Scripts\python -m backend.app.cli doctor                             # check the setup (read-only); prints the fix for each problem
+.venv\Scripts\python -m backend.app.cli restore-test                       # prove the newest backup restores (temp copy; never writes the live DB or the backup)
 .\scripts\live_check.ps1 -Query "your search"                              # live API check: Day 1 now, Day 2 20+ hours later
 .venv\Scripts\python -m backend.app.cli import-user-data FILE --dry-run    # see what a restore would add; drop --dry-run to apply
 .venv\Scripts\python -m backend.app.cli daily                              # what the scheduled task runs (after backup)
