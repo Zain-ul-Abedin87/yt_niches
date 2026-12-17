@@ -1,0 +1,63 @@
+# Development tracker (from 17 Dec 2026)
+
+This file keeps the owner's current scope in the repository so it survives
+long sessions. Status words: Done (verified on the owner's PC), Done here
+(tests pass in the build container, not yet run on the owner's PC), In
+progress, Pending, Blocked, Deferred.
+
+## Stage 1: finish the original master prompt
+
+| Item | What | Status |
+|---|---|---|
+| F5 | Relevance check: Juliano Peretti labelled off topic, Jack toy gun passes. Fix with evidence, add tests. No label change in the owner's database without his approval. | In progress |
+| F10 | Unanswered-question matching is a crude word match. Improve it, add regression tests. | Pending |
+| F8 | Titles in rules mode are templates. Make them useful and based on evidence, without paid Claude. | Pending |
+| F6 | The "amzaon" saved search (typo) still brings unrelated results. This is the owner's step: fix the spelling or turn it off. The app will not change his saved search. | Owner step |
+| F9 | Dashboard runs 93 SQL statements per load. Constant, not slow. Left by choice. | Confirm |
+| Repos | 3 of 18 reference repos not yet reviewed: NesDevr, cartcodes, uphillbill. Try access; if blocked, record repo, method tried, blocker, what would resolve it. | Pending |
+| Re-audit | Re-check every master prompt requirement: missing, partial, blocked, unverified. Fix the policy-compliant gaps. | Pending |
+
+Rules for every milestone: full suite on Python 3.12 and 3.13; browser E2E
+steps for new pages; commit and push to claude/phase-a; staged Windows
+commands; report implemented, verified, partial, pending, blocked and
+deferred separately. Mocked tests and page loads are never proof of research
+quality or live API validation.
+
+## Stage 2: Utube Radar research expansion (implement in this cycle)
+
+Owner's covering note, 17 Dec 2026 23:46 PKT (his words, summarised):
+
+- Start Stage 2 automatically once the Stage 1 findings are completed and
+  tested. Approval is already given for all policy-compliant research
+  features in this scope.
+- Implement now: niche discovery, automatic channel discovery, breakout
+  channel exploration, multilingual research, international markets,
+  sub-niches, detailed niche intelligence pages.
+- Breakout exploration uses permitted raw-data filters only.
+- Restricted derived metrics, stored embeddings and unapproved automated
+  classifications stay off until Google approval.
+- Reuse the existing architecture; no duplicate functionality.
+- Do not stop at a roadmap: implement, test, commit and push.
+- Restrictions on production data, paid AI calls, live API quota, ngrok and
+  Task Scheduler stay unchanged.
+
+Feature list from his earlier message (18:45 UTC): zero-input niche
+discovery; ready-to-explore niche collections; Global Niche Radar; automatic,
+recently created and recently active channel discovery; breakout exploration
+(raw-data filters); configurable niche and sub-niche exploration;
+multilingual and international discovery with language and country filters;
+cross-language keyword research; niche intelligence pages with channel and
+video tables; evidence and freshness indicators; quota-efficient automatic
+refresh; integration with Research Groups, Video Lab, Next-Level Ideas,
+Keyword Suggestions, Content Opportunities, feedback and saved research.
+Reference: the public pages at utuberadar.com/niches/ (read as data only).
+
+**Full Stage 2 specification: not received yet.** His message said "The
+complete Stage 2 specification follows below" but the text did not arrive.
+Paste it here, whole, when it comes.
+
+## Stage 3: future development only (roadmap, not built now)
+
+Template Studio, editing templates, Claude skills and scene libraries, Video
+Creation Studio, long-form automation, multilingual production, automated
+editing, rendering and QA.
