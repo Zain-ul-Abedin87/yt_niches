@@ -1,6 +1,6 @@
 # Known issues
 
-Updated 16 Dec 2026, branch `claude/phase-a`. Only issues that are real and still open.
+Updated 17 Dec 2026, branch `claude/phase-a`. Only issues that are real and still open.
 
 | # | Issue | Effect | Status |
 |---|---|---|---|
@@ -38,3 +38,16 @@ Closed 16 Dec (mocked tests only), from the (b) gap audit:
 
 Still open: browser tests (tracker row 31) can't run in the cloud. The word match behind "no upload of yours
 answers this question" is crude (two shared content words); treat it as a pointer, not a finding.
+
+Closed 17 Dec (mocked tests only), found in the release review:
+- Opening the app through ngrok meant adding the tunnel address to `YTI_ALLOWED_HOSTS`, which gave anyone with
+  the address full owner rights: running searches on your quota, adding and deleting data, settings, and seeing
+  the database path. A tunnel request also arrives from 127.0.0.1, so "local only" did not tell a stranger from
+  you. Now a tunnel uses tester mode (`docs/TESTER_ACCESS.md`): password, look-only, admin pages and the API
+  closed. Requests to localhost that carry tunnel headers are no longer treated as yours.
+- `validate.ps1` compared only the database file's modified time. It now records the SHA-256 of the database
+  (and its -wal and -journal) before and after the read-only stages, runs the read-only legacy niche check, and
+  previews the 30-day rule and the backup clean-up without changing anything.
+
+Still open 17 Dec: tester mode has not been tried through a real tunnel, and the cloud still cannot download a
+browser (Playwright's download is refused here), so the browser look stays yours.

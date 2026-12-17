@@ -42,6 +42,7 @@
 </form>{% endif %}
 </div>
 <main class="content" id="content">
+{% if tester %}<p class="msg info" role="note">{{ icon('alert') }}<span>Test copy: you can look around and switch research groups. Changes, searches and collections are switched off here.</span></p>{% endif %}
 {% if msg %}<p class="msg" role="status">{{ icon('check') }}<span>{{ msg }}</span></p>{% endif %}
 {% if datebar and datebar.error %}<p class="msg bad" role="alert">{{ icon('alert') }}<span>{{ datebar.error }}</span></p>{% endif %}
 {% if datebar and datebar.active %}<p class="msg info date-note">{{ icon('clock') }}<span>{{ datebar.label }} date{% if datebar['from'] %} from {{ datebar['from'].isoformat() }}{% endif %}{% if datebar['to'] %} to {{ datebar['to'].isoformat() }}{% endif %} (UTC days, both included). <a href="{{ datebar.clear }}">Show any date</a></span></p>{% endif %}
@@ -54,7 +55,7 @@ This tool uses YouTube API Services. By using it you agree to be bound by the
 <a href="/privacy">This tool's privacy policy</a>.
 Numbers marked † are calculated by this tool from YouTube data; they are not provided by YouTube.
 Figures without † are raw values from the YouTube Data API, shown with the time we collected them.
-<br>Database file: <code>{{ db_path or "unknown" }}</code>
+{% if not tester %}<br>Database file: <code>{{ db_path or "unknown" }}</code>{% endif %}
 </footer></main></div></div>
 <dialog class="confirm" id="confirm-dialog" aria-labelledby="confirm-title"><form method="dialog">
 <div class="d-b"><h2 id="confirm-title">Are you sure?</h2><p id="confirm-text" class="muted"></p></div>

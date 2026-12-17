@@ -53,6 +53,13 @@ def create_app(run_migrations: bool = True) -> FastAPI:
         path = request.url.path
         open_paths = ("/privacy", "/ui/privacy/accept", "/static/", "/api", "/docs", "/openapi.json", "/redoc")
         if get_settings().require_privacy_acceptance and not path.startswith(open_paths):
+            from .ui import PRIVACY_VERSION
+            if getattr(request.state, "tester", False):
+                # A tester agrees for themselves; the owner's acceptance never stands in for them.
+                from .services.tester_access import PRIVACY_COOKIE
+                if request.cookies.get(PRIVACY_COOKIE) != PRIVACY_VERSION:
+                    return RedirectResponse("/privacy", status_code=303)
+                return await call_next(request)
             from .db import session_scope
             from .ui import privacy_accepted
             with session_scope() as s:
@@ -67,9 +74,41 @@ def create_app(run_migrations: bool = True) -> FastAPI:
     #    clients (no Origin / Sec-Fetch-Site header) are allowed.
     @app.middleware("http")
     async def local_only(request, call_next):
-        allowed = {h.strip().lower() for h in get_settings().allowed_hosts.split(",") if h.strip()}
-        if _hostname(request.headers.get("host", "")) not in allowed:
+        from fastapi.responses import HTMLResponse
+
+        from .services import tester_access as T
+        settings = get_settings()
+        allowed = {h.strip().lower() for h in settings.allowed_hosts.split(",") if h.strip()}
+        kind = T.classify(_hostname(request.headers.get("host", "")), request.headers, settings, allowed)
+        if kind == "unknown_host":
             return PlainTextResponse("Host not allowed. See YTI_ALLOWED_HOSTS.", status_code=400)
+        if kind == "off":
+            return HTMLResponse(T.page("Not available", "Testing from outside this computer is off. "
+                                       "The owner can switch it on; see docs/TESTER_ACCESS.md."), status_code=403)
+        request.state.tester = kind == "tester"
+        if kind == "tester":
+            key = T.client_key(request)
+            if T.locked_out(key):
+                return HTMLResponse(T.page("Too many tries", "Too many wrong passwords. Wait ten minutes and "
+                                           "try again."), status_code=429)
+            if not T.password_ok(request.headers.get("authorization"), settings):
+                T.note_failure(key)
+                return HTMLResponse(T.page("Password needed", "Enter the test password the owner gave you."),
+                                    status_code=401, headers={"WWW-Authenticate": T.REALM})
+            path = request.url.path
+            if T.closed_path(path):
+                return HTMLResponse(T.page("Not available", "This page is not available in the test copy."),
+                                    status_code=403)
+            if request.method not in ("GET", "HEAD"):
+                if path == "/ui/privacy/accept":
+                    from .ui import PRIVACY_VERSION
+                    resp = RedirectResponse("/start", status_code=303)
+                    resp.set_cookie(T.PRIVACY_COOKIE, PRIVACY_VERSION, max_age=30 * 86400, samesite="lax",
+                                    httponly=True, secure=True)
+                    return resp
+                if path not in T.OPEN_POSTS:
+                    return HTMLResponse(T.page("Look only", "In the test copy you can look around, but changes, "
+                                               "searches and collections are switched off."), status_code=403)
         if request.method not in ("GET", "HEAD", "OPTIONS"):
             site = request.headers.get("sec-fetch-site")
             origin = request.headers.get("origin")

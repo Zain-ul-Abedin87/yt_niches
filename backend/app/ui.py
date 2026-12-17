@@ -258,7 +258,9 @@ def _page(request: Request, template: str, ctx: dict, session: Session) -> HTMLR
             "review_count": _review_count(session, cur),
             "help": page_help(request.url.path), "path": request.url.path, "msg": request.query_params.get("msg"),
             "labels": LABELS, "has_key": bool(get_settings().youtube_api_key), "has_unread": unread is not None,
-            "db_path": _db_path(session), "page_help_all": PAGE_HELP, "here": _here(request),
+            "tester": getattr(request.state, "tester", False),
+            "db_path": None if getattr(request.state, "tester", False) else _db_path(session),
+            "page_help_all": PAGE_HELP, "here": _here(request),
             "datebar": _datebar(request)}
     return templates.TemplateResponse(request, template, base | ctx)
 

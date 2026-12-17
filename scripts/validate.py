@@ -158,6 +158,63 @@ def copy_db_readonly(src: Path, dst: Path) -> None:
         con.close()
 
 
+def fingerprint(db: Path) -> dict[str, str | None]:
+    """SHA-256 of the database file and its -wal and -journal files (None when a file is absent).
+    Reads bytes only; never opens the database with SQLite. -shm is left out: SQLite rebuilds it."""
+    import hashlib
+    out: dict[str, str | None] = {}
+    for suffix in ("", "-wal", "-journal"):
+        f = Path(str(db) + suffix)
+        if not f.is_file():
+            out[suffix] = None
+            continue
+        h = hashlib.sha256()
+        with f.open("rb") as fh:
+            for chunk in iter(lambda: fh.read(1 << 20), b""):
+                h.update(chunk)
+        out[suffix] = h.hexdigest()
+    return out
+
+
+def describe_fingerprint(fp: dict[str, str | None]) -> str:
+    text = (fp.get("") or "missing")[:16]
+    extra = [f"{k} {v[:16]}" for k, v in fp.items() if k and v]
+    return text + (f" (plus {', '.join(extra)})" if extra else "")
+
+
+def retention_preview(copy: Path, tmp: Path) -> tuple[bool, str]:
+    """Run the 30-day rule on a second throwaway copy and say what it would remove. The first copy, your
+    database and your backups are not touched."""
+    from backend.app.config import get_settings
+    from backend.app.db import make_engine
+    from backend.app.services.collection import enforce_retention
+    from sqlalchemy.orm import Session
+    scratch = tmp / "retention-preview.db"
+    copy_db_readonly(copy, scratch)
+    engine = make_engine(f"sqlite:///{scratch.as_posix()}")
+    try:
+        with Session(engine) as s:
+            counts = enforce_retention(s, get_settings().snapshot_retention_days)
+            s.rollback()
+    finally:
+        engine.dispose()
+    scratch.unlink(missing_ok=True)
+    removed = {k: v for k, v in counts.items() if isinstance(v, int) and v}
+    return True, ("would remove " + ", ".join(f"{k}={v}" for k, v in removed.items()) if removed
+                  else "nothing is older than the limit") + "; preview only, nothing was deleted"
+
+
+def backup_prune_preview() -> str:
+    """What `backup --prune-old` would do, from file names only (opens no backup and not your database)."""
+    from backend.app.migrate import default_backup_dir
+    from backend.app.services.backup import plan_prune
+    folder = Path(default_backup_dir())
+    pp = plan_prune(folder, keep=14)
+    return (f"{len(pp.delete)} would be deleted (beyond the newest 14), {len(pp.clean)} would get the 30-day rule"
+            + (": " + ", ".join(pp.clean[:3] + pp.delete[:3]) if pp.clean or pp.delete else "")
+            + "; preview only, run `backup --prune-old --apply` only if you choose to")
+
+
 PENDING_REASON = "register it only after a manual daily run passes"
 
 
@@ -263,6 +320,12 @@ def stage_copy(r: Report, tmp: Path) -> dict | None:
         r.row(FAIL, "Database file", f"not found at {src}")
         return None
     before = src.stat().st_mtime_ns
+    code, out = run([python_exe(), str(ROOT / "scripts" / "check_legacy_niches.py"), str(src)])
+    r.row(PASS if code == 0 else FAIL, "Read-only legacy niche check", "lines below" if code == 0
+          else f"exit {code}: {tail(out)}")
+    for ln in out.splitlines():
+        if ln.strip():
+            r.say("    " + ln.rstrip())
     copy = tmp / "copy.db"
     copy_db_readonly(src, copy)
     env = {"YTI_DATABASE_URL": f"sqlite:///{copy.as_posix()}", "YTI_BACKUP_DIR": str(tmp / "backups")}
@@ -304,6 +367,16 @@ def stage_copy(r: Report, tmp: Path) -> dict | None:
     for ln in out.splitlines():
         if ln.startswith(("[", "  [", "==", "Group", "  ")) and ln.strip():
             r.say("    " + ln.rstrip())
+
+    try:
+        ok, detail = retention_preview(copy, tmp)
+        r.row(PASS if ok else FAIL, "30-day rule preview on a temporary copy", detail)
+    except Exception as exc:
+        r.row(FAIL, "30-day rule preview on a temporary copy", f"{type(exc).__name__}: {exc}")
+    try:
+        r.row(PASS, "Backup clean-up preview", backup_prune_preview())
+    except Exception as exc:
+        r.row(FAIL, "Backup clean-up preview", f"{type(exc).__name__}: {exc}")
 
     after = src.stat().st_mtime_ns
     r.row(PASS if after == before else FAIL, "Your database was not changed by stages 1-3",
@@ -448,6 +521,10 @@ def main(argv: list[str] | None = None) -> int:
     r.say("Mocked tests and page status codes are not live validation; stages 6-7 are the live part.")
 
     stamp = f"{datetime.now():%Y%m%d-%H%M}"
+    src = real_db_path()
+    fp_before = fingerprint(src) if src is not None and src.exists() else None
+    if fp_before is not None:
+        r.row(INFO, "SHA-256 of your database before", describe_fingerprint(fp_before))
     stage_setup(r)
     if not args.skip_tests:
         stage_tests(r, ROOT / "logs", stamp)
@@ -455,6 +532,12 @@ def main(argv: list[str] | None = None) -> int:
         env = stage_copy(r, Path(tmp))
         if env is not None:
             stage_pages(r, env)
+    if fp_before is not None:
+        fp_after = fingerprint(src)
+        same = fp_after == fp_before
+        r.row(PASS if same else FAIL, "SHA-256 of your database after stages 1-4",
+              describe_fingerprint(fp_after) + (" (same as before)" if same else
+              " (CHANGED: another program, such as an open dashboard or the scheduled task, wrote to it)"))
 
     # Writing or quota-using stages run only when every read-only check passed.
     blockers = list(r.failed_rows)

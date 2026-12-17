@@ -66,6 +66,11 @@ class Settings(BaseSettings):
     # Host names the dashboard answers to. Blocks DNS-rebinding pages from reaching the
     # local server. Add your PC's LAN name/IP only if you open the dashboard from another device.
     allowed_hosts: str = "127.0.0.1,localhost,[::1]"
+    # Outside testers (e.g. through ngrok; docs/TESTER_ACCESS.md). Off unless the password has 12+
+    # characters. Testers can look but not change anything; settings, automation, private analytics and
+    # the JSON API stay closed to them. YTI_TESTER_HOSTS lists the tunnel's host name(s).
+    tester_password: str = Field(default="", repr=False)
+    tester_hosts: str = ""
     log_level: str = "INFO"
     # ---- Own-channel YouTube Analytics (private, OAuth; docs/OWN_ANALYTICS_SETUP.md) ----------
     # Off by default. While False: no OAuth, no Analytics/Reporting API call, no token use.

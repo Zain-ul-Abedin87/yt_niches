@@ -58,6 +58,13 @@ def test_default_run_leaves_the_database_and_backups_untouched(tmp_path):
     assert "[PASS] User-data export (version 3)" in text
     assert "[PASS] Your database was not changed by stages 1-3" in text
     assert re.search(r"\[PASS\] \d+ pages load", text)
+    # 17 Dec release checklist: SHA-256 fingerprint before/after, read-only legacy check, retention preview
+    fp = hashlib.sha256(db.read_bytes()).hexdigest()[:16]
+    assert f"[INFO] SHA-256 of your database before: {fp}" in text
+    assert f"[PASS] SHA-256 of your database after stages 1-4: {fp} (same as before)" in text
+    assert "[PASS] Read-only legacy niche check" in text
+    assert "[PASS] 30-day rule preview on a temporary copy" in text and "nothing was deleted" in text
+    assert "[PASS] Backup clean-up preview" in text and "yti-20261215-0900.db" in text
     assert "Stage 5" not in text and "Stage 6" not in text and "Stage 7" not in text
     assert _md5(db) == before_db
     assert sorted(x.name for x in backups.iterdir()) == before_backups

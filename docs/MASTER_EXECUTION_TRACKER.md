@@ -58,7 +58,7 @@ Every row below counts once. No weights, no estimates.
 | 28 | Daily report (P9) | "Daily run report" with all 12 sections, saved with each run, shown on Research Reports; next actions only from failures and missing evidence | BUILT | your manual daily run |
 | 29 | Task Scheduler commands only, never registered by Claude (P9) | `register_task.ps1` | OWNER | after manual daily run passes |
 | 30 | Dashboard pages, empty states, help per page (P10) | 26 pages with help (topic comparison added 16 Dec) | BUILT | browser look on your PC |
-| 31 | Functional browser tests (P10) | status-code checks only; no browser in the cloud | PARTIAL | Playwright tests if a browser can run here |
+| 31 | Functional browser tests (P10) | status-code checks; optional Playwright test file; the cloud cannot download a browser (tried 17 Dec: Playwright download refused, no browser package) | PARTIAL | your browser look on Windows, `docs/BROWSER_CHECKLIST.md` |
 | 32 | Security: no keys/tokens exposed, MCP writes off by default, raw figures refused (P11) | `_writes_allowed`, `raw_figures`, redaction in logs | BUILT | — |
 | 33 | Google derived-metrics application prepared, never submitted (P11) | `GOOGLE_DERIVED_METRICS_APPLICATION.md` | OWNER | you fill blanks and submit |
 | 34 | Public privacy page (P11) | `public_site/` | OWNER | you publish it |
@@ -72,8 +72,19 @@ Every row below counts once. No weights, no estimates.
 | 44 | Audience questions no upload of yours answers yet (P5) | `/audience?unmatched=1`, MCP `list_unmatched_audience_questions`; word match only, labelled so | BUILT | your look on real comments |
 | 45 | Provider-independent connector boundary for Trends and Keyword Planner (external connectors section) | `services/connectors.py`: validation, source labels, refusal of "YouTube search volume" labels; both connectors off, no endpoint calls | BUILT | access from Google, then a real connector |
 | 46 | Briefs never promise views, virality or income; all 10 report headings checked (P7, section 7) | save refuses promise sentences; missing headings listed on the brief | BUILT | — |
+| 47 | Outside testers through ngrok without owner rights (17 Dec release prompt, section 8) | tester mode: password (12+ characters), look-only, admin pages and API closed, own privacy acceptance, no database path shown, lockout after 10 wrong passwords; off unless `.env` turns it on; `docs/TESTER_ACCESS.md` | BUILT | not yet tried through a real tunnel; needs your approval to open one |
+| 48 | Database safety in validation (17 Dec release prompt, section 4) | `validate.py`: SHA-256 of the database (+ -wal, -journal) before and after the read-only stages, read-only legacy niche check, 30-day rule preview on a throwaway copy, backup clean-up preview from file names only | BUILT | your run on Windows |
 | 39 | Local LLM (section 17) | exists, off | DEFERRED | — |
 | 40 | RPM, revenue, demographics of other channels | refused, no public source | DEFERRED | — |
+
+## Counts after the 17 Dec release work
+Rows 47 and 48 added, both BUILT (mocked tests only). VERIFIED 4, BUILT 34, MANUAL 2, PARTIAL 1, EXTERNAL 2,
+OWNER 3, DEFERRED 2. Total 48.
+
+- Built share = (4 + 34 + 2 + 0.5) ÷ 46 = 40.5 ÷ 46 = 88%.
+- Automated validation: 40 of 46 rows (87%).
+- Live share = 4 ÷ 44 = 9%. It went down only because two new rows exist and neither has run live.
+- Business vision: unchanged at 15%.
 
 ## Counts after the 16 Dec (b) gap audit
 The earlier "after your Windows run" counts were wrong: the table itself had BUILT 26 and PARTIAL 1, not
