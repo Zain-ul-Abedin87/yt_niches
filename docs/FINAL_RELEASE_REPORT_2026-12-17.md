@@ -7,8 +7,8 @@ Nothing here was run against your database. Cloud results come from tests and a 
 
 - **Live** means it ran on your PC with your data, and the commit is named.
 - **Automated** means it was covered by mocked tests or fake clients. It is never live evidence.
-- **Browser** means a real Chromium run of `scripts/e2e_browser.py`. It has **not run yet**, because this cloud
-  can't download a browser. HTTP-level page checks are not counted as browser tests.
+- **Browser** means a real Chromium run of `scripts/e2e_browser.py` on your PC (this cloud can't download a
+  browser). HTTP-level page checks are not counted as browser tests.
 
 Live evidence so far comes from 055fc2a on 17 Dec:
 
@@ -37,7 +37,7 @@ c31f6b3 (suite fixes) has no validate.ps1 run of its own yet.
 | Core feature completion (built) | **80%** | Section 2: 14 built + 4 partial (half) of 20 features |
 | Advanced filter completion | **75%** | Section 3: 10 done + 4 partial (half) of 16 filters |
 | Live API validation on your data | **25%** | 5 of 20 features seen working on your PC (055fc2a) |
-| Actual browser E2E validation | **110 of 115 checks on dcbeb90** | First real Chromium run on your PC, 17 Dec 16:49 PKT, demo database. The 5 failures were the suite's own bugs (see below); the fixed suite needs one more run before this counts as passed |
+| Actual browser E2E validation | **115 of 115 checks on c31f6b3** | Real Chromium run on your PC, 17 Dec 18:16 PKT, demo database, desktop and phone widths, no outside requests. The first run (dcbeb90) had 5 suite bugs, fixed in c31f6b3. This covers the demo data and the pages tested, not your live data or every click path |
 | Multi-user readiness | **0%** | Single owner. Only a password-protected, look-only demo exists |
 | External approval blockers | **7 open** | Section 7 |
 
@@ -148,7 +148,8 @@ step 4).
 - **Research groups, /competitors (2 failures):** the suite picked a group and opened the next page at once, which cut off the group choice before the app saved it. The app itself was checked over HTTP with each group saved: technology shows only Demo Gadget Desk; firearms-survival shows only the firearms channels. The suite now waits for the choice to be saved and checks it.
 - **AI assistant briefs (3 failures):** the suite's selector `select[name=group]` matched the page-wide group picker in the top bar, which reloads the page when changed. It now picks the assistant form's own field inside the page content.
 
-Neither is an app bug, but that is only shown once the fixed suite passes on your PC.
+Neither was an app bug. The fixed suite then passed **115 of 115** on c31f6b3 (17 Dec 18:16 PKT, report
+`data\e2e\20261217-181612\report.md` on your PC), including both group checks and all three assistant briefs.
 
 ## 6. Your PC: start, check, browser E2E
 
