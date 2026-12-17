@@ -98,3 +98,22 @@ def test_group_picks_wait_and_never_hit_the_page_wide_picker():
     body = src.split("def pick_group", 1)[1].split("\ndef ", 1)[0]
     assert "expect_navigation" in body
     assert src.count('select_option("#group-select"') == 1  # only inside pick_group
+
+
+def test_suite_checks_primary_button_contrast_in_both_themes():
+    mod = _load()
+    src = inspect.getsource(mod.check_button_contrast)
+    assert '"light", "dark"' in src and "4.5" in src and "empty text" in src
+    assert "check_button_contrast(run, browser, NAV)" in inspect.getsource(mod.main)
+
+
+def test_theme_link_colour_never_outranks_button_colours():
+    """A theme rule on bare links must not beat .btn.primary (0,2,0): that hid the Overview "New search" text
+    in dark mode, accent text on an accent fill. Wrapping the theme part in :where() keeps it at (0,0,1)."""
+    import re
+    css = (Path(__file__).resolve().parents[1] / "app" / "static" / "app.css").read_text(encoding="utf-8")
+    for rule in re.findall(r"([^{}]+)\{[^{}]*\bcolor\s*:", css):
+        for sel in rule.split(","):
+            sel = sel.strip()
+            if "data-theme" in sel and re.search(r"(^|\s)a(:[\w-]+)*$", sel):
+                assert sel.startswith(":where("), f"theme link rule outranks button colours: {sel}"

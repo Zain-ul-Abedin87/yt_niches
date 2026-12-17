@@ -11,7 +11,8 @@ What it does, in order:
 3. Drives a real Chromium: every menu page at desktop and phone width, detail pages, every Discover
    Channels filter alone and combined, bad ranges, sorting, paging, Clear, research-group switching and
    isolation, the AI Research Assistant brief in rules mode, a saved keyword list (persistence and a
-   double-click), and tester mode (password, look-only, closed pages).
+   double-click), tester mode (password, look-only, closed pages), and readable primary buttons
+   (text and icon contrast) on every menu page in light and dark themes.
 4. Records console errors, page errors, failed requests, HTTP errors and any request that leaves this
    computer, and takes a screenshot of each step.
 5. Writes report.md, results.json and screenshots\\ to that folder, and stops the dashboard.
@@ -434,6 +435,51 @@ def check_saved_and_double_submit(run, browser, db):
     ctx.close()
 
 
+BUTTON_CONTRAST_JS = """() => {
+  const rgb = c => { const m = c.match(/[\\d.]+/g) || []; return m.slice(0, 4).map(Number); };
+  const lum = ([r, g, b]) => { const f = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+                                return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
+  const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+  const out = [];
+  for (const el of document.querySelectorAll(".btn.primary, button.primary")) {
+    if (!el.offsetParent) continue;                       // hidden (closed menu, other tab)
+    const s = getComputedStyle(el), fg = rgb(s.color), bg = rgb(s.backgroundColor);
+    const text = (el.innerText || "").trim();
+    const icon = el.querySelector("svg.i");
+    const iconFg = icon ? rgb(getComputedStyle(icon).stroke === "none" ? getComputedStyle(icon).color : getComputedStyle(icon).stroke) : null;
+    out.push({text, ratio: ratio(fg, bg), iconRatio: iconFg ? ratio(iconFg, bg) : null, html: el.outerHTML.slice(0, 120)});
+  }
+  return out;
+}"""
+
+
+def check_button_contrast(run, browser, nav):
+    """Every visible primary button shows its text (and icon) against its own fill, in both themes."""
+    for theme in ("light", "dark"):
+        ctx = browser.new_context(viewport={"width": 1280, "height": 900})
+        ctx.add_init_script(f"try{{localStorage.setItem('yti_theme','{theme}')}}catch(e){{}}")
+        page = ctx.new_page()
+        for href, label in nav:
+            try:
+                page.goto(run.base + href, wait_until="load")
+                if page.evaluate("document.documentElement.dataset.theme") != theme:
+                    run.record("Buttons", f"{label} ({href}) {theme} theme", False, "theme did not switch")
+                    continue
+                bad = []
+                for b in page.evaluate(BUTTON_CONTRAST_JS):
+                    if not b["text"]:
+                        bad.append(f"empty text: {b['html']}")
+                    elif b["ratio"] < 4.5:
+                        bad.append(f"'{b['text']}' contrast {b['ratio']:.2f}:1")
+                    if b["iconRatio"] is not None and b["iconRatio"] < 3:
+                        bad.append(f"'{b['text']}' icon contrast {b['iconRatio']:.2f}:1")
+                run.record("Buttons", f"{label} ({href}) {theme} theme", not bad, "; ".join(bad) or "primary buttons readable",
+                           run.shot(page, f"buttons_{label}_{theme}") if bad else None)
+            except Exception as exc:
+                run.record("Buttons", f"{label} ({href}) {theme} theme", False, str(exc).splitlines()[0])
+        ctx.close()
+
+
 def check_tester_mode(run, browser, db, out):
     port = free_port()
     srv = start_server(db, port, out / "tester_server.log",
@@ -530,6 +576,7 @@ def main() -> int:
                 raise SystemExit("Chromium for Playwright isn't installed. Run: .venv\\Scripts\\python -m playwright "
                                  f"install chromium\n({str(exc).splitlines()[0]})")
             steps = [("pages", lambda: check_pages(run, browser, NAV)),
+                     ("button contrast", lambda: check_button_contrast(run, browser, NAV)),
                      ("navigation", lambda: check_menu_navigation(run, browser)),
                      ("detail pages", lambda: check_detail_pages(run, browser)),
                      ("filters", lambda: check_filters(run, browser, db)),
