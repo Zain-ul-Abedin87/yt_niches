@@ -44,6 +44,18 @@ PRICES: dict[str, Price] = {
 # Models the API can re-run on a fallback model when they decline (server-side fallback beta).
 # Claude Haiku 5.5 has no server-side fallback.
 SERVER_FALLBACK_MODELS = frozenset({"claude-sonnet-5-5", "claude-opus-5-5"})
+# With fallbacks="default" Anthropic picks the fallback model and doesn't publish the routing. The documented
+# targets are Claude Opus 5 and Claude Opus 4.8 ($5 / $25 per million tokens) and, for Sonnet 5.5, Claude
+# Sonnet 5 ($2 / $10). Any fallback attempt, and any served model with no price here, is therefore costed at
+# the highest of these. Input and output prices are from Anthropic's model table (cached 2026-11-03); the
+# cache-token prices use the usual 1.25x write / 0.1x read ratio and are an assumption (no cache is used).
+FALLBACK_CEILING = Price(5.0, 25.0, 6.25, 0.50)
+# The named fallback targets, used only to price an attempt the response names; the app never asks for them.
+FALLBACK_PRICES: dict[str, Price] = {
+    "claude-opus-5": Price(5.0, 25.0, 6.25, 0.50),
+    "claude-opus-4-8": Price(5.0, 25.0, 6.25, 0.50),
+    "claude-sonnet-5": Price(2.0, 10.0, 2.50, 0.20),
+}
 
 TIERS = ("economy", "standard", "premium")
 
@@ -52,15 +64,31 @@ TIERS = ("economy", "standard", "premium")
 class Task:
     tier: str
     label: str
+    max_out: int    # output tokens this task may use, thinking included; YTI_AI_MAX_OUTPUT_TOKENS caps it
 
 
 # Which tier each AI task needs. Searches, lists, filters, statistics and data collection are not
 # here: they never call a model (see docs/AI_COST_CONTROL.md, "Zero-AI paths").
+# Why the brief is "standard" (Sonnet 5.5) and not "economy" (Haiku 5.5): nobody has measured whether Haiku
+# briefs pass check_brief on real contexts, and measuring it costs money (paid benchmark, needs approval).
+# Once measured, YTI_AI_TASK_TIERS='{"brief": "economy"}' moves it without a code change.
+# max_out: a brief is ten sections and seven titles with nine fields each (about 3,000 tokens of JSON) plus
+# the model's thinking at the chosen effort, so 6,000. The two other tasks are defined but not used yet.
 TASKS: dict[str, Task] = {
-    "brief": Task("standard", "Creator brief"),
-    "brief_deep": Task("premium", "Creator brief, deeper analysis"),
-    "brief_repair": Task("standard", "Fix a brief that failed a check"),
+    "brief": Task("standard", "Creator brief", 6000),
+    "brief_deep": Task("premium", "Creator brief, deeper analysis", 12000),
+    "brief_repair": Task("standard", "Fix a brief that failed a check", 3000),
 }
+
+
+def task_tier(settings: Settings, task: str) -> str:
+    """The task's tier, or the owner's override from YTI_AI_TASK_TIERS (only known tiers are taken)."""
+    over = (settings.ai_task_tiers or {}).get(task)
+    return over if over in TIERS else TASKS[task].tier
+
+
+def max_output(settings: Settings, task: str) -> int:
+    return min(TASKS[task].max_out, settings.ai_max_output_tokens)
 
 
 class BudgetError(Exception):
@@ -104,8 +132,69 @@ def cost(model: str, input_tokens: int, output_tokens: int, cache_write: int = 0
     return round((input_tokens * pin + output_tokens * pout + cache_write * cw + cache_read * cr) / 1e6, 6)
 
 
+def _cost_at(p: Price, input_tokens: int, output_tokens: int, cache_write: int = 0, cache_read: int = 0) -> float:
+    return round((input_tokens * p.input + output_tokens * p.output + cache_write * p.cache_write
+                  + cache_read * p.cache_read) / 1e6, 6)
+
+
 def worst_case(model: str, est_in: int, max_out: int) -> float:
-    return cost(model, est_in, max_out)
+    """Most one call can cost. A model with server-side fallback can decline part-way (that attempt is billed)
+    and then run again on a fallback model, so both attempts are counted, the second at FALLBACK_CEILING."""
+    w = cost(model, est_in, max_out)
+    if model in SERVER_FALLBACK_MODELS:
+        w += _cost_at(FALLBACK_CEILING, est_in, max_out)
+    return round(w, 6)
+
+
+def _get(obj, name):
+    return obj.get(name) if isinstance(obj, dict) else getattr(obj, name, None)
+
+
+def usage_cost(usage, requested: str, served: str | None = None) -> tuple[float, str]:
+    """Dollars for a response's usage and how they were priced. With fallbacks, usage.iterations lists every
+    attempt and the top-level usage only the last, so the attempts are added up. An attempt or served model
+    with no price in PRICES is costed at FALLBACK_CEILING, never at the cheaper requested model."""
+    def n(o, attr):
+        return int(_get(o, attr) or 0)
+
+    def one(o, model):
+        args = (n(o, "input_tokens"), n(o, "output_tokens"), n(o, "cache_creation_input_tokens"),
+                n(o, "cache_read_input_tokens"))
+        if model in PRICES:
+            return cost(model, *args), "price list"
+        if model in FALLBACK_PRICES:
+            return _cost_at(FALLBACK_PRICES[model], *args), "price list"
+        return _cost_at(FALLBACK_CEILING, *args), "fallback ceiling"
+    its = list(_get(usage, "iterations") or []) if usage is not None else []
+    if its:
+        total, basis = 0.0, "price list"
+        for it in its:
+            m = _get(it, "model") or (requested if _get(it, "type") != "fallback_message" else None)
+            c, b = one(it, m)
+            total += c
+            if b != "price list":
+                basis = b
+        return round(total, 6), basis + " (all attempts)"
+    if usage is None:
+        return 0.0, "no usage reported"
+    return one(usage, served or requested)
+
+
+# Errors where Anthropic turned the request down before running it: nothing was billed.
+NOT_BILLED_STATUS = frozenset({400, 401, 403, 404, 413, 422, 429, 529})
+RETRY_STATUS = frozenset({429, 529})   # rate limited or overloaded: safe to try again, nothing was billed
+
+
+def error_kind(exc: Exception) -> str:
+    """'retry' (refused before it ran, try again), 'rejected' (refused before it ran, don't retry) or
+    'ambiguous' (a timeout, a dropped connection or a server error: the request may have run and been billed)."""
+    status = getattr(exc, "status_code", None)
+    if isinstance(status, int):
+        if status in RETRY_STATUS:
+            return "retry"
+        if status in NOT_BILLED_STATUS:
+            return "rejected"
+    return "ambiguous"
 
 
 # ---- files ---------------------------------------------------------------------------------
@@ -211,7 +300,7 @@ class Route:
 def route(settings: Settings, task: str, est_in: int, now: datetime | None = None) -> Route:
     """The task's own tier, stepped down (never up) when premium is off or the budget can't cover it.
     Outstanding reservations count against the budget too."""
-    want = TASKS[task].tier
+    want = task_tier(settings, task)
     d, m = spent(settings, now)
     held = sum(r["cost"] for r in _load_reservations(settings, now).values())
     order = TIERS[: TIERS.index(want) + 1][::-1]
@@ -221,7 +310,7 @@ def route(settings: Settings, task: str, est_in: int, now: datetime | None = Non
             reasons.append("the premium model is off (YTI_AI_ALLOW_PREMIUM)")
             continue
         model = model_for(settings, tier)
-        w = worst_case(model, est_in, settings.ai_max_output_tokens)
+        w = worst_case(model, est_in, max_output(settings, task))
         if d + held + w > settings.ai_daily_limit_usd or m + held + w > settings.ai_monthly_limit_usd:
             reasons.append(f"{model} could cost up to ${w:.3f}, more than the budget left")
             continue
@@ -231,9 +320,17 @@ def route(settings: Settings, task: str, est_in: int, now: datetime | None = Non
                       + (f", ${held:.2f} held for running requests" if held else "") + "). Nothing was sent.")
 
 
+def candidates(settings: Settings, task: str) -> list[tuple[str, str]]:
+    """(tier, model) the task may use, its own tier first, stepping down; premium only when allowed."""
+    want = task_tier(settings, task)
+    return [(tier, model_for(settings, tier)) for tier in TIERS[: TIERS.index(want) + 1][::-1]
+            if tier != "premium" or settings.ai_allow_premium]
+
+
 # ---- reservations: the worst case is held before a call, released after --------------------
 def _hold_seconds(settings: Settings) -> float:
-    return settings.ai_timeout_seconds * (settings.ai_max_retries + 1) + 60
+    # every attempt may run to the timeout, plus the waits between retries (at most 10 s each)
+    return (settings.ai_timeout_seconds + 10) * (settings.ai_max_retries + 1) + 60
 
 
 def _load_reservations(settings: Settings, now: datetime | None = None) -> dict:
@@ -287,8 +384,8 @@ def release(settings: Settings, rid: str, row: dict | None = None) -> None:
             record_usage(settings, row, have_lock=True)
 
 
-def in_flight(settings: Settings, key: str) -> bool:
-    return any(r["key"] == key for r in _load_reservations(settings).values())
+def in_flight(settings: Settings, key: str, now: datetime | None = None) -> bool:
+    return any(r["key"] == key for r in _load_reservations(settings, now).values())
 
 
 # ---- answer cache --------------------------------------------------------------------------

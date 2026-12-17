@@ -184,7 +184,10 @@ def test_refusal_and_errors_fall_back_with_plain_message(session, client, fake, 
     r = AI.generate_brief(session, s, "firearms-survival", "Lever guns", client=FakeClient(exc=TimeoutError()),
                           now=NOW)
     assert r.provider == "rules" and "too long" in r.note
-    assert [x["status"] for x in AI.usage_rows(s)] == ["refused", "error: TimeoutError"]
+    rows = AI.usage_rows(s)
+    assert [x["status"] for x in rows] == ["refused", "error: TimeoutError (cost unknown)"]
+    # A timeout may have run on Anthropic's side, so it is charged at the worst case, never as free.
+    assert rows[1]["cost_usd"] > 0 and "worst case" in rows[1]["cost_basis"]
 
 
 def test_groups_stay_separate(session, client, fake, tmp_path):
@@ -306,7 +309,8 @@ def test_premium_never_without_the_switch_and_budget(tmp_path):
     assert r.model == "claude-sonnet-5-5" and "premium model is off" in r.reason
     s2 = _on(tmp_path / "p", ai_allow_premium=True)
     assert F.route(s2, "brief_deep", 3000, NOW).model == "claude-opus-5-5"
-    s3 = _on(tmp_path / "q", ai_allow_premium=True, ai_daily_limit_usd=0.10)  # Opus worst ~$0.13
+    # worst cases now include a possible fallback attempt: Opus ~$0.30, Sonnet ~$0.23 for 3000 in / 6000 out
+    s3 = _on(tmp_path / "q", ai_allow_premium=True, ai_daily_limit_usd=0.25)
     r3 = F.route(s3, "brief_deep", 3000, NOW)
     assert r3.model == "claude-sonnet-5-5" and "claude-opus-5-5 could cost" in r3.reason
     # a standard task never steps up, whatever the switch says

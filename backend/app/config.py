@@ -55,6 +55,12 @@ class Settings(BaseSettings):
     # Read-only unless this is true. Write tools: create_research_note,
     # discover_emerging_channels (spends quota), generate_research_report.
     mcp_allow_writes: bool = False
+    # Largest MCP answer in bytes (about 4 bytes a token, so 32,000 is roughly 8-10K tokens of Claude's
+    # context). A list answer that is too big comes back cut to fit, with next_offset to get the rest.
+    mcp_max_response_bytes: int = Field(default=32_000, ge=4_000, le=120_000)
+    # Per-tool limits, JSON in .env, e.g. YTI_MCP_TOOL_BYTE_LIMITS={"get_research_workflow": 64000}.
+    # Never above 120,000.
+    mcp_tool_byte_limits: dict[str, int] = Field(default_factory=dict)
     # Comment text (audience questions) stays out of MCP results unless this is true. Sending YouTube
     # users' comments to Claude so an AI can find "audience problems" in them is NLP on comments, which
     # docs/POLICY_COMPLIANCE.md rows 19 and 53a keep off until Google approves it. While False, the
@@ -101,10 +107,17 @@ class Settings(BaseSettings):
     ai_model_standard: str = "claude-sonnet-5-5"
     ai_model_premium: str = "claude-opus-5-5"
     ai_allow_premium: bool = False
+    # Optional per-task tier override, JSON in .env, e.g. YTI_AI_TASK_TIERS={"brief": "economy"}. Change a
+    # task to a cheaper tier only after a benchmark on your own briefs shows it still passes the checks.
+    ai_task_tiers: dict[str, str] = Field(default_factory=dict)
+    # Before a paid call, ask Anthropic's free count_tokens endpoint for the real input size (one extra,
+    # free request with its own rate limit). If it fails, the high-side estimate below is used.
+    ai_count_tokens: bool = True
     ai_effort: str = "medium"  # low | medium | high
     # Rough cap on what one request may send (tokens estimated at 3 characters each, on the high side).
     # Longer context is trimmed list by list; if it still doesn't fit, nothing is sent.
     ai_max_input_tokens: int = Field(default=6000, ge=1000, le=50000)
+    # Ceiling for every task; each task has its own smaller or equal limit (ai_finops.TASKS).
     ai_max_output_tokens: int = Field(default=6000, ge=1000, le=32000)
     ai_timeout_seconds: float = Field(default=120.0, ge=10, le=600)
     ai_max_retries: int = Field(default=2, ge=0, le=5)
