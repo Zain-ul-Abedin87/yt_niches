@@ -4,7 +4,7 @@
 <div class="panel"><div class="panel-b">
 <h2 style="margin-top:0">Who writes the brief</h2>
 {% if st.claude_ready %}
-<p>{{ badge("Claude is on", "ok") }} Model {{ st.model }}. Spent today ${{ "%.2f"|format(st.spent_today_usd) }} of ${{ "%.2f"|format(st.daily_limit_usd) }}, this month ${{ "%.2f"|format(st.spent_month_usd) }} of ${{ "%.2f"|format(st.monthly_limit_usd) }}. A request is refused before it is sent if it could pass either limit.</p>
+<p>{{ badge("Claude is on", "ok") }} Briefs use {{ st.model }} (standard tier). Spent today ${{ "%.2f"|format(st.spent_today_usd) }} of ${{ "%.2f"|format(st.daily_limit_usd) }}, this month ${{ "%.2f"|format(st.spent_month_usd) }} of ${{ "%.2f"|format(st.monthly_limit_usd) }}. A request is refused before it is sent if it could pass either limit.</p>
 {% else %}
 <p>{{ badge("Rules only", "warn") }} Briefs are made by fixed templates on this computer, not by AI. They cost nothing. To use Claude, all of these must change:</p>
 <ul>{% for g in st.closed_gates %}<li>{{ g }}</li>{% endfor %}</ul>
@@ -15,6 +15,17 @@
 {% if st.paused %}<input type="hidden" name="paused" value="no"><button>{{ icon('play') }} Resume AI</button>
 {% else %}<input type="hidden" name="paused" value="yes"><button title="Stops every request to Claude until you resume. Rules still work.">Pause AI</button>{% endif %}
 </form>
+{% set u = st.usage %}{% if u and u.requests %}
+<h3>AI use this month (from the usage file, as the API reported it)</h3>
+<table class="t"><tbody>
+<tr><th>Requests</th><td>{{ u.requests }} ({{ u.api_calls }} sent to Claude, {{ u.cache_hits }} reused at no cost)</td></tr>
+<tr><th>Answers that passed</th><td>{{ u.ok }} ok, {{ u.refused }} declined, {{ u.errors }} errors</td></tr>
+<tr><th>Tokens</th><td>{{ u.input_tokens }} input, {{ u.output_tokens }} output, {{ u.cache_read_tokens }} read from the provider's cache</td></tr>
+<tr><th>Cost</th><td>${{ "%.4f"|format(u.cost_usd) }}{% if u.cost_per_success_usd is not none %}, about ${{ "%.4f"|format(u.cost_per_success_usd) }} per brief that passed{% endif %} (prices of {{ u.pricing_version }})</td></tr>
+{% if u.avg_seconds is not none %}<tr><th>Time per request</th><td>{{ u.avg_seconds }} s on average, {{ u.p95_seconds }} s for the slowest 5%</td></tr>{% endif %}
+</tbody></table>
+{% endif %}
+<form method="post" action="/ui/assistant/clear-cache" class="inline"><button title="Saved AI briefs are reused for the same topic and context for YTI_AI_CACHE_HOURS hours. This removes them.">Forget saved AI briefs</button></form>
 </div></div>
 
 <div class="panel"><div class="panel-b">
@@ -37,7 +48,7 @@
 {% if result %}
 <div class="panel"><div class="panel-b">
 <h2 style="margin-top:0">Creator brief: {{ form.topic }}</h2>
-<p>{% if result.provider == "anthropic" %}{{ badge("Written by Claude", "ok") }} {{ result.model }}, {{ result.input_tokens }} input and {{ result.output_tokens }} output tokens, about ${{ "%.4f"|format(result.cost_usd) }}.{% else %}{{ badge("Made by rules, not AI", "warn") }}{% endif %}</p>
+<p>{% if result.provider == "anthropic" %}{{ badge("Written by Claude", "ok") }} {{ result.model }}{% if result.cached %}, reused, no new cost{% else %}, {{ result.input_tokens }} input and {{ result.output_tokens }} output tokens, about ${{ "%.4f"|format(result.cost_usd) }}{% endif %}.{% if result.route_note %} <span class="muted">Model note: {{ result.route_note }}.</span>{% endif %}{% if result.trimmed %} <span class="muted">Context shortened to fit the input limit: {{ result.trimmed|join("; ") }}.</span>{% endif %}{% else %}{{ badge("Made by rules, not AI", "warn") }}{% endif %}</p>
 {% if result.note %}<p class="muted">{{ result.note }}</p>{% endif %}
 {% for w in result.warnings %}<p><strong>Check:</strong> {{ w }}</p>{% endfor %}
 <p class="muted">Every claim below is a suggestion unless the Evidence section backs it. Nothing here guarantees views or growth. This brief isn't saved; copy what you want to keep.</p>

@@ -94,8 +94,17 @@ class Settings(BaseSettings):
     # Your Anthropic API key. Put it in .env yourself as YTI_ANTHROPIC_API_KEY=...; never in chat,
     # code or Git. Read on the server only; never shown on a page, in a log or in an export.
     anthropic_api_key: str = Field(default="", repr=False)
-    ai_model: str = "claude-opus-5-5"
+    # Model routing (docs/AI_ASSISTANT.md "Which model"): each task has a tier; the cheapest tier that
+    # does the job is used. Premium is never used unless ai_allow_premium is true AND today's and this
+    # month's budget can cover its worst case. Prices are in services/ai_finops.py (PRICES, versioned).
+    ai_model_economy: str = "claude-haiku-5-5"
+    ai_model_standard: str = "claude-sonnet-5-5"
+    ai_model_premium: str = "claude-opus-5-5"
+    ai_allow_premium: bool = False
     ai_effort: str = "medium"  # low | medium | high
+    # Rough cap on what one request may send (tokens estimated at 3 characters each, on the high side).
+    # Longer context is trimmed list by list; if it still doesn't fit, nothing is sent.
+    ai_max_input_tokens: int = Field(default=6000, ge=1000, le=50000)
     ai_max_output_tokens: int = Field(default=6000, ge=1000, le=32000)
     ai_timeout_seconds: float = Field(default=120.0, ge=10, le=600)
     ai_max_retries: int = Field(default=2, ge=0, le=5)
@@ -103,8 +112,14 @@ class Settings(BaseSettings):
     # A request that could pass a limit is refused before it is sent.
     ai_daily_limit_usd: float = Field(default=1.0, ge=0, le=100)
     ai_monthly_limit_usd: float = Field(default=10.0, ge=0, le=1000)
-    ai_price_input_per_mtok: float = Field(default=4.0, ge=0)    # Claude Opus 5.5 list price, Dec 2026
-    ai_price_output_per_mtok: float = Field(default=20.0, ge=0)
+    # At most this many AI requests at once; a second one waits its turn or uses the rules.
+    ai_max_concurrent: int = Field(default=1, ge=1, le=10)
+    # A checked AI brief is kept this many hours and reused for the same request (0 = off). The key
+    # covers group, topic, every word sent, model, prompt version and the data-sharing switch.
+    ai_cache_hours: int = Field(default=72, ge=0, le=720)
+    # After this many provider errors in a row within ai_breaker_minutes, AI pauses itself for that long.
+    ai_breaker_errors: int = Field(default=3, ge=1, le=20)
+    ai_breaker_minutes: int = Field(default=15, ge=1, le=1440)
     # YouTube API Services policy: stored YouTube data (titles, channel names, statistics,
     # comments) is NOT sent to an outside AI while this is False. Only your own words go: the
     # topic, group, niche, audience notes and markets you typed. Evidence stays in the app and is

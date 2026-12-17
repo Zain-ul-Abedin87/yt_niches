@@ -13,6 +13,7 @@ import pytest
 
 from backend.app.config import Settings
 from backend.app.services import ai_assistant as AI
+from backend.app.services import ai_finops as F
 from backend.tests.test_research_brief import _setup
 from backend.tests.test_tester_access import tester_env  # noqa: F401  (fixture)
 
@@ -103,15 +104,17 @@ def test_success_with_fake_client_records_usage_and_attaches_local_evidence(sess
     r = AI.generate_brief(session, s, "firearms-survival", "Lever guns", client=fc, now=NOW)
     assert r.provider == "anthropic" and r.brief["titles"][0] == "Original title number one"
     call = fc.calls[0]
-    assert call["model"] == "claude-opus-5-5" and call["fallbacks"] == "default"
+    # the brief is a standard-tier task: Claude Sonnet 5.5, never the premium model by default
+    assert call["model"] == "claude-sonnet-5-5" and call["fallbacks"] == "default"
     assert call["betas"] == ["server-side-fallback-2026-07-01"]
     assert call["output_config"]["format"]["type"] == "json_schema"
     assert call["output_config"]["format"]["schema"]["additionalProperties"] is False
     assert "thinking" not in call and "temperature" not in call
     rows = AI.usage_rows(s)
     assert rows[-1]["status"] == "ok" and rows[-1]["input_tokens"] == 1000 and rows[-1]["output_tokens"] == 2000
-    assert rows[-1]["cost_usd"] == pytest.approx(1000 / 1e6 * 4 + 2000 / 1e6 * 20)
-    assert AI.spent(s, NOW)[0] == pytest.approx(0.044)
+    assert rows[-1]["cost_usd"] == pytest.approx(1000 / 1e6 * 2 + 2000 / 1e6 * 10)  # Sonnet 5.5 $2 / $10
+    assert rows[-1]["tier"] == "standard" and rows[-1]["pricing_version"] == F.PRICING_VERSION
+    assert AI.spent(s, NOW)[0] == pytest.approx(0.022)
     assert KEY not in (tmp_path / "ai" / "usage.jsonl").read_text(encoding="utf-8")
     assert r.brief["evidence"]  # filled by the app, not the model
 
@@ -132,10 +135,18 @@ def test_no_youtube_data_sent_unless_allowed(session, client, fake, tmp_path, sd
 
 def test_spend_cap_refuses_before_sending(session, client, fake, tmp_path, sdk):
     _setup(session, client, fake)
-    s = _on(tmp_path, ai_daily_limit_usd=0.05)  # worst case of one request is ~$0.12 (6000 output tokens)
+    # Sonnet's worst case is ~$0.06 (6000 output tokens); Haiku's ~$0.003. A $0.05 day steps down to Haiku
+    s = _on(tmp_path, ai_daily_limit_usd=0.05)
     fc = FakeClient()
     r = AI.generate_brief(session, s, "firearms-survival", "Lever guns", client=fc, now=NOW)
-    assert fc.calls == [] and r.provider == "rules" and "Nothing was sent" in r.note
+    assert [c["model"] for c in fc.calls] == ["claude-haiku-5-5"] and r.tier == "economy"
+    assert "more than the budget left" in r.route_note
+    assert "fallbacks" not in fc.calls[0] and "betas" not in fc.calls[0]  # Haiku 5.5 has no server fallback
+    # a limit below even Haiku's worst case refuses before sending
+    s0 = _on(tmp_path / "z", ai_daily_limit_usd=0.001)
+    fc0 = FakeClient()
+    r = AI.generate_brief(session, s0, "firearms-survival", "Lever guns", client=fc0, now=NOW)
+    assert fc0.calls == [] and r.provider == "rules" and "Nothing was sent" in r.note
     # a used-up month closes the gate outright
     s2 = _on(tmp_path / "m", ai_monthly_limit_usd=1.0)
     AI.record_usage(s2, {"at": NOW.isoformat(), "cost_usd": 1.0, "status": "ok"})
@@ -245,6 +256,11 @@ def test_pause_button_works(session, client, fake, monkeypatch, ui_env, tmp_path
     assert "Resume AI" in tc.get("/assistant").text
     tc.post("/ui/assistant/pause", data={"paused": "no"})
     assert not (tmp_path / "ai" / "paused").exists()
+    cache = tmp_path / "ai" / "cache"
+    cache.mkdir(parents=True)
+    (cache / "abc.json").write_text("{}", encoding="utf-8")
+    r = tc.post("/ui/assistant/clear-cache", follow_redirects=False)
+    assert r.status_code == 303 and not list(cache.glob("*.json"))
 
 
 def test_testers_cannot_make_briefs_or_pause(session, client, fake, monkeypatch, tester_env, ui_env, tmp_path):
@@ -253,6 +269,7 @@ def test_testers_cannot_make_briefs_or_pause(session, client, fake, monkeypatch,
     assert tc.post("/ui/assistant/pause", data={"paused": "yes"}, headers=_auth()).status_code == 403
     assert tc.post("/ui/assistant/brief", data={"group": "firearms-survival", "topic": "x"},
                    headers=_auth()).status_code == 403
+    assert tc.post("/ui/assistant/clear-cache", headers=_auth()).status_code == 403
     assert not (tmp_path / "ai" / "paused").exists()
 
 
@@ -268,3 +285,200 @@ def test_onboarding_path_has_seven_linked_steps(session, client, fake, monkeypat
     assert done["Find competitors"] and done["Start research"] and not done["Get recommendations"]
     page = _tc(client, monkeypatch).get("/start").text
     assert "Your path: channel to recommendations" in page and 'href="/assistant"' in page
+
+
+# ---- cost control (services/ai_finops.py) --------------------------------------------------------
+def test_prices_match_the_pricing_page_of_2026_12_17():
+    assert F.PRICES["claude-sonnet-5-5"] == F.Price(2.0, 10.0, 2.50, 0.10)
+    assert F.PRICES["claude-opus-5-5"] == F.Price(4.0, 20.0, 5.0, 0.20)
+    h = F.PRICES["claude-haiku-5-5"]
+    assert (h.input, h.output, h.cache_read) == (0.10, 0.50, 0.01)
+    assert F.cost("claude-haiku-5-5", 100_000, 0) == pytest.approx(0.01)  # up to 100K: $0.10 / MTok
+    assert F.cost("claude-haiku-5-5", 200_000, 0) == pytest.approx(0.10)  # >100K prompt: $0.50 / MTok
+    assert F.cost("claude-sonnet-5-5", 0, 0, cache_write=1_000_000, cache_read=1_000_000) == pytest.approx(2.60)
+    with pytest.raises(F.BudgetError):
+        F.cost("claude-unknown", 1, 1)
+
+
+def test_premium_never_without_the_switch_and_budget(tmp_path):
+    s = _on(tmp_path)
+    r = F.route(s, "brief_deep", 3000, NOW)
+    assert r.model == "claude-sonnet-5-5" and "premium model is off" in r.reason
+    s2 = _on(tmp_path / "p", ai_allow_premium=True)
+    assert F.route(s2, "brief_deep", 3000, NOW).model == "claude-opus-5-5"
+    s3 = _on(tmp_path / "q", ai_allow_premium=True, ai_daily_limit_usd=0.10)  # Opus worst ~$0.13
+    r3 = F.route(s3, "brief_deep", 3000, NOW)
+    assert r3.model == "claude-sonnet-5-5" and "claude-opus-5-5 could cost" in r3.reason
+    # a standard task never steps up, whatever the switch says
+    assert F.route(s2, "brief", 3000, NOW).model == "claude-sonnet-5-5"
+
+
+def test_reservations_are_atomic_and_count_against_the_budget(tmp_path):
+    s = _on(tmp_path, ai_daily_limit_usd=0.10, ai_max_concurrent=3)
+    a = F.reserve(s, "k1", 0.06, NOW)
+    with pytest.raises(F.BudgetError):          # 0.06 held + 0.06 > 0.10
+        F.reserve(s, "k2", 0.06, NOW)
+    with pytest.raises(F.InFlight):             # the same request again is not paid twice
+        F.reserve(s, "k1", 0.01, NOW)
+    F.release(s, a, {"at": NOW.isoformat(), "provider": "anthropic", "cost_usd": 0.02, "status": "ok"})
+    b = F.reserve(s, "k2", 0.06, NOW)           # 0.02 spent + 0.06 fits
+    F.release(s, b)
+    assert F.spent(s, NOW)[0] == pytest.approx(0.02)
+
+
+def test_concurrency_limit_and_parallel_reservations(tmp_path):
+    import threading
+    s = _on(tmp_path, ai_daily_limit_usd=1.0, ai_max_concurrent=2)
+    got, errs = [], []
+
+    def go(i):
+        try:
+            got.append(F.reserve(s, f"key{i}", 0.01, NOW))
+        except F.BudgetError as exc:
+            errs.append(exc)
+    ts = [threading.Thread(target=go, args=(i,)) for i in range(8)]
+    for t in ts:
+        t.start()
+    for t in ts:
+        t.join()
+    assert len(got) == 2 and len(errs) == 6 and all(isinstance(e, F.Busy) for e in errs)
+
+
+def test_stale_reservations_expire(tmp_path):
+    from datetime import timedelta
+    s = _on(tmp_path, ai_daily_limit_usd=0.10)
+    F.reserve(s, "old", 0.09, NOW)
+    later = NOW + timedelta(seconds=F._hold_seconds(s) + 1)
+    F.release(s, F.reserve(s, "new", 0.09, later))  # the crashed request's hold no longer counts
+
+
+def test_cache_reuses_a_checked_brief_at_no_cost(session, client, fake, tmp_path, sdk):
+    _setup(session, client, fake)
+    s = _on(tmp_path)
+    fc = FakeClient()
+    r1 = AI.generate_brief(session, s, "firearms-survival", "Lever guns", client=fc, now=NOW)
+    r2 = AI.generate_brief(session, s, "firearms-survival", "Lever guns", client=fc, now=NOW)
+    assert len(fc.calls) == 1 and not r1.cached and r2.cached and r2.provider == "anthropic"
+    assert r2.brief["titles"] == r1.brief["titles"] and r2.brief["evidence"]
+    assert [x["status"] for x in AI.usage_rows(s)] == ["ok", "cache hit"]
+    assert AI.spent(s, NOW)[0] == pytest.approx(0.022)  # the hit cost nothing
+    u = F.usage_summary(s, NOW)
+    assert u["api_calls"] == 1 and u["cache_hits"] == 1 and u["cache_hit_rate"] == 0.5
+    # a different note from the owner is a different context: a new call
+    AI.generate_brief(session, s, "firearms-survival", "Lever guns", audience_note="beginners", client=fc, now=NOW)
+    assert len(fc.calls) == 2
+    # expired answers are not reused
+    from datetime import timedelta
+    AI.generate_brief(session, s, "firearms-survival", "Lever guns", client=fc,
+                      now=NOW + timedelta(hours=s.ai_cache_hours + 1))
+    assert len(fc.calls) == 3
+    assert F.cache_clear(s) >= 1
+
+
+def test_failed_briefs_are_never_cached(session, client, fake, tmp_path, sdk):
+    _setup(session, client, fake)
+    s = _on(tmp_path)
+    fc = FakeClient(_good_brief(titles=["a", "b"]))
+    AI.generate_brief(session, s, "firearms-survival", "Lever guns", client=fc, now=NOW)
+    AI.generate_brief(session, s, "firearms-survival", "Lever guns", client=fc, now=NOW)
+    assert len(fc.calls) == 2
+
+
+def test_cache_key_separates_groups_models_sharing_and_prompt_version(tmp_path):
+    s = _on(tmp_path)
+    base = {"research_group": {"name": "firearms-survival"}, "topic": {"title": "T"}, "youtube_data_shared": False}
+    k = AI.brief_cache_key(s, "claude-sonnet-5-5", "standard", base)
+    assert k != AI.brief_cache_key(s, "claude-sonnet-5-5", "standard",
+                                   {**base, "research_group": {"name": "technology"}})
+    assert k != AI.brief_cache_key(s, "claude-haiku-5-5", "economy", base)
+    assert k != AI.brief_cache_key(s, "claude-sonnet-5-5", "standard", {**base, "youtube_data_shared": True})
+    assert k != AI.brief_cache_key(_on(tmp_path, ai_effort="low"), "claude-sonnet-5-5", "standard", base)
+    assert k == AI.brief_cache_key(s, "claude-sonnet-5-5", "standard", dict(base))
+
+
+def test_single_flight_waits_for_the_running_request(tmp_path, monkeypatch):
+    s = _on(tmp_path, ai_timeout_seconds=10)
+    key = "same"
+    rid = F.reserve(s, key, 0.01, NOW)
+    import threading
+
+    def finish():
+        import time as _t
+        _t.sleep(0.3)
+        F.cache_put(s, key, {"brief": {"x": 1}, "model": "claude-sonnet-5-5"})
+        F.release(s, rid)
+    threading.Thread(target=finish).start()
+    hit = AI._wait_for_cache(s, key, NOW)
+    assert hit is not None and hit["brief"] == {"x": 1}
+
+
+def test_breaker_opens_after_repeated_errors(session, client, fake, tmp_path, sdk):
+    _setup(session, client, fake)
+    s = _on(tmp_path, ai_breaker_errors=2, ai_breaker_minutes=15)
+    for _ in range(2):
+        AI.generate_brief(session, s, "firearms-survival", "Lever guns", client=FakeClient(exc=TimeoutError()),
+                          now=NOW)
+    st = AI.status(s, NOW)
+    assert any("provider errors in a row" in g for g in st.closed_gates)
+    fc = FakeClient()
+    r = AI.generate_brief(session, s, "firearms-survival", "Lever guns", client=fc, now=NOW)
+    assert fc.calls == [] and r.provider == "rules"
+    from datetime import timedelta
+    assert AI.status(s, NOW + timedelta(minutes=16)).claude_ready
+
+
+def test_input_limit_trims_shared_videos_then_refuses(session, client, fake, tmp_path, sdk):
+    _setup(session, client, fake)
+    s = _on(tmp_path, ai_max_input_tokens=1000)
+    ctx = {"research_group": {"name": "g", "description": ""}, "topic": {"title": "t", "description": ""},
+           "stored_videos": [{"title": "x" * 200}] * 40, "markets": [], "youtube_data_shared": True}
+    cut = AI.fit_context(s, ctx)
+    assert cut and AI.est_input_tokens(ctx) <= 1000 and len(ctx["stored_videos"]) < 40
+    big = {"research_group": {"name": "g", "description": "y" * 9000}, "topic": {"title": "t", "description": ""},
+           "youtube_data_shared": False}
+    with pytest.raises(AI.AssistantError, match="input limit"):
+        AI.fit_context(s, big)
+
+
+def test_cache_hit_tokens_are_recorded(session, client, fake, tmp_path, sdk):
+    _setup(session, client, fake)
+    s = _on(tmp_path)
+    fc = FakeClient()
+    orig = fc._create
+
+    def with_cache(**kw):
+        r = orig(**kw)
+        r.usage.cache_read_input_tokens = 500
+        r.usage.cache_creation_input_tokens = 0
+        return r
+    fc.beta.messages.create = with_cache
+    AI.generate_brief(session, s, "firearms-survival", "Lever guns", client=fc, now=NOW)
+    row = AI.usage_rows(s)[-1]
+    assert row["cache_read_tokens"] == 500
+    assert row["cost_usd"] == pytest.approx(F.cost("claude-sonnet-5-5", 1000, 2000, 0, 500))
+
+
+def test_page_shows_usage_summary(session, client, fake, monkeypatch, ui_env, tmp_path):
+    from backend.app.config import get_settings
+    from backend.tests.test_opportunity_evidence import _tc
+    s = get_settings()
+    F.record_usage(s, {"at": datetime.now(timezone.utc).isoformat(), "provider": "anthropic", "model":
+                       "claude-sonnet-5-5", "input_tokens": 900, "output_tokens": 1800, "cost_usd": 0.02,
+                       "status": "ok", "seconds": 12.0})
+    text = _tc(client, monkeypatch).get("/assistant").text
+    assert "AI use this month" in text and "900 input" in text and "Forget saved AI briefs" in text
+
+
+def test_ordinary_searches_never_touch_the_ai_module(session, client, fake, monkeypatch, ui_env):
+    """Deterministic paths (searches, lists, topics, opportunities) use zero LLM tokens: the provider
+    is never built and the cost-control module is never asked for a model."""
+    from backend.tests.test_opportunity_evidence import _tc
+    calls = []
+    monkeypatch.setattr(AI, "make_client", lambda *a, **k: calls.append("client"))
+    monkeypatch.setattr(F, "route", lambda *a, **k: calls.append("route"))
+    _setup(session, client, fake)
+    tc = _tc(client, monkeypatch)
+    for path in ("/", "/search", "/topics", "/opportunities", "/competitors", "/videos", "/groups", "/keywords",
+                 "/keyword-evidence", "/emerging", "/compare", "/audience", "/briefs", "/suggestions"):
+        assert tc.get(path).status_code == 200, path
+    assert calls == []

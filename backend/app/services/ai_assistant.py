@@ -11,7 +11,15 @@ Gates for the Claude API, all checked on every request:
 2. YTI_ANTHROPIC_API_KEY set in .env (read on the server only, never shown or logged);
 3. the `anthropic` package installed;
 4. not paused from the dashboard;
-5. the daily and monthly dollar limits leave room for the largest possible cost of this request.
+5. the daily and monthly dollar limits, minus requests already running, leave room for the largest
+   possible cost of this request (held as a reservation until the answer comes back);
+6. fewer than YTI_AI_MAX_CONCURRENT requests running, and no run of provider errors (the breaker).
+
+Cost control (services/ai_finops.py): each task has a tier. The brief uses the standard model
+(Claude Sonnet 5.5); the premium model only when YTI_AI_ALLOW_PREMIUM=true and the budget covers its
+worst case, otherwise it steps down, never up. The context is cut to YTI_AI_MAX_INPUT_TOKENS. A brief
+that passed the checks is kept for YTI_AI_CACHE_HOURS and reused for the same context, model and
+prompt version at no cost; the same request already running is waited for, not paid twice.
 
 Data policy: while YTI_AI_SHARE_YOUTUBE_DATA is False (the default), only the owner's own words
 go to the API: the topic, the group's name and description, niche labels, audience notes and
@@ -24,6 +32,7 @@ titles, no promise of views, virality or money, and no title copied from a store
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import time
@@ -34,7 +43,8 @@ from pathlib import Path
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..config import REPO_ROOT, Settings
+from ..config import Settings
+from . import ai_finops as F
 
 PROVIDERS = ("rules", "anthropic")
 EVIDENCE_KINDS = ("verified_fact", "observed_evidence", "hypothesis", "suggestion")
@@ -104,6 +114,8 @@ class Status:
     daily_limit_usd: float
     monthly_limit_usd: float
     closed_gates: list[str] = field(default_factory=list)
+    route_note: str = ""
+    usage: dict = field(default_factory=dict)
 
     @property
     def claude_ready(self) -> bool:
@@ -124,16 +136,18 @@ class BriefResult:
     output_tokens: int = 0
     cost_usd: float = 0.0
     warnings: list[str] = field(default_factory=list)
+    cached: bool = False
+    tier: str = ""
+    route_note: str = ""
+    cache_key: str = ""
+    trimmed: list[str] = field(default_factory=list)
 
 
 # ---- state: usage ledger and pause switch (files, not the database) -------------------------
-def state_dir(settings: Settings) -> Path:
-    p = Path(settings.ai_state_dir)
-    return p if p.is_absolute() else REPO_ROOT / p
-
-
-def _ledger(settings: Settings) -> Path:
-    return state_dir(settings) / "usage.jsonl"
+state_dir = F.state_dir
+usage_rows = F.usage_rows
+record_usage = F.record_usage
+spent = F.spent
 
 
 def _pause_file(settings: Settings) -> Path:
@@ -153,48 +167,6 @@ def set_paused(settings: Settings, paused: bool) -> None:
         f.unlink()
 
 
-def usage_rows(settings: Settings) -> list[dict]:
-    f = _ledger(settings)
-    if not f.exists():
-        return []
-    rows = []
-    for line in f.read_text(encoding="utf-8").splitlines():
-        line = line.strip()
-        if line:
-            try:
-                rows.append(json.loads(line))
-            except ValueError:
-                rows.append({"at": "", "cost_usd": 0.0, "status": "unreadable line"})
-    return rows
-
-
-def record_usage(settings: Settings, row: dict) -> None:
-    f = _ledger(settings)
-    f.parent.mkdir(parents=True, exist_ok=True)
-    with f.open("a", encoding="utf-8") as fh:
-        fh.write(json.dumps(row, ensure_ascii=False) + "\n")
-
-
-def spent(settings: Settings, now: datetime | None = None) -> tuple[float, float]:
-    """Dollars recorded today and this calendar month (UTC)."""
-    now = now or datetime.now(timezone.utc)
-    day, month = now.strftime("%Y-%m-%d"), now.strftime("%Y-%m")
-    d = m = 0.0
-    for r in usage_rows(settings):
-        at = str(r.get("at", ""))
-        cost = float(r.get("cost_usd") or 0.0)
-        if at.startswith(month):
-            m += cost
-            if at.startswith(day):
-                d += cost
-    return round(d, 6), round(m, 6)
-
-
-def cost_usd(settings: Settings, input_tokens: int, output_tokens: int) -> float:
-    return round(input_tokens / 1e6 * settings.ai_price_input_per_mtok
-                 + output_tokens / 1e6 * settings.ai_price_output_per_mtok, 6)
-
-
 def sdk_installed() -> bool:
     import importlib.util
     return importlib.util.find_spec("anthropic") is not None
@@ -205,7 +177,7 @@ def status(settings: Settings, now: datetime | None = None) -> Status:
     st = Status(provider_setting=settings.ai_provider, enabled_setting=settings.ai_assistant_enabled,
                 key_present=bool(settings.anthropic_api_key.strip()), sdk_installed=sdk_installed(),
                 paused=is_paused(settings), share_youtube_data=settings.ai_share_youtube_data,
-                model=settings.ai_model, spent_today_usd=d, spent_month_usd=m,
+                model=F.model_for(settings, F.TASKS["brief"].tier), spent_today_usd=d, spent_month_usd=m,
                 daily_limit_usd=settings.ai_daily_limit_usd, monthly_limit_usd=settings.ai_monthly_limit_usd)
     gates = []
     if not settings.ai_assistant_enabled:
@@ -222,7 +194,12 @@ def status(settings: Settings, now: datetime | None = None) -> Status:
         gates.append(f"Today's limit of ${settings.ai_daily_limit_usd:.2f} is used up.")
     if m >= settings.ai_monthly_limit_usd:
         gates.append(f"This month's limit of ${settings.ai_monthly_limit_usd:.2f} is used up.")
+    until = F.breaker_until(settings, now)
+    if until is not None:
+        gates.append(f"Stopped after {settings.ai_breaker_errors} provider errors in a row; it opens again at "
+                     f"{until.strftime('%H:%M')} UTC.")
     st.closed_gates = gates
+    st.usage = F.usage_summary(settings, now)
     return st
 
 
@@ -393,9 +370,51 @@ def _user_message(ctx: dict) -> str:
             + json.dumps(ctx, ensure_ascii=False, indent=2))
 
 
-def max_cost_estimate(settings: Settings, ctx: dict) -> float:
-    est_in = (len(SYSTEM_PROMPT) + len(_user_message(ctx)) + len(json.dumps(BRIEF_SCHEMA))) // 3 + 500
-    return cost_usd(settings, est_in, settings.ai_max_output_tokens)
+PROMPT_VERSION = "brief-v1"
+SCHEMA_HASH = hashlib.sha256(json.dumps(BRIEF_SCHEMA, sort_keys=True).encode("utf-8")).hexdigest()[:12]
+_REQUEST_OVERHEAD = 300  # tokens for message framing and the output format, added to the estimate
+
+
+def est_input_tokens(ctx: dict) -> int:
+    return F.est_tokens(SYSTEM_PROMPT + _user_message(ctx) + json.dumps(BRIEF_SCHEMA)) + _REQUEST_OVERHEAD
+
+
+# Lists cut first when the context is too big, in this order; each step drops the last half.
+_TRIM_ORDER = ("stored_videos", "audience_problems_from_owner", "audience_notes_from_owner", "sub_niches",
+               "markets")
+_TEXT_LIMITS = {"owner_preferences": 1000}
+
+
+def fit_context(settings: Settings, ctx: dict) -> list[str]:
+    """Cut ctx in place until its estimate fits YTI_AI_MAX_INPUT_TOKENS. Returns what was cut, in plain
+    words. The topic and group are never cut; if they alone don't fit, AssistantError."""
+    cut = []
+    for k, n in _TEXT_LIMITS.items():
+        if len(ctx.get(k) or "") > n:
+            ctx[k] = ctx[k][:n]
+            cut.append(f"{k} shortened to {n} characters")
+    for key in _TRIM_ORDER:
+        while est_input_tokens(ctx) > settings.ai_max_input_tokens and ctx.get(key):
+            before = len(ctx[key])
+            ctx[key] = ctx[key][: before // 2]
+            cut.append(f"{key}: {before} to {len(ctx[key])}")
+    if est_input_tokens(ctx) > settings.ai_max_input_tokens:
+        raise AssistantError(f"The topic and group text alone are about {est_input_tokens(ctx)} tokens, more "
+                             f"than the input limit of {settings.ai_max_input_tokens} "
+                             "(YTI_AI_MAX_INPUT_TOKENS). Shorten them. Nothing was sent.")
+    return cut
+
+
+def max_cost_estimate(settings: Settings, ctx: dict, model: str | None = None) -> float:
+    model = model or F.model_for(settings, F.TASKS["brief"].tier)
+    return F.worst_case(model, est_input_tokens(ctx), settings.ai_max_output_tokens)
+
+
+def brief_cache_key(settings: Settings, model: str, tier: str, ctx: dict) -> str:
+    """Everything that changes the answer is in the key: prompt and schema version, model, effort and the
+    whole context (which holds the research group, the topic and whether YouTube data was shared)."""
+    return F.cache_key(prompt=PROMPT_VERSION, schema=SCHEMA_HASH, model=model, tier=tier,
+                       effort=settings.ai_effort, max_out=settings.ai_max_output_tokens, ctx=ctx)
 
 
 def _error_text(exc: Exception) -> str:
@@ -421,61 +440,113 @@ def _error_text(exc: Exception) -> str:
     return f"Unexpected error from the AI provider ({type(exc).__name__})."
 
 
-def _call_claude(client, settings: Settings, ctx: dict):
-    return client.beta.messages.create(
-        model=settings.ai_model,
+def _call_claude(client, settings: Settings, ctx: dict, model: str):
+    kw = dict(
+        model=model,
         max_tokens=settings.ai_max_output_tokens,
-        betas=["server-side-fallback-2026-07-01"],
-        fallbacks="default",  # if this model declines, the API retries on a fallback model
         system=SYSTEM_PROMPT,
         output_config={"effort": settings.ai_effort,
                        "format": {"type": "json_schema", "schema": BRIEF_SCHEMA}},
         messages=[{"role": "user", "content": _user_message(ctx)}],
     )
+    if model in F.SERVER_FALLBACK_MODELS:
+        # if this model declines, the API retries on a fallback model (Haiku 5.5 has no such fallback)
+        kw.update(betas=["server-side-fallback-2026-07-01"], fallbacks="default")
+    return client.beta.messages.create(**kw)
 
 
-def claude_brief(settings: Settings, ctx: dict, client=None, now: datetime | None = None) -> BriefResult:
+def _wait_for_cache(settings: Settings, key: str, now: datetime) -> dict | None:
+    deadline = time.monotonic() + settings.ai_timeout_seconds
+    while time.monotonic() < deadline:
+        hit = F.cache_get(settings, key)
+        if hit is not None or not F.in_flight(settings, key):
+            return hit
+        time.sleep(0.5)
+    return None
+
+
+def _cache_hit(settings: Settings, hit: dict, model: str, tier: str, key: str, ctx: dict, now: datetime,
+               note: str) -> BriefResult:
+    F.record_usage(settings, {"at": now.isoformat(), "provider": "anthropic", "task": "brief", "tier": tier,
+                              "model": model, "input_tokens": 0, "output_tokens": 0, "cost_usd": 0.0,
+                              "status": "cache hit", "pricing_version": F.PRICING_VERSION,
+                              "youtube_data_shared": ctx["youtube_data_shared"]})
+    return BriefResult(brief=hit["brief"], provider="anthropic", model=hit.get("model", model), cached=True,
+                       tier=tier, cache_key=key, route_note=note,
+                       note=f"Reused the AI brief made {hit['at'][:16].replace('T', ' ')} UTC for the same "
+                            "context (no new cost).")
+
+
+def claude_brief(settings: Settings, ctx: dict, client=None, now: datetime | None = None,
+                 task: str = "brief") -> BriefResult:
     now = now or datetime.now(timezone.utc)
-    d, m = spent(settings, now)
-    worst = max_cost_estimate(settings, ctx)
-    if d + worst > settings.ai_daily_limit_usd or m + worst > settings.ai_monthly_limit_usd:
-        raise AssistantError(f"This request could cost up to ${worst:.2f}, which would pass a spending limit "
-                             f"(today ${d:.2f} of ${settings.ai_daily_limit_usd:.2f}, this month "
-                             f"${m:.2f} of ${settings.ai_monthly_limit_usd:.2f}). Nothing was sent.")
+    est_in = est_input_tokens(ctx)
+    if est_in > settings.ai_max_input_tokens:
+        raise AssistantError(f"The context is about {est_in} tokens, over the input limit of "
+                             f"{settings.ai_max_input_tokens}. Nothing was sent.")
+    try:
+        rt = F.route(settings, task, est_in, now)
+    except F.BudgetError as exc:
+        raise AssistantError(str(exc)) from exc
+    key = brief_cache_key(settings, rt.model, rt.tier, ctx)
+    hit = F.cache_get(settings, key, now)
+    if hit is not None:
+        return _cache_hit(settings, hit, rt.model, rt.tier, key, ctx, now, rt.reason)
+    try:
+        rid = F.reserve(settings, key, rt.worst_usd, now)
+    except F.InFlight:
+        hit = _wait_for_cache(settings, key, now)
+        if hit is not None:
+            return _cache_hit(settings, hit, rt.model, rt.tier, key, ctx, now, rt.reason)
+        raise AssistantError("The same brief was being made in another window and didn't finish in time. "
+                             "Nothing was sent.") from None
+    except F.BudgetError as exc:
+        raise AssistantError(str(exc)) from exc
     client = client or make_client(settings)
     started = time.monotonic()
-    row = {"at": now.isoformat(), "provider": "anthropic", "model": settings.ai_model, "input_tokens": 0,
-           "output_tokens": 0, "cost_usd": 0.0, "status": "", "youtube_data_shared": ctx["youtube_data_shared"]}
+    row = {"at": now.isoformat(), "provider": "anthropic", "task": task, "tier": rt.tier, "model": rt.model,
+           "input_tokens": 0, "output_tokens": 0, "cache_read_tokens": 0, "cache_write_tokens": 0,
+           "cost_usd": 0.0, "reserved_usd": rt.worst_usd, "status": "", "pricing_version": F.PRICING_VERSION,
+           "youtube_data_shared": ctx["youtube_data_shared"]}
     try:
-        resp = _call_claude(client, settings, ctx)
-    except Exception as exc:  # noqa: BLE001 - every provider error becomes a plain message
-        row["status"] = f"error: {type(exc).__name__}"
-        record_usage(settings, row)
-        raise AssistantError(_error_text(exc)) from exc
-    usage = getattr(resp, "usage", None)
-    tin, tout = int(getattr(usage, "input_tokens", 0) or 0), int(getattr(usage, "output_tokens", 0) or 0)
-    row.update(input_tokens=tin, output_tokens=tout, cost_usd=cost_usd(settings, tin, tout),
-               seconds=round(time.monotonic() - started, 1), served_by=getattr(resp, "model", None))
-    stop = getattr(resp, "stop_reason", None)
-    if stop == "refusal":
-        row["status"] = "refused"
-        record_usage(settings, row)
-        raise AssistantError("The model declined this request. The brief below was made by the rules instead.")
-    if stop == "max_tokens":
-        row["status"] = "cut off"
-        record_usage(settings, row)
-        raise AssistantError("The answer was cut off by the output limit (YTI_AI_MAX_OUTPUT_TOKENS).")
-    text = next((b.text for b in resp.content if getattr(b, "type", "") == "text"), "")
-    try:
-        brief = json.loads(text)
-    except ValueError as exc:
-        row["status"] = "bad json"
-        record_usage(settings, row)
-        raise AssistantError("The answer wasn't valid JSON.") from exc
-    row["status"] = "ok"
-    record_usage(settings, row)
-    return BriefResult(brief=brief, provider="anthropic", model=getattr(resp, "model", settings.ai_model),
-                       input_tokens=tin, output_tokens=tout, cost_usd=row["cost_usd"])
+        try:
+            resp = _call_claude(client, settings, ctx, rt.model)
+        except Exception as exc:  # noqa: BLE001 - every provider error becomes a plain message
+            row["status"] = f"error: {type(exc).__name__}"
+            row["seconds"] = round(time.monotonic() - started, 1)
+            raise AssistantError(_error_text(exc)) from exc
+        usage = getattr(resp, "usage", None)
+
+        def n(attr):
+            return int(getattr(usage, attr, 0) or 0)
+        tin, tout = n("input_tokens"), n("output_tokens")
+        cread, cwrite = n("cache_read_input_tokens"), n("cache_creation_input_tokens")
+        served = getattr(resp, "model", None) or rt.model
+        price_model = served if served in F.PRICES else rt.model
+        row.update(input_tokens=tin, output_tokens=tout, cache_read_tokens=cread, cache_write_tokens=cwrite,
+                   cost_usd=F.cost(price_model, tin, tout, cwrite, cread),
+                   seconds=round(time.monotonic() - started, 1), served_by=served)
+        stop = getattr(resp, "stop_reason", None)
+        if stop == "refusal":
+            row["status"] = "refused"
+            raise AssistantError("The model declined this request. The brief below was made by the rules instead.")
+        if stop == "max_tokens":
+            row["status"] = "cut off"
+            raise AssistantError("The answer was cut off by the output limit (YTI_AI_MAX_OUTPUT_TOKENS).")
+        text = next((b.text for b in resp.content if getattr(b, "type", "") == "text"), "")
+        try:
+            brief = json.loads(text)
+        except ValueError as exc:
+            row["status"] = "bad json"
+            raise AssistantError("The answer wasn't valid JSON.") from exc
+        if not isinstance(brief, dict):
+            row["status"] = "bad json"
+            raise AssistantError("The answer wasn't a JSON object.")
+        row["status"] = "ok"
+        return BriefResult(brief=brief, provider="anthropic", model=served, input_tokens=tin, output_tokens=tout,
+                           cost_usd=row["cost_usd"], tier=rt.tier, route_note=rt.reason, cache_key=key)
+    finally:
+        F.release(settings, rid, row)
 
 
 # ---- entry point ---------------------------------------------------------------------------
@@ -488,13 +559,17 @@ def generate_brief(session: Session, settings: Settings, group_ref, topic_ref, *
     st = status(settings, now)
     result = None
     note = ""
+    trimmed: list[str] = []
     if use_ai and st.claude_ready:
         try:
+            trimmed = fit_context(settings, ctx)
             result = claude_brief(settings, ctx, client=client, now=now)
             problems = check_brief(result.brief, stored)
             if problems:
                 note = "The AI brief failed the checks (" + "; ".join(problems[:3]) + "), so the rules made this one."
                 result = None
+            elif not result.cached:
+                F.cache_put(settings, result.cache_key, {"brief": result.brief, "model": result.model}, now)
         except AssistantError as exc:
             note = str(exc)
     elif use_ai:
@@ -503,6 +578,8 @@ def generate_brief(session: Session, settings: Settings, group_ref, topic_ref, *
         result = BriefResult(brief=rules_brief(ctx, local), provider="rules", note=note)
         problems = check_brief(result.brief, stored)
         result.warnings.extend(problems)  # templates never promise; a copy hit is shown, not hidden
+    result.trimmed = trimmed if result.provider == "anthropic" else []
+    result.brief = dict(result.brief)
     result.brief["evidence"] = evidence_items(local)
     result.brief["context_sent"] = ctx if result.provider == "anthropic" else None
     return result

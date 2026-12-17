@@ -77,8 +77,18 @@ Every row below counts once. No weights, no estimates.
 | 49 | Dashboard menu with exactly 15 sections (17 Dec platform prompt) | Overview, My Channels, Competitors, Discover Channels, Video Research, Keyword Research, Topic Research, Audience Research, Content Opportunities, AI Research Assistant, Video Ideas, Saved Research, Reports, Automation, Settings; every other page under "More tools"; page titles renamed to match | BUILT | your look in a browser |
 | 50 | Onboarding path: channel, proof it's yours, niche, audience and markets, competitors, research, recommendations | 7 steps on Start here, each read from stored data and linked to its page; Google sign-in stays optional and off | BUILT | your look in a browser |
 | 51 | AI Research Assistant in the dashboard, provider-independent (17 Dec platform prompt) | `/assistant`; rules by default (no AI, no cost); Claude only when enabled in `.env` with a key, SDK installed, not paused and inside daily/monthly dollar limits checked before sending; structured output, server-side fallback, timeout, retries, plain errors, usage file; only your own words sent unless YouTube data sharing is turned on; every brief checked for 7 titles, promises and copied titles; `docs/AI_ASSISTANT.md` | BUILT | tested with a fake client only; no real Claude call until you add your key and turn it on |
+| 52 | AI cost control and token use (17 Dec engineering directive) | `services/ai_finops.py`: no model call outside the assistant (tested on 14 pages), model tiers with Sonnet 5.5 as the default for briefs and step-down to Haiku 5.5 when the budget is short, Opus only when you allow it; input limit with fixed trimming order; worst-case reservations under a file lock, concurrency limit, stale-hold expiry, error breaker; brief cache with versioned key, 72 h life and single-flight; cache and token use recorded with a price version; MCP answers measured and capped at 120 KB; free benchmark `scripts/ai_benchmark.py` on a copy of the database; `docs/AI_COST_CONTROL.md` | BUILT | fake-client and fixture tests only; real token use, pass rate and timing need your key and briefs; benchmark on your own data |
 | 39 | Local LLM (section 17) | exists, off | DEFERRED | — |
 | 40 | RPM, revenue, demographics of other channels | refused, no public source | DEFERRED | — |
+
+## Counts after AI cost control (17 Dec)
+Row 52 added, BUILT (fake-client and fixture tests only). VERIFIED 5, BUILT 37, MANUAL 2, PARTIAL 1,
+EXTERNAL 2, OWNER 3, DEFERRED 2. Total 52.
+
+- Built share = (5 + 37 + 2 + 0.5) ÷ 50 = 44.5 ÷ 50 = 89%.
+- Automated validation: 44 of 50 rows (88%).
+- Live share = 5 ÷ 48 = 10%. It went down from 11% only because a new row exists and hasn't run live.
+- Business vision: unchanged at 15%.
 
 ## Counts after the AI assistant, menu and onboarding work (17 Dec, 0861ccc)
 Rows 49, 50, 51 added, all BUILT (mocked or fake-client tests only). VERIFIED 5, BUILT 36, MANUAL 2,

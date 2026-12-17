@@ -138,3 +138,16 @@ def test_real_stdio_server_refuses_a_write_when_writes_are_off(tmp_path):
     w, after = asyncio.run(run())
     assert w.is_error and "YTI_MCP_ALLOW_WRITES" in w.content[0].text
     assert _ok(after)["items"] == []
+
+
+def test_every_answer_is_measured_and_oversized_answers_are_refused(session, client, fake, monkeypatch):
+    import backend.app.mcp_server as M
+    _setup(session, client, fake)
+    M.RESPONSE_LOG.clear()
+    res, = _calls(("list_research_groups", {}))
+    size = M.response_bytes(_ok(res))
+    rep = M.size_report()
+    assert rep["list_research_groups"]["calls"] == 1 and rep["list_research_groups"]["max_bytes"] >= size // 2
+    monkeypatch.setattr(M, "MAX_RESPONSE_BYTES", 10)
+    big, = _calls(("list_research_groups", {}))
+    assert big.is_error and "byte limit" in big.content[0].text and "smaller limit" in big.content[0].text

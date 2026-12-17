@@ -21,6 +21,9 @@ page says why in one line.
 1. Install the optional package: `.venv\Scripts\python -m pip install -r requirements-ai.txt`
 2. Get credentials from the Claude Console (console.anthropic.com, a separate account from claude.ai).
    Create an API key there. **Never paste the key into a chat**, including this one.
+   A claude.ai subscription is not an API key and can't run this app. Some plans (for example Max) include
+   monthly API credits that you claim on claude.ai under Settings > Billing > API credits by linking a Console
+   organization; they then pay for API keys made in that organization. Check that offer's terms yourself.
 3. Open your own `.env` in Notepad and add these lines yourself (don't replace the file, only add):
    ```
    YTI_AI_ASSISTANT_ENABLED=true
@@ -41,23 +44,44 @@ To switch off: press **Pause AI** on the page (works at once, nothing else chang
 | `YTI_AI_ASSISTANT_ENABLED` | false | Master switch for Claude |
 | `YTI_AI_PROVIDER` | rules | `anthropic` to use Claude |
 | `YTI_ANTHROPIC_API_KEY` | empty | Read on the server only; never shown on a page, in a log or in the usage file |
-| `YTI_AI_MODEL` | claude-opus-5-5 | Model name |
+| `YTI_AI_MODEL_STANDARD` | claude-sonnet-5-5 | Model for the brief (standard tier) |
+| `YTI_AI_MODEL_ECONOMY` | claude-haiku-5-5 | Used only when the standard model's worst case doesn't fit the budget left |
+| `YTI_AI_MODEL_PREMIUM` | claude-opus-5-5 | Used only for premium tasks, and only with the next switch on |
+| `YTI_AI_ALLOW_PREMIUM` | false | Allow the premium model at all |
 | `YTI_AI_EFFORT` | medium | low / medium / high |
-| `YTI_AI_MAX_OUTPUT_TOKENS` | 6000 | Largest answer; also sets the worst-case cost check |
+| `YTI_AI_MAX_INPUT_TOKENS` | 6000 | Largest context sent; lists are cut first, then the request is refused |
+| `YTI_AI_MAX_OUTPUT_TOKENS` | 6000 | Largest answer (thinking included); also sets the worst-case cost check |
 | `YTI_AI_TIMEOUT_SECONDS` | 120 | A request is stopped after this |
 | `YTI_AI_MAX_RETRIES` | 2 | Retries on rate limits and server errors (done by the SDK) |
 | `YTI_AI_DAILY_LIMIT_USD` | 1.00 | Spending limit per day (UTC) |
 | `YTI_AI_MONTHLY_LIMIT_USD` | 10.00 | Spending limit per month |
-| `YTI_AI_PRICE_INPUT_PER_MTOK` / `..._OUTPUT_...` | 4 / 20 | Dollars per million tokens, for the cost record |
+| `YTI_AI_MAX_CONCURRENT` | 1 | Requests to Claude at the same time; more are refused, the rules answer |
+| `YTI_AI_CACHE_HOURS` | 72 | How long a brief that passed the checks is reused for the same context (0 = never) |
+| `YTI_AI_BREAKER_ERRORS` / `YTI_AI_BREAKER_MINUTES` | 3 / 15 | After this many provider errors in a row, Claude stays off this many minutes |
 | `YTI_AI_SHARE_YOUTUBE_DATA` | false | Keep false unless YouTube's policies allow sending their data to an AI service |
-| `YTI_AI_STATE_DIR` | data/ai | Usage record (`usage.jsonl`) and the pause switch; not in the database, not in Git |
+| `YTI_AI_STATE_DIR` | data/ai | Usage record (`usage.jsonl`), reservations, saved briefs (`cache/`) and the pause switch; not in the database, not in Git |
+
+`YTI_AI_MODEL` and `YTI_AI_PRICE_INPUT_PER_MTOK` / `..._OUTPUT_...` were removed on 17 Dec 2026. If they are
+still in your `.env` they are ignored (nothing breaks). Prices now live in code, in
+`backend/app/services/ai_finops.py` (`PRICES`, `PRICING_VERSION`), copied from Anthropic's pricing page.
 
 ## Spending control
 
-Before each request the app works out the most it could cost (your context plus the full output limit at the
-prices above). If that could pass today's or this month's limit, **nothing is sent**. After each request the
-real token counts and cost are added to `data/ai/usage.jsonl` (time, model, tokens, dollars, outcome; never
-the key or the brief). Errors and refusals are recorded too.
+See `docs/AI_COST_CONTROL.md` for the full design. In short:
+
+- **Which model:** the brief is a standard task and uses Claude Sonnet 5.5. If its worst case doesn't fit the
+  budget left, it steps down to Claude Haiku 5.5 and the page says so. It never steps up by itself. Opus 5.5 is
+  used only for premium tasks with `YTI_AI_ALLOW_PREMIUM=true` and enough budget.
+- **Before sending:** the app works out the most the request could cost (context estimate plus the full output
+  limit) and holds that amount as a reservation, so two requests at once can't pass a limit together. If it
+  could pass today's or this month's limit, **nothing is sent**.
+- **After:** the real token counts (including provider cache reads/writes) and cost replace the reservation in
+  `data/ai/usage.jsonl` (time, task, tier, model, tokens, dollars, price version, seconds, outcome; never the key
+  or the brief). Errors and refusals are recorded too.
+- **Reuse:** a brief that passed the checks is saved for `YTI_AI_CACHE_HOURS` and reused for the same group,
+  topic, notes, model, effort and prompt version, at no cost. **Forget saved AI briefs** on the page removes them.
+- **Breaker:** after `YTI_AI_BREAKER_ERRORS` provider errors in a row, Claude stays off for
+  `YTI_AI_BREAKER_MINUTES`; the rules answer meanwhile.
 
 ## Data sent to Claude
 
@@ -78,8 +102,9 @@ words). A Claude brief that fails is thrown away and the rules make one.
 
 ## Server-side fallback
 
-Claude requests use the API's server-side fallback (`fallbacks: "default"`), so if the model declines a request
-the API can retry it on a fallback model. If it still declines, the rules make the brief.
+Requests to Sonnet 5.5 and Opus 5.5 use the API's server-side fallback (`fallbacks: "default"`), so if the
+model declines a request the API can retry it on a fallback model. Haiku 5.5 has no server-side fallback, so
+none is sent for it. If it still declines, the rules make the brief.
 
 ## What this is not
 

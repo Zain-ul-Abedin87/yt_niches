@@ -15,6 +15,9 @@ Run:  python -m backend.app.cli mcp     (stdio transport; see docs/MCP_SETUP.md)
 from __future__ import annotations
 
 import functools
+import json
+import time
+from collections import deque
 
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
@@ -45,15 +48,45 @@ INSTRUCTIONS = (
 server = MCPServer(name="yt-intelligence", instructions=INSTRUCTIONS, version="0.2.0")
 
 
+# Every answer is measured; one over MAX_RESPONSE_BYTES is refused with a plain message asking for a
+# smaller page, so a single call can't fill the client's context. 120 KB is roughly 30-40K tokens.
+MAX_RESPONSE_BYTES = 120_000
+RESPONSE_LOG: deque = deque(maxlen=500)  # (tool, bytes, milliseconds) of recent calls in this process
+
+
+def response_bytes(result) -> int:
+    return len(json.dumps(result, ensure_ascii=False, default=str).encode("utf-8"))
+
+
+def size_report() -> dict:
+    """Per tool: calls, largest and average answer in bytes, average milliseconds (this process only)."""
+    out: dict[str, dict] = {}
+    for name, size, ms in RESPONSE_LOG:
+        r = out.setdefault(name, {"calls": 0, "max_bytes": 0, "total_bytes": 0, "total_ms": 0.0})
+        r["calls"] += 1
+        r["max_bytes"] = max(r["max_bytes"], size)
+        r["total_bytes"] += size
+        r["total_ms"] += ms
+    return {k: {"calls": v["calls"], "max_bytes": v["max_bytes"], "avg_bytes": v["total_bytes"] // v["calls"],
+                "avg_ms": round(v["total_ms"] / v["calls"], 1)} for k, v in sorted(out.items())}
+
+
 def tool(fn):
     """Register a tool; anticipated errors (bad input, not found, writes off) reach Claude as readable
-    ToolErrors instead of the SDK's generic 'Error executing tool'."""
+    ToolErrors instead of the SDK's generic 'Error executing tool'. Answers are size-checked."""
     @functools.wraps(fn)
     def wrapper(*args, **kwargs):
+        started = time.perf_counter()
         try:
-            return fn(*args, **kwargs)
+            result = fn(*args, **kwargs)
         except (ValueError, LookupError, PermissionError, MissingApiKey, JobAlreadyRunning) as exc:
             raise ToolError(str(exc)) from exc
+        size = response_bytes(result)
+        RESPONSE_LOG.append((fn.__name__, size, (time.perf_counter() - started) * 1000))
+        if size > MAX_RESPONSE_BYTES:
+            raise ToolError(f"The answer would be {size:,} bytes, over the {MAX_RESPONSE_BYTES:,}-byte limit. "
+                            "Ask again with a smaller limit, an offset, or a narrower filter.")
+        return result
     return server.tool()(wrapper)
 
 

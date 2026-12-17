@@ -932,6 +932,13 @@ def ui_assistant_pause(paused: str = Form("yes")):
                  else "AI resumed. It still needs every other setting on the list to be ready.")
 
 
+@router.post("/ui/assistant/clear-cache")
+def ui_assistant_clear_cache():
+    from .services import ai_finops as F
+    n = F.cache_clear(get_settings())
+    return _back("/assistant", f"Removed {n} saved AI brief(s). The next brief for any topic is a new request.")
+
+
 @router.get("/opportunities", response_class=HTMLResponse)
 def opportunities_page(request: Request, status: str = "", session: Session = Depends(get_session)):
     from .models import OPPORTUNITY_STATUSES

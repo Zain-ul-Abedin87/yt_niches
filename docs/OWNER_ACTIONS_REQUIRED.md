@@ -21,6 +21,13 @@ Run them in that order and send the output. Outside approvals: `EXTERNAL_APPROVA
   `YTI_ANTHROPIC_API_KEY=...` to your own `.env` yourself (never paste the key in a chat), then
   `.venv\Scripts\python -m pip install -r requirements-ai.txt`. Limits default to $1 a day, $10 a month.
   Keep `YTI_AI_SHARE_YOUTUBE_DATA=false`. See `AI_ASSISTANT.md`.
+- Claude subscription vs API: a Max plan includes monthly API credits, but you claim them yourself
+  (claude.ai Settings > Billing > API credits, linked to a Claude Console organization) and make the API key
+  in the Console. The subscription itself is never used by the app.
+- Model choice: briefs use Sonnet 5.5 and drop to Haiku 5.5 if the budget is short. Opus 5.5 only with
+  `YTI_AI_ALLOW_PREMIUM=true`. See `AI_COST_CONTROL.md`.
+- Optional, free: `.venv\Scripts\python scripts\ai_benchmark.py` measures page speed and AI cost estimates
+  on a copy of your database (no API call). Run it only after the live check and daily run, and after a pull.
 
 ## Outside approvals and sign-ins
 | Action | Unblocks |

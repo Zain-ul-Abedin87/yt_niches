@@ -52,3 +52,10 @@ Closed 17 Dec (mocked tests only), found in the release review:
 
 Still open 17 Dec: tester mode has not been tried through a real tunnel, and the cloud still cannot download a
 browser (Playwright's download is refused here), so the browser look stays yours.
+
+AI cost control (17 Dec, fake-client tests only): Claude's real output size, thinking tokens, pass rate and
+timing are not known until you turn Claude on; the cost table on /assistant then shows real figures. Token
+estimates before sending are an overcount (characters ÷ 3), so the limits err toward refusing. The dashboard
+page runs 93 database statements per load, the same however many videos you have; not changed, because
+nothing on your data shows it slow. Provider prompt caching isn't used because the fixed prompt is shorter
+than the provider's minimum.
