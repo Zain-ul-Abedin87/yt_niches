@@ -1288,9 +1288,11 @@ def _relevance_check(settings, *, show_all: bool = False, apply: bool = False) -
     with _S(eng) as s:
         verdicts = assess_channels(s)
         off = [v for v in verdicts if v.off_topic]
+        unsure = [v for v in verdicts if v.unsure]
         nohit = [v for v in verdicts if not v.hits]
         print(f"Database: {path} ({'read-write, labels only' if apply else 'read-only'})")
         print(f"Discovered/reviewed channels checked: {len(verdicts)}; likely off topic: {len(off)}; "
+              f"unsure (please review, never labelled automatically): {len(unsure)}; "
               f"no stored search hit: {len(nohit)}\n")
         names = {g.id: g.name for g in s.query(ResearchGroup)}
         for gid, cnt in sorted(group_vocab_counts(s).items()):
@@ -1307,10 +1309,11 @@ def _relevance_check(settings, *, show_all: bool = False, apply: bool = False) -
                 print(f'Note: search "{q}" brought {n} results and none contain its words. '
                       "Check its spelling; YouTube may have searched for something else.")
         print()
-        for v in sorted(verdicts, key=lambda v: (not v.off_topic, v.channel.title or "")):
-            if not v.hits or (not v.off_topic and not show_all):
+        for v in sorted(verdicts, key=lambda v: (not v.off_topic, not v.unsure, v.channel.title or "")):
+            if not v.hits or (not v.off_topic and not v.unsure and not show_all):
                 continue
-            print(f"[{'OFF TOPIC' if v.off_topic else 'on topic '}] {v.channel.title} ({v.channel.youtube_channel_id})")
+            tag = "OFF TOPIC" if v.off_topic else ("UNSURE   " if v.unsure else "on topic ")
+            print(f"[{tag}] {v.channel.title} ({v.channel.youtube_channel_id})")
             for h in v.hits[:3]:
                 cat = CATEGORY_NAMES.get(h.category_id or "", h.category_id or "unknown")
                 print(f'    search "{h.query_text}" -> "{(h.video_title or "")[:70]}" | category {cat} | '

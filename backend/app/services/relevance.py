@@ -10,7 +10,9 @@ channels with stored uploads) the video's YouTube category is one those owned ch
 Both inputs are raw fields YouTube returned; nothing is scored, ranked or predicted.
 
 A channel whose every hit fails gets the system label 'likely_off_topic' with the reasons. It is
-a review hint the owner can overrule, never a deletion.
+a review hint the owner can overrule, never a deletion. A hit that names a toy, blaster or game the
+owner's own uploads never mention fails. A hit whose text is too short to judge is 'unsure': no label
+is added or removed for it, and the owner decides.
 """
 from __future__ import annotations
 
@@ -73,6 +75,22 @@ player players team win wins lose lost pro pros tier skin skins meta
 """.split())
 
 
+# Words that mark an imitation of the niche rather than the niche itself: toys, foam blasters, games.
+# A hit that uses one of them only counts when the owner's own uploads in the group use it too (so an
+# airgun or toy channel owner is never filtered out by this list). From his real run: "Jack toy gun"
+# ("Special police weapon toy set unboxing") passed on gun words alone.
+IMITATION = set("""
+toy nerf blaster orbeez gel lego roblox minecraft fortnite gta bgmi pubg freefire csgo cs2 valorant
+warzone cod rust skin
+""".split())
+
+# Below this many topic words (besides the search words) the hit's own text is too short to judge.
+# From his real run: "Glock Brasil vs USA." (People & Blogs) had nothing but the brand name, so the
+# category and shared-word checks had nothing to work with. Too little text is not evidence of being
+# off topic, so such a channel is marked 'unsure' and gets no automatic label.
+MIN_TEXT_WORDS = 4
+
+
 def _words(text: str | None) -> list[str]:
     return _WORD.findall((text or "").lower())
 
@@ -120,6 +138,7 @@ class HitCheck:
     on_topic: bool
     reasons: list[str] = field(default_factory=list)
     shared: list[str] = field(default_factory=list)  # words also found in the owner's own uploads
+    unsure: bool = False  # too little text to judge; never labelled automatically
 
 
 def check_hit(query_text: str, video_title: str | None, tags_json: str | None, category_id: str | None,
@@ -132,6 +151,11 @@ def check_hit(query_text: str, video_title: str | None, tags_json: str | None, c
         tags = ""
     have = {_stem(w) for w in _words(" ".join([video_title or "", tags, channel_title or "",
                                                channel_description or ""]))}
+    # Topic words in the hit's own text (the channel's name excluded: a person's name says nothing).
+    text_words = {_stem(w) for w in _words(" ".join([video_title or "", tags, channel_description or ""]))
+                  if len(w) >= 3 and not w.isdigit() and w not in STOPWORDS and w not in GENERIC}
+    text_words -= set(terms)
+    imitation = sorted(w for w in have if w in IMITATION and not (group_vocab and w in group_vocab))
     matched = [t for t in terms if t in have]
     words_ok = not terms or len(matched) >= needed_matches(len(terms))
     cat_ok: bool | None = None
@@ -166,9 +190,18 @@ def check_hit(query_text: str, video_title: str | None, tags_json: str | None, c
         if vocab_ok is False:
             reasons.append(f"shares {len(shared)} word(s) with your own uploads in this group"
                            + (f" ({', '.join(shared)})" if shared else "") + " (needs 2)")
-    on_topic = words_ok and support
+    if imitation:
+        reasons.append(f"mentions {', '.join(imitation)}, which your own uploads in this group never use")
+    on_topic = words_ok and support and not imitation
+    # Too little text: the search words match, nothing points away from the niche (no imitation word,
+    # not Music/Gaming/Comedy), but the only failed checks are ones that need more text to pass.
+    unsure = (not on_topic and words_ok and not imitation and not strict and group_vocab is not None
+              and not shared and len(text_words) < MIN_TEXT_WORDS)
+    if unsure:
+        reasons.append(f"only {len(text_words)} other topic word(s) in the title, tags and channel "
+                       f"description, too little to judge (needs {MIN_TEXT_WORDS}); please review it yourself")
     return HitCheck(query_text, "", video_title or "", terms, matched, category_id, cat_ok, on_topic, reasons,
-                    shared)
+                    shared, unsure)
 
 
 def group_categories(session: Session) -> dict[int, set[str]]:
@@ -242,7 +275,12 @@ class ChannelVerdict:
 
     @property
     def off_topic(self) -> bool:
-        return bool(self.hits) and not any(h.on_topic for h in self.hits)
+        return bool(self.hits) and not any(h.on_topic or h.unsure for h in self.hits)
+
+    @property
+    def unsure(self) -> bool:
+        """No hit passes, but at least one hit had too little text to judge."""
+        return bool(self.hits) and not any(h.on_topic for h in self.hits) and any(h.unsure for h in self.hits)
 
     def reason_text(self) -> str:
         h = self.hits[0]
@@ -295,6 +333,8 @@ def label_off_topic(session: Session, verdicts: list[ChannelVerdict]) -> int:
     changed = 0
     for v in verdicts:
         labs = have[v.channel.id]
+        if v.unsure:
+            continue  # too little text: leave any label as it is; the owner decides
         if v.off_topic and OFF_TOPIC_LABEL not in labs:
             session.add(ChannelLabel(channel_id=v.channel.id, label=OFF_TOPIC_LABEL, set_by="system",
                                      reason=v.reason_text()))

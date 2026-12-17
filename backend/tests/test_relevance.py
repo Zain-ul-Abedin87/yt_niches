@@ -297,3 +297,108 @@ def test_click_bait_words_are_not_niche_words(session):
                       {"28"}, vocab)
     assert not rap.on_topic and rap.shared == []
     assert R._stem("prices") == "price" and R._stem("guns") == "gun" and R._stem("analysis") == "analysis"
+
+
+# Audit F5: his read-only run on 17 Dec 2026 (943faaa). Titles, categories and shared words as his
+# output printed them. His firearms group vocabulary: the 25 most used words his output listed plus
+# every shared word it reported. Channel descriptions are not in his output, so they are empty here.
+REAL_GUN_VOCAB = set("""
+gear survival gun firearm tactical amazon weapon rifle pistol gadget technology lethal defense outdoor
+find handgun equipment tool self hunting shooting release modern prepper preparedness showcase armory
+defensive folding gen ban performance ruger deadly police optic safety caliber carry concealed auto
+""".split())
+REAL_GUN_CATS = {"28", "17"}
+REAL_GLOCK_RUN = [  # (channel, video title, category, expected verdict after F5)
+    ("Beastwz", "The GLOCK Meta Is INSANE On Rebirth Island", "20", "off"),
+    ("Court 24X", "He Dodged a Glock Switch Charge — Then Judge Raquel West Gave Him 6 Ye", "24", "off"),
+    ("GLOCK JATT YT", "BGMI WEEKLY SCRIMS LIVE | ₹700 PRIZE POOL | GLOCK JATT YT", "24", "off"),
+    ("Glock9", "7 Days To Die - The Ostrich Challenge EP7 (I Got Wood)", "20", "off"),
+    ("Juliano Peretti", "Glock Brasil vs USA.", "22", "unsure"),
+    ("Justice Is A Process!!!!", "A Third DNA Profile on the Glock With Daniel Negrete and Fatima | Full", "25",
+     "off"),
+    ("Rap Music", "Moneybagg Yo Hardest Mix Key Glock, GloRilla, Lil Durk, DaBaby, 42 D", "10", "off"),
+    ("The FatFish Podcast", "Glock Dookie w/ DoKnow & Jakarta | EP 108 | FatFish Podcast", "23", "off"),
+    ("Tr4pperj0hn", "The ULTIMATE CS2 Glock Skin Tier List!", "20", "off"),
+    ("Uknowbckmonk", "Crashing out with a arp,draco,and a glock switch in GTA lV", "20", "off"),
+    ("Young forever", "Lil Durk - Glock in My Hoodie (Unreleased)", "10", "off"),
+    ("Big Man Hobby Shop And Journey", "Dalawang GLOCK17 sino ang maytaglay na matinding setup showcase", "17", "on"),
+    ("Countdown Armory", "KelTec, Glock & XD-M Are Going CRAZY in 2027! (16 Guns) armory defensive firearm folding gen",
+     "24", "on"),
+    ("Firearm Insider", "GLOCK Just Dropped 5 New 2027 Pistols firearm gen handgun performance ruger", "2", "on"),
+    ("Gun Capital", "Glock 19 vs 9 Deadly Animals: What Actually Stops Them gun", "24", "on"),
+    ("Jack toy gun", "Special police weapon toy set unboxing | Barrett sniper rifle | hunting pistol gun", "22",
+     "off"),
+    ("Marc Anthony", "Klarik optics installed on my Glock 45 gen5 gun", "22", "on"),
+    ("Randy Reviews It", "2011's have peaked why people are going back to Glock gear gun", "24", "on"),
+    ("Recoil Ledger", "15 Handguns Compared: Glock 19 Gen 5 armory caliber carry concealed defense firearm",
+     "28", "on"),
+    ("Special Operations Equipment (SOE)", "Surefire, Fix Your Stuff, a Glock 19 Will Work equipment gear", "26",
+     "on"),
+    ("Triple A Coach", "TriggerTech Just Changed the Game for Glock Generation 6 carry concealed defense", "25",
+     "on"),
+]
+
+
+def _real_verdict(channel, title, cat):
+    h = R.check_hit("glock", title, None, cat, channel, "", REAL_GUN_CATS, REAL_GUN_VOCAB)
+    return "on" if h.on_topic else ("unsure" if h.unsure else "off"), h
+
+
+def test_f5_his_glock_run_juliano_unsure_jack_off_rest_unchanged():
+    """Only two outcomes change from his run: Juliano Peretti becomes 'unsure' (too little text to judge)
+    and Jack toy gun becomes off topic (a toy). Every other channel keeps its verdict."""
+    got = {ch: _real_verdict(ch, t, c)[0] for ch, t, c, _ in REAL_GLOCK_RUN}
+    assert got == {ch: want for ch, _, _, want in REAL_GLOCK_RUN}
+    _, jack = _real_verdict("Jack toy gun", REAL_GLOCK_RUN[15][1], "22")
+    assert any("mentions toy" in r for r in jack.reasons)
+    _, jul = _real_verdict("Juliano Peretti", "Glock Brasil vs USA.", "22")
+    assert any("too little to judge" in r for r in jul.reasons)
+
+
+def test_imitation_word_counts_when_the_owners_own_uploads_use_it():
+    """An owner who reviews airsoft or toy guns is never filtered out by the imitation list."""
+    toy = "Toy pistol unboxing gun"
+    assert not R.check_hit("pistol", toy, None, "22", "", "", GUN_CATS, GUN_VOCAB).on_topic
+    assert R.check_hit("pistol", toy, None, "22", "", "", GUN_CATS, GUN_VOCAB | {"toy"}).on_topic
+
+
+def test_long_off_topic_text_is_not_unsure():
+    """Enough text that shares nothing with the owner's uploads stays off topic, not unsure."""
+    h = R.check_hit("glock", "Glock trial day three: jury hears testimony from detective witness", None, "25",
+                    "", "", GUN_CATS, GUN_VOCAB)
+    assert not h.on_topic and not h.unsure
+    # Gaming, Music and Comedy are never 'unsure', however short the title.
+    assert not R.check_hit("glock", "Glock", None, "20", "", "", GUN_CATS, GUN_VOCAB).unsure
+
+
+def test_unsure_channel_keeps_its_label_and_gets_none_added(session):
+    """'Unsure' never changes a label: an existing system label stays, and none is added."""
+    out = seed(session)
+    lever = session.scalars(select(DiscoveryQuery).where(DiscoveryQuery.query_text == "lever action rifle")).one()
+    for c in out["owned"].values():  # own uploads give each group categories and niche words
+        for i, t in enumerate(("Pistol ammo test", "Handgun holster pistol", "Ammo storage prepper")):
+            session.add(Video(youtube_video_id=f"uns{c.id}{i}", channel_id=c.id, title=t, category_id="26"))
+    q = DiscoveryQuery(query_text="glock", group_id=lever.group_id, niche_id=lever.niche_id, max_results=25)
+    session.add(q)
+    session.flush()
+    chans = []
+    for n, labelled in ((1, True), (2, False)):
+        ch = Channel(youtube_channel_id=f"UCshort{n:017d}", title=f"Short {n}", is_owned=False,
+                     tracking_status="discovered", classification="unclassified")
+        session.add(ch)
+        session.flush()
+        session.add(DiscoveryHit(query_id=q.id, youtube_video_id=f"short{n:06d}",
+                                 youtube_channel_id=ch.youtube_channel_id, video_title="Glock Brasil vs USA."))
+        session.add(Video(youtube_video_id=f"short{n:06d}", channel_id=ch.id, title="Glock Brasil vs USA.",
+                          category_id="22"))
+        if labelled:
+            session.add(ChannelLabel(channel_id=ch.id, label=R.OFF_TOPIC_LABEL, set_by="system", reason="old"))
+        chans.append(ch)
+    session.commit()
+    verdicts = sorted(R.assess_channels(session, [c.id for c in chans]), key=lambda v: v.channel.title)
+    assert [v.unsure for v in verdicts] == [True, True], [h.reasons for v in verdicts for h in v.hits]
+    assert not any(v.off_topic for v in verdicts)
+    R.label_off_topic(session, verdicts)
+    labs = {c.title: {l.label for l in session.scalars(select(ChannelLabel).where(ChannelLabel.channel_id == c.id))}
+            for c in chans}
+    assert labs == {"Short 1": {R.OFF_TOPIC_LABEL}, "Short 2": set()}

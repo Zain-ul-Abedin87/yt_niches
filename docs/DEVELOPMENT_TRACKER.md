@@ -52,9 +52,21 @@ refresh; integration with Research Groups, Video Lab, Next-Level Ideas,
 Keyword Suggestions, Content Opportunities, feedback and saved research.
 Reference: the public pages at utuberadar.com/niches/ (read as data only).
 
-**Full Stage 2 specification: not received yet.** His message said "The
-complete Stage 2 specification follows below" but the text did not arrive.
-Paste it here, whole, when it comes.
+**Full Stage 2 specification:** Part 1 received 17 Dec 2026 23:49 PKT and saved
+word for word in docs/NICHE_RADAR_AND_DISCOVERY_EXPANSION.md (sections 1 to 10:
+competitor investigation, gap matrix, Global Niche Radar, automatic channel
+discovery, new and breakout channel exploration with raw-data filters,
+multilingual and international discovery, market exploration, sub-niches,
+Part 1 acceptance criteria). Part 2 (research pages, Video Lab integration,
+automatic refresh, evidence, testing, policy, deliverables): not received yet.
+
+Working notes for Stage 2:
+- Live discovery runs use YouTube quota: build and test on demo or fake data;
+  ask the owner before any live run, with the quota estimate.
+- Storing an automatically detected language for competitor videos may count
+  as a derived classification. Check the policy before persisting it; until
+  then show YouTube's own language fields (defaultLanguage,
+  defaultAudioLanguage) and "unknown".
 
 ## Stage 3: future development only (roadmap, not built now)
 
