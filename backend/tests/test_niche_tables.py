@@ -110,7 +110,10 @@ def test_video_lab_windows_dates_and_sort(session, client, fake):
         NT.niche_videos(session, c, g, window="custom", start=day, end="2000-01-01")
     with pytest.raises(NT.TableError):
         NT.niche_videos(session, c, g, window="forever")
-    assert all(r.thumbnail.startswith("https://") for r in rows)
+    for r in rows:  # stored address or nothing: never one built from the video id
+        stored = r.video.thumbnail_url if r.video is not None else None
+        assert r.thumbnail == (stored or "")
+        assert "i.ytimg.com" not in r.thumbnail or stored
 
 
 # ---------------------------------------------------------------- pages

@@ -21,9 +21,9 @@ from .niche_radar import (Category, _hidden_channel_ids, _latest_snapshots, _nor
 PER_PAGE = 50
 CHANNEL_SORTS = {
     "found": "Newest found first",
-    "subs_desc": "Most subscribers (as YouTube reported them)",
+    "subs_desc": "Most subscribers",
     "subs_asc": "Fewest subscribers",
-    "created_desc": "Newest channel first (YouTube's creation date)",
+    "created_desc": "Newest channel first",
     "created_asc": "Oldest channel first",
     "upload_desc": "Latest stored upload first",
     "name": "Name A-Z",
@@ -31,7 +31,7 @@ CHANNEL_SORTS = {
 VIDEO_WINDOWS = {"24h": ("Last 24 hours", timedelta(hours=24)), "7d": ("Last 7 days", timedelta(days=7)),
                  "14d": ("Last 14 days", timedelta(days=14)), "30d": ("Last 30 days", timedelta(days=30)),
                  "all": ("Any date", None), "custom": ("Custom dates", None)}
-VIDEO_SORTS = {"newest": "Newest first (publish date)", "views": "Most views (lifetime, as YouTube reported them)",
+VIDEO_SORTS = {"newest": "Newest first (publish date)", "views": "Most views (lifetime)",
                "longest": "Longest first", "shortest": "Shortest first"}
 
 
@@ -233,9 +233,11 @@ class VideoRow:
 
     @property
     def thumbnail(self) -> str:
+        """The stored thumbnail address, or "" when none was collected. No address is built from
+        the video id, so the page never contacts a YouTube image server for a missing thumbnail."""
         if self.video is not None and self.video.thumbnail_url:
             return self.video.thumbnail_url
-        return f"https://i.ytimg.com/vi/{self.youtube_video_id}/mqdefault.jpg"
+        return ""
 
 
 def video_window(window: str, start: str = "", end: str = "", now: datetime | None = None):
