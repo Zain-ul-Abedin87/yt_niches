@@ -553,6 +553,52 @@ def check_research_journeys(run, browser):
         ctx.close()
 
 
+def check_research_feedback(run, browser, db):
+    """H: feedback buttons on research results (section 13). Marks one channel not relevant, checks it
+    leaves the results and is stored as the owner's label, then undoes it so later steps see the same data."""
+    ctx = browser.new_context(viewport={"width": 1280, "height": 900})
+    page = ctx.new_page()
+    log = run.watch(page)
+    url = f"{run.base}/research?q=lever+action+rifle"
+    try:
+        page.goto(url)
+        main = page.locator("main")
+        no_group = main.locator('button[data-feedback="competitor"]').count() == 0
+        run.record("Feedback", "role buttons wait for a research group", no_group, "")
+        row = main.locator("li", has=page.locator('button[data-feedback="not_relevant"]')).first
+        title = row.locator("a.title").inner_text().strip()
+        cid = int(row.locator('input[name="channel_id"]').first.get_attribute("value"))
+        with page.expect_navigation():
+            row.locator('button[data-feedback="not_relevant"]').click()
+        page.wait_for_load_state("load")
+        listed = [t.strip() for t in main.locator("li a.title").all_inner_texts()]
+        stored = db_rows(db, "SELECT set_by FROM channel_labels WHERE channel_id = ? AND label = 'not_relevant'", (cid,))
+        probs = page_problems(page, log)
+        if title in listed:
+            probs.append("still listed")
+        if "Left out because you marked them not relevant" not in main.inner_text():
+            probs.append("no undo line")
+        if stored != [("user",)]:
+            probs.append(f"label rows {stored}")
+        run.record("Feedback", "Not relevant takes a channel out and is saved as yours", not probs,
+                   "; ".join(probs) or title, run.shot(page, "feedback_not_relevant"))
+        with page.expect_navigation():
+            main.locator('button[data-feedback="relevant_again"]').first.click()
+        page.wait_for_load_state("load")
+        back = title in [t.strip() for t in main.locator("li a.title").all_inner_texts()]
+        gone = not db_rows(db, "SELECT 1 FROM channel_labels WHERE channel_id = ? AND label = 'not_relevant'", (cid,))
+        run.record("Feedback", "Show again undoes it", back and gone, "")
+        pick_group(page, "firearms-survival")
+        page.goto(url)
+        has_roles = page.locator('main button[data-feedback="competitor"]').count() > 0
+        run.record("Feedback", "competitor and reference buttons inside a chosen group", has_roles,
+                   "", run.shot(page, "feedback_group"))
+        pick_group(page, "all")
+    except Exception as exc:
+        run.record("Feedback", "step", False, str(exc).splitlines()[0])
+    ctx.close()
+
+
 def check_button_contrast(run, browser, nav):
     """Every visible primary button shows its text (and icon) against its own fill, in both themes."""
     for theme in ("light", "dark"):
@@ -683,6 +729,7 @@ def main() -> int:
                      ("groups", lambda: check_groups(run, browser, db)),
                      ("assistant", lambda: check_assistant(run, browser)),
                      ("research journeys", lambda: check_research_journeys(run, browser)),
+                     ("research feedback", lambda: check_research_feedback(run, browser, db)),
                      ("saving", lambda: check_saved_and_double_submit(run, browser, db)),
                      ("tester mode", lambda: check_tester_mode(run, browser, db, out))]
             for name, step in steps:

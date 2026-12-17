@@ -577,6 +577,52 @@ def ui_research_lookup(q: str = Form(...), session: Session = Depends(get_sessio
                  f"channel page to collect them (shows the quota cost first).{note}")
 
 
+RESEARCH_FEEDBACK = {
+    "not_relevant": "marked not relevant: it is left out of these results",
+    "relevant_again": "shown in results again",
+    "competitor": "added as a competitor",
+    "reference": "added as a reference channel",
+    "remove_role": "taken out of the group",
+}
+
+
+@router.post("/ui/research/feedback")
+def ui_research_feedback(channel_id: int = Form(...), action: str = Form(...), q: str = Form(""),
+                         group: str = Form(""), session: Session = Depends(get_session)):
+    """Your feedback on one research result. It is stored as your own decision (label or group role, with
+    history) and changes what later research shows; nothing here is a classification of ours."""
+    q = q.strip()[:300]
+    back = f"/research?q={quote(q)}" if q else "/research"
+    try:
+        if action not in RESEARCH_FEEDBACK:
+            raise G.GroupError("unknown feedback")
+        ch = session.get(Channel, channel_id)
+        if ch is None:
+            raise G.GroupError("channel not found")
+        if ch.is_owned or G.is_owners_channel(ch):
+            raise G.GroupError("that is one of your own channels, so it never gets research feedback")
+        why = f"Your feedback on research for {q!r}" if q else "Your feedback on a research result"
+        if action == "not_relevant":
+            G.set_labels(session, ch, add=("not_relevant",), reason=why)
+        elif action == "relevant_again":
+            G.set_labels(session, ch, remove=("not_relevant",), reason=why)
+        g = None
+        if action in ("competitor", "reference", "remove_role"):
+            if not group:
+                raise G.GroupError("choose a research group at the top of the page first, so it stays in that group")
+            g = G.get_group(session, group)
+            if action == "remove_role":
+                G.unlink_channel(session, ch, g, reason=why)
+            else:
+                G.link_channel(session, ch, g, action, reason=why)
+        session.commit()
+        msg = f"{ch.title}: {RESEARCH_FEEDBACK[action]}" + (f" ({g.name})" if g is not None else "")
+    except Exception as exc:
+        session.rollback()
+        msg = f"Feedback not saved: {exc}"
+    return _back(back, msg)
+
+
 @router.get("/suggestions", response_class=HTMLResponse)
 def suggestions_page(request: Request, show_hidden: int = 0, session: Session = Depends(get_session)):
     items = all_suggestions(session)

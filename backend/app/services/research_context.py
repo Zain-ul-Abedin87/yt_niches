@@ -143,6 +143,7 @@ class ChannelRow:
     hits: tuple[str, ...]
     groups: list[str]
     off_topic: bool
+    role: str | None = None   # your own feedback: its role in the group you're viewing (competitor, reference ...)
 
 
 @dataclass
@@ -198,6 +199,9 @@ class ResearchContext:
     backend: str = "lexical"
     allowed_channel_ids: set[int] = field(default_factory=set)   # channels inside the group boundary
     owned_ids: set[int] = field(default_factory=set)
+    # Channels you marked "not relevant": left out of channels, videos, phrases, Video Lab and ideas,
+    # listed here (only those that match the input) so you can undo it.
+    hidden_not_relevant: list[ChannelRow] = field(default_factory=list)
     phrase_examples: dict[str, list[Video]] = field(default_factory=dict)   # up to 3 stored videos per phrase
 
     @property
@@ -413,19 +417,30 @@ def build_context(session: Session, raw: str, *, scope: ResearchGroup | None = N
         if len(titles_by_ch[cid]) < TITLES_PER_CHANNEL:
             titles_by_ch[cid].append(t or "")
     off = set(session.scalars(select(ChannelLabel.channel_id).where(ChannelLabel.label == "likely_off_topic")))
-    docs = []
+    # Your own feedback (user-provided, never a classification of ours): "not relevant" takes a channel out
+    # of every result below; a role in the group you are viewing is shown on its row.
+    not_relevant = set(session.scalars(select(ChannelLabel.channel_id).where(ChannelLabel.label == "not_relevant")))
+    roles = ({cid: role for cid, role in session.execute(
+        select(ChannelGroupLink.channel_id, ChannelGroupLink.role).where(ChannelGroupLink.group_id == ctx.group.id))}
+        if ctx.group is not None else {})
+    docs, hidden_docs = [], []
     for c in chans:
         if seed is not None and c.id == seed.id:
             continue
         gids = chan_groups.get(c.id, [])
         if ctx.group is not None and gids and not (ctx.group.id in gids) and set(gids) <= other_group_ids:
             continue  # belongs only to another research group: keep groups separate
-        docs.append((c, f"{c.title}\n{(c.description or '')[:400]}\n" + "\n".join(titles_by_ch[c.id])))
-    for m in _rank(backend, ctx, docs, 200):
+        doc = (c, f"{c.title}\n{(c.description or '')[:400]}\n" + "\n".join(titles_by_ch[c.id]))
+        (hidden_docs if c.id in not_relevant and not c.is_owned else docs).append(doc)
+
+    def _row(m) -> ChannelRow:
         c = m.key
-        row = ChannelRow(c, m.band, m.hits, [all_groups[g].name for g in chan_groups.get(c.id, []) if g in all_groups],
-                         c.id in off)
-        (ctx.own_channels if c.is_owned else ctx.channels).append(row)
+        return ChannelRow(c, m.band, m.hits, [all_groups[g].name for g in chan_groups.get(c.id, []) if g in all_groups],
+                          c.id in off, roles.get(c.id))
+
+    for m in _rank(backend, ctx, docs, 200):
+        (ctx.own_channels if m.key.is_owned else ctx.channels).append(_row(m))
+    ctx.hidden_not_relevant = [_row(m) for m in _rank(backend, ctx, hidden_docs, 50)]
     ctx.channels.sort(key=lambda r: (r.off_topic, r.band != "close", -len(r.hits)))
     ctx.channels = ctx.channels[:limit]
     ctx.own_channels = ctx.own_channels[:limit]

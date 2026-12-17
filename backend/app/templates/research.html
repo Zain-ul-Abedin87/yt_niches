@@ -1,4 +1,5 @@
 {% extends "base.html" %}{% from "_macros.html" import dt %}{% from "_ui.html" import icon, avatar, badge, page_head, panel_head, empty %}
+{% macro fb(r, c, action, label) %}<form method="post" action="/ui/research/feedback" class="inline"><input type="hidden" name="channel_id" value="{{ r.channel.id }}"><input type="hidden" name="q" value="{{ c.input.raw }}"><input type="hidden" name="group" value="{{ c.group.slug if c.group else '' }}"><input type="hidden" name="action" value="{{ action }}"><button class="sm" data-feedback="{{ action }}">{{ label }}</button></form> {% endmacro %}
 {% block title %}Research from one input{% endblock %}{% block body %}
 {% call page_head("Research from one input", help) %}{% endcall %}
 <div class="card hero">
@@ -32,9 +33,13 @@
 <div class="grid-2 section-gap">
 <section class="panel">{{ panel_head("Channels to research", none, "", c.channels|length, "target") }}
 {% if c.channels %}<ul class="rows">{% for r in c.channels %}<li>{{ avatar(r.channel, 'sm') }}<div class="grow"><a class="title" href="/channels/{{ r.channel.id }}">{{ r.channel.title }}</a>
-<span class="sub">{{ r.band }} wording · words found: {{ r.hits|join(", ") }}{% if r.groups %} · {{ r.groups|join(", ") }}{% endif %}</span></div>
+<span class="sub">{{ r.band }} wording · words found: {{ r.hits|join(", ") }}{% if r.groups %} · {{ r.groups|join(", ") }}{% endif %}</span>
+<span class="sub feedback">{% if r.role %}{{ badge("You added it: " ~ r.role, "ok") }} {% endif %}
+{{ fb(r, c, "not_relevant", "Not relevant") }}{% if c.group %}{% if r.role in ("competitor", "reference") %}{{ fb(r, c, "remove_role", "Take out of " ~ c.group.name) }}{% else %}{{ fb(r, c, "competitor", "Add as competitor") }}{{ fb(r, c, "reference", "Add as reference") }}{% endif %}{% endif %}</span></div>
 {% if r.off_topic %}{{ badge("marked likely off topic", "warn") }}{% endif %}</li>{% endfor %}</ul>
 {% else %}<div class="panel-b">{{ empty("No stored channel uses these words.", "A saved search finds new channels. It uses YouTube quota and runs only when you start it.", "/keywords", "Open Keyword Research") }}</div>{% endif %}
+<p class="panel-b muted">Your feedback is saved as your own decision, with history on each channel's page. "Not relevant" leaves a channel out of channels, videos, phrases, Video Lab and ideas here.{% if not c.group %} Choose a research group at the top to add a channel as a competitor or reference.{% endif %}</p>
+{% if c.hidden_not_relevant %}<p class="panel-b muted">Left out because you marked them not relevant {{ badge("Your feedback", "muted") }}: {% for r in c.hidden_not_relevant %}<a href="/channels/{{ r.channel.id }}">{{ r.channel.title }}</a> <form method="post" action="/ui/research/feedback" class="inline"><input type="hidden" name="channel_id" value="{{ r.channel.id }}"><input type="hidden" name="q" value="{{ c.input.raw }}"><input type="hidden" name="action" value="relevant_again"><button class="sm" data-feedback="relevant_again">Show again</button></form>{% if not loop.last %}, {% endif %}{% endfor %}</p>{% endif %}
 {% if c.own_channels %}<p class="panel-b muted">Your own channels that use these words (never listed as competitors): {% for r in c.own_channels %}<a href="/channels/{{ r.channel.id }}">{{ r.channel.title }}</a>{% if not loop.last %}, {% endif %}{% endfor %}</p>{% endif %}
 </section>
 <section class="panel">{{ panel_head("Stored videos with this wording", "/research/videos?q=" ~ (c.input.raw|urlencode), "Open Video Lab", c.videos|length, "globe") }}
