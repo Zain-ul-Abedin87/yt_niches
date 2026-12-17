@@ -1,6 +1,6 @@
 # Niche Radar and discovery expansion (Stage 2 specification)
 
-The owner's specification, saved word for word as he sent it on 17 Dec 2026 (23:49 PKT). Part 2 will be added below when it arrives.
+The owner's specification, saved word for word as he sent it on 17 Dec 2026: Part 1 at 23:49 PKT, Part 2 at 00:36 PKT (18 Dec). Both parts together are the approved Stage 2 scope.
 
 ---
 
@@ -445,6 +445,667 @@ Continue Stage 1 while receiving Part 2.
 
 ---
 
-## Part 2 of 2
+# YT Intelligence — Stage 2 Implementation Specification
+## Part 2 of 2: Research Integration, Automation, Validation and Future Roadmap
 
-Not received yet.
+Append this complete specification to Part 1 in:
+
+`docs/NICHE_RADAR_AND_DISCOVERY_EXPANSION.md`
+
+Both parts together constitute the approved Stage 2 implementation scope.
+
+### 11. Detailed niche intelligence pages
+
+Implement comprehensive research pages for individual niches and sub-niches.
+
+Each page should contain, where available:
+
+- Niche overview.
+- Content angle.
+- Sub-niche exploration.
+- Research date.
+- Research methodology.
+- Source evidence.
+- Relevant channel examples.
+- Recently created channels.
+- Recently active channels.
+- Popular individual videos.
+- Available raw channel statistics.
+- Available raw video statistics.
+- Keyword suggestions.
+- Content opportunities.
+- Video ideas.
+- Creative references.
+- Language filters.
+- Country filters.
+- Research limitations.
+- Missing or unavailable information.
+
+Provide one-click actions to:
+
+- Research a channel.
+- Research a video.
+- Add a competitor.
+- Add a creative reference.
+- Exclude an irrelevant channel.
+- Restore an excluded channel.
+- Save research.
+- Open Video Lab.
+- Explore related keywords.
+- Generate content ideas.
+- Create a research brief.
+
+Reuse existing Research Groups, shared research context, Keyword Suggestions, Video Lab, Next-Level Ideas, Content Opportunities and feedback services.
+
+Do not create disconnected modules.
+
+### 12. Advanced channel discovery tables
+
+Build or improve channel discovery tables.
+
+Display permitted available fields:
+
+- Channel name.
+- Channel avatar.
+- Channel handle.
+- Direct YouTube link.
+- Subscriber count.
+- Total channel views.
+- Public video count.
+- Actual channel creation date.
+- Earliest observed public upload date.
+- Latest observed upload date.
+- Relevant video examples.
+- Available language metadata.
+- Available country metadata.
+- Discovery date.
+- Last refresh date.
+- User review status.
+
+Support:
+
+- Channel name search.
+- Handle search.
+- Available video title search.
+- Combined filters.
+- Numeric ranges.
+- Date ranges.
+- Sorting.
+- Pagination.
+- Clear filters.
+- Useful empty states.
+- Responsive desktop and mobile layouts.
+
+Preserve exact raw statistics where available.
+
+Do not substitute missing, hidden or unavailable statistics with zero.
+
+Clearly indicate unavailable subscriber counts and incomplete channel history.
+
+Allow users to open the original channel and video directly.
+
+### 13. Niche-specific Video Lab
+
+Expand the existing Video Lab rather than building another video discovery system.
+
+Allow every niche and sub-niche to open its own relevant video research results.
+
+Support:
+
+- 24-hour publication window.
+- 7-day publication window.
+- 14-day publication window.
+- 30-day publication window.
+- Custom publication ranges within applicable retention rules.
+- Sorting by available raw video views.
+- Publication date.
+- Relevant channel.
+- Video duration.
+- Available language.
+- Video thumbnails.
+- Original video titles.
+- Direct YouTube links.
+
+Clearly distinguish a video's publication date from its statistics collection date.
+
+Do not describe current lifetime views as views gained during the selected publication window.
+
+Integrate:
+
+- Keyword suggestions.
+- Content opportunities.
+- Next-Level Ideas.
+- Creative References.
+- Saved research.
+- Channel feedback.
+
+Ensure irrelevant channels are excluded consistently from all connected research surfaces.
+
+### 14. Intelligent keyword and content opportunity integration
+
+Reuse the completed keyword suggestions functionality.
+
+Extend it to support niche-specific, sub-niche-specific and multilingual research contexts.
+
+Support:
+
+- Observed keywords from permitted available source metadata.
+- Clearly labeled generated suggestions.
+- Relevant long-tail phrases.
+- Original-language keywords.
+- User-approved translated variations.
+- Related topic exploration.
+- Evidence links.
+- Click-to-research actions.
+- Saved keyword lists.
+- Not relevant feedback.
+- Show again functionality.
+
+Avoid:
+
+- Duplicate suggestions.
+- Generic low-value suggestions.
+- Cross-niche contamination.
+- Unsupported search-volume estimates.
+- Fabricated keyword difficulty.
+- Fabricated competition metrics.
+
+Improve existing Content Opportunities and Next-Level Ideas to use the selected niche, language, market, research group and available evidence.
+
+Provide useful rules-based suggestions without requiring paid Claude calls.
+
+Clearly distinguish observed evidence from editorial ideas and AI-generated suggestions.
+
+### 15. Creative intelligence research
+
+Implement useful research-related creative reference features now.
+
+Do not implement video production yet.
+
+Allow creators to explore and save:
+
+- Relevant video titles.
+- Thumbnail references.
+- Content formats.
+- Video duration examples.
+- Storytelling approaches.
+- Hook ideas.
+- Presentation styles.
+- Editing style references.
+- Animation references.
+- Educational formats.
+- Documentary formats.
+- Listicle formats.
+
+Use publicly accessible, legally permitted evidence.
+
+Do not claim to know private competitor CTR, retention, revenue, audience demographics or monetization status.
+
+Allow users to save creative references for future production projects.
+
+Research-related creative references are Stage 2 functionality.
+
+Actual template rendering, video generation, editing automation and production workflows are future functionality.
+
+### 16. Evidence transparency and market assessment
+
+Every research page must clearly distinguish:
+
+- Source-verified data.
+- User-provided information.
+- Editorial suggestions.
+- Generated suggestions.
+- Permitted estimates, if applicable.
+- Unavailable information.
+- Pending research.
+- Stale data.
+
+Provide source links and collection timestamps.
+
+Show research methodology and limitations where useful.
+
+Support qualitative research assessments based on legitimate available evidence.
+
+Do not fabricate:
+
+- Search volume.
+- Keyword difficulty.
+- Numerical competition scores.
+- Competitor revenue.
+- Growth rates.
+- Market demand.
+- Audience size.
+- Audience demographics.
+- Guaranteed niche profitability.
+
+Do not present editorial judgments as measured statistics.
+
+If a useful competitor feature cannot be implemented under our current policy restrictions, document it as blocked and explain the approval required.
+
+### 17. Automatic research refresh and proactive discovery
+
+Improve the existing scheduled research architecture.
+
+The application should be capable of discovering new relevant channels and videos over time without requiring creators to repeat every search manually.
+
+Support:
+
+- Configurable research groups.
+- Configurable niche seed queries.
+- Configurable language preferences.
+- Configurable country preferences.
+- Daily or weekly research schedules.
+- Quota-aware execution.
+- Incremental channel discovery.
+- Existing channel metadata refresh.
+- Relevant video discovery.
+- Duplicate prevention.
+- Newly discovered channel review.
+- Retry limits.
+- Failure recovery.
+- Research run history.
+- Research freshness indicators.
+- Retention enforcement.
+- Backup safety.
+
+Reuse the existing scheduler and daily research services where possible.
+
+Implement and test scheduling functionality without activating Windows Task Scheduler.
+
+Do not activate scheduled live research, consume unapproved live API quota or modify production data without explicit approval.
+
+Preserve the existing 30-day retention requirements.
+
+### 18. API quota and performance optimization
+
+Investigate the most efficient policy-compliant YouTube Data API workflow.
+
+Evaluate:
+
+- Search endpoint costs.
+- Channel metadata batching.
+- Video metadata batching.
+- Upload playlist retrieval.
+- Pagination.
+- Incremental refresh.
+- Duplicate request prevention.
+- Existing permitted caching.
+- Query reuse.
+- Quota estimation.
+- Failure handling.
+- Rate limiting.
+
+Do not assume every language and niche must be searched on every research run.
+
+Prioritize user-selected niches, configured schedules and relevant seed queries.
+
+Avoid uncontrolled discovery loops.
+
+Provide estimated quota consumption before expensive research operations.
+
+Reuse existing quota tracking and research infrastructure.
+
+Evaluate database indexes, SQLite FTS5 and existing query performance before introducing additional infrastructure.
+
+### 19. AI cost control
+
+Preserve our existing AI FinOps architecture.
+
+- Haiku-first routing.
+- Sonnet for approved complex research briefs.
+- Opus disabled.
+- Existing $5 daily budget.
+- Existing $20 monthly budget.
+- Per-task token limits.
+- Usage reporting.
+- Budget alerts.
+- No silent model escalation.
+- No uncontrolled retries.
+- No duplicate paid generation.
+
+Provide useful rules-based functionality without paid AI.
+
+Do not enable paid translation, additional AI providers or expensive models without approval.
+
+Keep paid AI disabled during competitor audits and ordinary development testing.
+
+### 20. Non-technical creator experience
+
+The application must be usable by a creator who has no knowledge of programming, APIs, databases or terminal commands.
+
+Provide clear starting options:
+
+- Explore new niches.
+- Discover new YouTube channels.
+- Find recently created channels.
+- Explore international markets.
+- Research my existing channel.
+- Research a competitor.
+- Research a keyword.
+- Research a video title.
+- Find content opportunities.
+- Explore relevant videos.
+
+Support both zero-input category exploration and the existing one-input research workflow.
+
+Use:
+
+- Clear navigation.
+- Meaningful filters.
+- Helpful empty states.
+- Guided onboarding.
+- Progress indicators.
+- Clear errors.
+- Understandable research limitations.
+- Consistent terminology.
+- Light and dark themes.
+- Desktop responsiveness.
+- Mobile responsiveness.
+
+Avoid exposing unnecessary technical settings, database paths, credentials or developer debugging information to regular users.
+
+Preserve tester-mode security and read-only restrictions.
+
+### 21. MCP and Claude skill integration
+
+Extend existing MCP tools and the youtube-niche-research-expert skill to support approved Stage 2 capabilities.
+
+Evaluate tools for:
+
+- Listing available niches.
+- Exploring a niche.
+- Exploring a sub-niche.
+- Discovering relevant channels.
+- Applying raw-data channel filters.
+- Selecting research languages.
+- Selecting search regions.
+- Exploring niche-specific videos.
+- Retrieving keyword suggestions.
+- Retrieving source evidence.
+- Retrieving saved research.
+- Checking research freshness.
+
+Reuse existing research_from_input and shared research context.
+
+Do not duplicate equivalent tools.
+
+Maintain clear input validation, group separation, ownership protection, policy enforcement and quota safeguards.
+
+Update skill documentation and add appropriate MCP tests.
+
+### 22. YouTube API policy and data safety
+
+Verify current official YouTube API policies before implementing new processing or storage.
+
+Preserve existing restrictions.
+
+Do not enable:
+
+- Stored embeddings.
+- Unapproved derived metrics.
+- Unapproved automated cross-channel classifications.
+- Unapproved semantic clustering.
+- Estimated competitor revenue.
+- Fabricated search volume.
+- Fabricated competition scores.
+- Unapproved growth or breakout scores.
+- Unauthorized audience analytics.
+
+Do not bypass restrictions through scraping, another API, a local model or an external service.
+
+Keep restricted functionality disabled until required approval is obtained.
+
+Preserve:
+
+- Existing 30-day retention.
+- Database migration approval.
+- Production database safety.
+- Backup safety.
+- Ownership protections.
+- Research group separation.
+- Credential protection.
+- Tester-mode security.
+
+No production database modifications without explicit approval.
+
+Any required migration must be documented and tested on a disposable database first.
+
+### 23. Testing requirements
+
+For every implemented feature, add appropriate:
+
+- Unit tests.
+- Integration tests.
+- Regression tests.
+- Database safety tests.
+- Relevance tests.
+- Multilingual search tests.
+- Unicode tests.
+- Right-to-left rendering tests.
+- Language and country filter tests.
+- Missing metadata tests.
+- Duplicate prevention tests.
+- Group separation tests.
+- Ownership protection tests.
+- Feedback persistence tests.
+- Quota enforcement tests.
+- Retention tests.
+- Privacy tests.
+- MCP tests.
+- Desktop browser E2E tests.
+- Mobile browser E2E tests.
+- Tester-mode security tests.
+
+Test realistic scenarios involving:
+
+- Technology.
+- History.
+- Documentary.
+- Business.
+- Firearms and survival.
+- English-language channels.
+- Spanish-language channels.
+- German-language channels.
+- Arabic-language content.
+- Ambiguous keywords.
+- Misspelled keywords.
+- Mixed-language metadata.
+- Unknown languages.
+- Missing subscriber counts.
+- Empty results.
+- Duplicate channels.
+- Irrelevant channels.
+
+Use synthetic fixtures and demo databases for automated tests.
+
+Do not confuse fixture-based results with live research evidence.
+
+Run the full regression suite on Python 3.12 and 3.13.
+
+Provide exact Windows verification commands after each meaningful milestone.
+
+Distinguish:
+
+1. Mocked tests.
+2. Integration tests.
+3. Real browser tests.
+4. Live YouTube API validation.
+5. Actual non-technical creator acceptance testing.
+
+Successful tests and page loads alone do not prove that discovery results are useful or relevant.
+
+Prepare a separate live research validation plan requiring explicit quota approval.
+
+### 24. Future video production integration — documentation only
+
+Record all useful Utube Radar editing-template concepts for future development.
+
+Investigate publicly demonstrated concepts including:
+
+- Stick-figure storytelling.
+- Investigative case files.
+- Source cards.
+- Animated route maps.
+- Historical archive reels.
+- Animated numbers.
+- Countdown and level-based videos.
+- Engineering blueprints.
+- Animated data charts.
+- Cinematic gallery styles.
+- Animated word-by-word captions.
+
+Verify the actual public template catalog and document any differences.
+
+Future Template Studio should contain original:
+
+- Claude skills.
+- Reusable scene libraries.
+- Animation presets.
+- Transition presets.
+- Typography configurations.
+- Sound design rules.
+- Caption configurations.
+- Style references.
+- Preview projects.
+- Quality checks.
+
+Also document future integration of our existing video production and long-form automation workflow into YT Intelligence.
+
+Future production capabilities include:
+
+- Script generation.
+- Research and factual verification.
+- Voiceover generation and import.
+- Whisper alignment.
+- Storyboard generation.
+- Visual sourcing.
+- B-roll matching.
+- Template selection.
+- Original animations.
+- Automated editing.
+- Multilingual production.
+- Thumbnail creation.
+- Audio mastering.
+- Rendering.
+- Quality assurance.
+- Final video export.
+
+Investigate Remotion, React, FFmpeg, SVG and other suitable technologies during the future production phase.
+
+Do not assume Utube Radar uses these technologies without verification.
+
+Do not rebuild our existing production workflow unnecessarily.
+
+Do not implement Template Studio, video creation, automated editing or rendering during Stage 2.
+
+### 25. Development milestones
+
+Organize Stage 2 into logical implementation milestones:
+
+Milestone A:
+Competitor feature inventory and existing architecture gap analysis.
+
+Milestone B:
+Global Niche Radar, category library and sub-niche exploration.
+
+Milestone C:
+Proactive channel discovery and raw-data breakout exploration.
+
+Milestone D:
+Multilingual discovery and international market research.
+
+Milestone E:
+Detailed niche pages, channel tables and Video Lab integration.
+
+Milestone F:
+Keyword suggestions, content opportunities and creative research integration.
+
+Milestone G:
+Automatic refresh, quota optimization, MCP tools and skill integration.
+
+Milestone H:
+Full regression testing, Windows browser validation and release-readiness audit.
+
+Milestone I:
+Approved live research quality validation and non-technical creator acceptance testing.
+
+Refine milestone ordering based on actual repository dependencies.
+
+Do not unnecessarily delay independent implementation tasks.
+
+### 26. Required deliverables
+
+Maintain the complete development tracker:
+
+`docs/NICHE_RADAR_AND_DISCOVERY_EXPANSION.md`
+
+Include:
+
+- Competitor feature inventory.
+- Source URLs.
+- Verification dates.
+- Confirmed versus inferred functionality.
+- Existing implementation mapping.
+- Missing functionality.
+- Proposed algorithms.
+- Proposed libraries.
+- Repository and license findings.
+- Implementation milestones.
+- Database changes.
+- API changes.
+- UI changes.
+- Policy implications.
+- API quota implications.
+- AI cost implications.
+- Risks and blockers.
+- Acceptance criteria.
+- Test results.
+- Windows verification commands.
+- Live validation status.
+- Future production roadmap.
+
+Classify every requirement as:
+
+- Implemented.
+- Independently verified.
+- Partially implemented.
+- Pending.
+- Blocked.
+- Deferred.
+- Future development.
+
+Do not mark a requirement complete based only on a written plan.
+
+### 27. Final execution rules
+
+Complete Stage 1 first.
+
+Then implement all approved, actionable and policy-compliant Stage 2 research requirements.
+
+Commit and push tested implementation changes to claude/phase-a.
+
+Keep the existing unapproved audit report uncommitted.
+
+Do not:
+
+- Modify production data without approval.
+- Make unapproved paid AI calls.
+- Consume unapproved live API quota.
+- Enable Opus.
+- Enable stored embeddings.
+- Enable restricted derived metrics.
+- Deploy Ngrok without approval.
+- Activate Task Scheduler without approval.
+- Start future video production implementation.
+
+Continue autonomously within the approved code and testing scope.
+
+Ask only when a genuine blocker, access restriction, policy approval, production data change, paid operation, live quota consumption or deployment requires my decision.
+
+Our objective is to make YT Intelligence a comprehensive, proactive, multilingual research platform that allows a completely non-technical YouTube creator to discover relevant niches, new channels, international opportunities, videos, keywords and original content ideas through one integrated application.
+
+Future video production and long-form automation will be integrated into the same platform after the research system is complete and verified.
+
+This concludes Part 2 of 2.
+
+Confirm that both parts have been saved in the development tracker, then continue Stage 1 without interruption. Automatically begin Stage 2 after completing the actionable Stage 1 findings.
