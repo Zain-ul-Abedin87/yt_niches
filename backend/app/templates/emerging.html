@@ -5,6 +5,7 @@
 
 {% set active = f.values()|select|list|length %}
 {% for e in filter_errors %}<p class="msg bad" role="alert">{{ icon('alert') }}<span>{{ e }}</span></p>{% endfor %}
+{% if saved_filters %}<div class="toolbar" id="saved-filters"><span class="muted">Saved filters:</span>{% for sf in saved_filters %} <a href="/emerging?{{ sf.query }}">{{ sf.name }}</a><form class="inline" method="post" action="/ui/saved-filters/delete" data-confirm="Delete the saved filter {{ sf.name }}? This only removes the saved name and filters, no channel data." data-confirm-ok="Delete"><input type="hidden" name="name" value="{{ sf.name }}"><button class="sm ghost" aria-label="Delete saved filter {{ sf.name }}">×</button></form>{% endfor %}</div>{% endif %}
 <details class="filters"{% if active %} open{% endif %}><summary>{{ icon('filter') }} Filters{% if active %} <span class="badge accent">{{ active }} on</span>{% endif %}</summary>
 <form method="get">
 <label>Niche <select name="niche"><option value="">all</option>{% for n in niches %}<option {{ 'selected' if f.niche == n else '' }}>{{ n }}</option>{% endfor %}</select></label>
@@ -39,6 +40,7 @@
 <label>Order <select name="sort">{% for k, t in sorts.items() %}<option value="{{ '' if k == 'found' else k }}" {{ 'selected' if (f.sort or 'found') == k }}>{{ t }}</option>{% endfor %}</select></label>
 <label>Found <select name="history"><option value="">any number of times</option><option value="single" {{ 'selected' if f.history == 'single' }}>once</option><option value="multiple" {{ 'selected' if f.history == 'multiple' }}>more than once</option></select></label>
 <button class="primary">Filter</button>{% if active %} <a class="btn ghost" href="/emerging">Clear</a>{% endif %}</form>
+{% if current_filter_query %}<form class="inline" method="post" action="/ui/saved-filters/save"><input type="hidden" name="query" value="{{ current_filter_query }}"><label>Save these filters as <input name="name" maxlength="60" required placeholder="name"></label> <button class="sm">Save filter</button></form>{% endif %}
 <p class="muted panel-b">The date filters compare YouTube's own dates with the date you pick. Subscriber and video ranges compare the latest raw value YouTube returned; a channel with no collection yet ("?") never matches a range, and a hidden subscriber count is never treated as 0. The tool applies no "new" or "active" thresholds of its own, and the list is never ordered by a YouTube count.</p>
 </details>
 

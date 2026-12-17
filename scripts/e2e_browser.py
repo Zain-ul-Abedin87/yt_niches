@@ -295,6 +295,30 @@ def check_filters(run, browser, db):
                    run.shot(page, "after_clear"))
     else:
         run.record("Filters", "Clear resets every filter", False, "no Clear link with filters set")
+    # Saved filters: save the filters that are on, reopen them by name, delete them (confirm dialog).
+    page.goto(f"{run.base}/emerging?status=discovered&sort=title")
+    page.fill("#content input[name=name]", "E2E saved filter")
+    page.get_by_role("button", name="Save filter").click()
+    page.wait_for_load_state()
+    page.goto(f"{run.base}/emerging")
+    link = page.locator("#saved-filters a", has_text="E2E saved filter")
+    opened = ""
+    if link.count():
+        link.first.click()
+        page.wait_for_load_state()
+        opened = urlsplit(page.url).query
+    run.record("Filters", "a saved filter reopens the same filters",
+               opened == "status=discovered&sort=title" and not page_problems(page, log), opened or "no saved link",
+               run.shot(page, "saved_filter_opened"))
+    page.goto(f"{run.base}/emerging")
+    delete = page.get_by_role("button", name="Delete saved filter E2E saved filter")
+    if delete.count():
+        delete.first.click()
+        page.locator("#confirm-ok").click()
+        page.wait_for_load_state()
+    run.record("Filters", "a saved filter can be deleted after the confirm dialog",
+               page.locator("#saved-filters a", has_text="E2E saved filter").count() == 0,
+               page.url, run.shot(page, "saved_filter_deleted"))
     p2 = page.goto(f"{run.base}/emerging?page=2")
     run.record("Filters", "page 2 loads", p2.status == 200 and not page_problems(page, log),
                f"{len(emerging_rows(page))} rows")

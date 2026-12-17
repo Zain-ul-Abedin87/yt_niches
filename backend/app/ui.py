@@ -35,6 +35,7 @@ from .services.discovery import (
 )
 from .services.charts import channel_charts
 from .services import groups as G
+from .services import saved_filters
 from .services.setup_status import next_step, setup_steps
 from .services.suggestions import (
     SEARCH_DEFAULTS, all_suggestions, hidden_ids, set_hidden, approve as approve_suggestions, meta as suggestion_meta,
@@ -897,6 +898,8 @@ def emerging(request: Request, niche: str = "", status: str = "", created_after:
         "label_text": G.LABEL_TEXT, "roles": G.GROUP_ROLES_EXTERNAL,
         "classifications": [c for c in CLASSIFICATIONS if c != "owned"],
         "created_presets": [(n, (utcnow().date() - timedelta(days=n)).isoformat()) for n in (30, 90, 365)],
+        "saved_filters": saved_filters.list_filters(session),
+        "current_filter_query": saved_filters.clean_query(str(request.query_params)),
     }, session)
 
 
@@ -1644,6 +1647,22 @@ def ui_suggestions_hide(ids: list[str] = Form([]), undo: str = Form(""), session
     hidden = hidden - set(ids) if undo else hidden | set(ids)
     set_hidden(session, hidden)
     return _back("/suggestions" + ("?show_hidden=1" if undo else ""), "Shown again." if undo else "Hidden.")
+
+
+@router.post("/ui/saved-filters/save")
+def ui_saved_filter_save(name: str = Form(""), query: str = Form(""), session: Session = Depends(get_session)):
+    """Save the Discover Channels filters that are on now under a name (app_settings, no migration)."""
+    try:
+        item = saved_filters.save_filter(session, name, query)
+    except saved_filters.SavedFilterError as exc:
+        return _back("/emerging?" + saved_filters.clean_query(query), str(exc))
+    return _back("/emerging?" + item["query"], f"Saved filter: {item['name']}.")
+
+
+@router.post("/ui/saved-filters/delete")
+def ui_saved_filter_delete(name: str = Form(""), session: Session = Depends(get_session)):
+    gone = saved_filters.delete_filter(session, name)
+    return _back("/emerging", f"Deleted saved filter: {name.strip()[:60]}." if gone else "That saved filter was not found.")
 
 
 @router.post("/ui/privacy/accept")
