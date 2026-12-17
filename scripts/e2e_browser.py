@@ -488,7 +488,7 @@ def main() -> int:
     try:
         from playwright.sync_api import sync_playwright
     except ImportError:
-        raise SystemExit("Playwright isn't installed: .venv\\Scripts\\pip install -r requirements-dev.txt")
+        raise SystemExit("Playwright isn't installed: .venv\\Scripts\\python -m pip install -r requirements-dev.txt")
     started = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
     out = Path(a.out) if a.out else REPO / "data" / "e2e" / datetime.now().strftime("%Y%m%d-%H%M%S")
     out.mkdir(parents=True, exist_ok=False)

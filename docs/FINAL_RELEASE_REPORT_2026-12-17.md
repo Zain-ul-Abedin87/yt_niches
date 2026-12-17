@@ -145,7 +145,7 @@ step 4).
 1. `git pull`, then `.\scripts\validate.ps1`. This is read-only. Send me the output.
 2. Install the browser. It downloads Chromium once (about 150 MB):
    ```
-   .\.venv\Scripts\pip install -r requirements-dev.txt
+   .\.venv\Scripts\python -m pip install -r requirements-dev.txt
    .\.venv\Scripts\python -m playwright install chromium
    ```
 3. Run the browser suite:
