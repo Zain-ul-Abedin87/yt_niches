@@ -1274,7 +1274,7 @@ def _relevance_check(settings, *, show_all: bool = False, apply: bool = False) -
     from .services.dbinfo import database_path
     from collections import defaultdict as _dd
     from .models import ResearchGroup
-    from .services.relevance import CATEGORY_NAMES, assess_channels, group_vocab, label_off_topic
+    from .services.relevance import CATEGORY_NAMES, assess_channels, group_vocab_counts, label_off_topic
     path = database_path(settings.resolved_database_url())
     if path is None or not path.exists():
         print("No database file found.", file=sys.stderr)
@@ -1291,9 +1291,9 @@ def _relevance_check(settings, *, show_all: bool = False, apply: bool = False) -
         print(f"Discovered/reviewed channels checked: {len(verdicts)}; likely off topic: {len(off)}; "
               f"no stored search hit: {len(nohit)}\n")
         names = {g.id: g.name for g in s.query(ResearchGroup)}
-        for gid, vocab in sorted(group_vocab(s).items()):
-            print(f"Group {names.get(gid, gid)}: {len(vocab)} niche words from your own uploads, e.g. "
-                  f"{', '.join(sorted(vocab)[:20]) or 'none'}")
+        for gid, cnt in sorted(group_vocab_counts(s).items()):
+            print(f"Group {names.get(gid, gid)}: {len(cnt)} niche words from your own uploads; most used: "
+                  f"{', '.join(w for w, _ in cnt.most_common(25)) or 'none'}")
         # A search whose words appear in none of its results is likely misspelled (YouTube corrects it).
         per_q: dict[str, list[int]] = _dd(lambda: [0, 0])
         for v in verdicts:

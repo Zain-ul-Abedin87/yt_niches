@@ -50,15 +50,27 @@ _WORD = re.compile(r"[a-z]+(?:'[a-z]+)?|[0-9]+")
 # unless the group's own channels publish there. Such a hit needs words shared with the owner's uploads.
 STRICT_CATEGORIES = {"10", "20", "23"}  # Music, Gaming, Comedy
 
-# Common words that say nothing about a niche even when they recur in the owner's own titles.
-GENERIC = {
-    "part", "day", "days", "one", "two", "first", "time", "way", "life", "world", "people", "full", "real",
-    "out", "will", "just", "like", "make", "made", "know", "need", "when", "where", "which", "they", "them",
-    "their", "his", "her", "our", "was", "were", "has", "have", "had", "not", "but", "only", "than", "then",
-    "here", "there", "very", "really", "every", "never", "always", "still", "back", "over", "under", "after",
-    "before", "year", "years", "month", "week", "things", "thing", "stuff", "big", "small", "good", "bad",
-    "great", "amazing", "watch", "channel", "subscribe", "shorts", "short", "official", "episode", "live",
-}
+# Common and click-bait words that say nothing about a niche even when they recur in the owner's own
+# titles. Taken from his real run: "insane", "latest", "forever", "ultimate" let rap and gaming
+# uploads through. Niche words (gun, pistol, carry, gear, survival, battery ...) are deliberately absent.
+GENERIC = set("""
+part day one two three four five ten first last time way life world people full real out will just like
+make made making know need needs when where which they them their his her our was were has have had not
+but only than then here there very really every never always still back over under after before year
+month week things thing stuff big small good bad great amazing watch channel subscribe shorts short
+official episode live absolute absolutely actually advanced affordable alternative analysis anyone
+anything everyone everything nobody nothing someone something better best worse worst insane crazy
+extreme ultimate powerful power latest next future high low ranked ranking rank list need forever going
+want work works working store deal deals product products enthusiast enthusiasts interesting trick tricks
+discussion education explained explain surprise surprising same compared comparison compare budget money
+price prices pricing dollar dollars home consumer discount owned owner owners commercial shopping black
+friday these those built mak american america americans classic market system legal truth secret secrets
+hidden shocking warning stop must finally huge massive biggest most inside look looks first quick easy
+simple fast change changed changes starting start end ending update updated news brand brands company
+companies dont don't aren't isn't can't won't answer avoid off john guy guys man men woman women kid kids
+family friend friends love lol wow omg vlog podcast show music song songs mix game games gaming play
+player players team win wins lose lost pro pros tier skin skins meta
+""".split())
 
 
 def _words(text: str | None) -> list[str]:
@@ -66,10 +78,15 @@ def _words(text: str | None) -> list[str]:
 
 
 def _stem(w: str) -> str:
-    """Tiny plural fold so 'rifle' matches 'rifles' and 'knives' matches 'knife'."""
-    for suf, rep in (("ies", "y"), ("ves", "f"), ("es", ""), ("s", "")):
-        if len(w) > 4 and w.endswith(suf):
-            return w[: -len(suf)] + rep
+    """Tiny plural fold so 'rifle' matches 'rifles', 'guns' matches 'gun', 'prices' matches 'price'."""
+    if len(w) > 4 and w.endswith("ies"):
+        return w[:-3] + "y"
+    if len(w) > 4 and w.endswith("ves"):
+        return w[:-3] + "f"
+    if len(w) > 4 and w.endswith(("ches", "shes", "sses", "xes", "zes")):
+        return w[:-2]
+    if len(w) > 3 and w.endswith("s") and not w.endswith(("ss", "us", "is")):
+        return w[:-1]
     return w
 
 
@@ -186,11 +203,12 @@ def _owned_by_group(session: Session) -> dict[int, set[int]]:
     return by_ch
 
 
-def group_vocab(session: Session) -> dict[int, set[str]]:
-    """Per research group: words that recur in the titles and tags of the owner's own stored uploads.
+def group_vocab_counts(session: Session) -> dict[int, Counter]:
+    """Per research group: words that recur in the titles and tags of the owner's own stored uploads,
+    with how many of those uploads use each word.
 
     A word counts when it appears in at least 2 different uploads (1 when the group has fewer than 5),
-    is 3+ letters, and is not a filler or generic word. Raw text YouTube returned; nothing is inferred."""
+    is 3+ letters, and is not a filler, generic or click-bait word. Raw text YouTube returned."""
     by_ch = _owned_by_group(session)
     docs: dict[int, list[set[str]]] = defaultdict(list)
     if by_ch:
@@ -202,14 +220,19 @@ def group_vocab(session: Session) -> dict[int, set[str]]:
                 tags = ""
             words = {_stem(w) for w in _words(f"{title or ''} {tags}")
                      if len(w) >= 3 and not w.isdigit() and w not in STOPWORDS and w not in GENERIC}
+            words = {w for w in words if w not in GENERIC and w not in STOPWORDS}
             for gid in by_ch[cid]:
                 docs[gid].append(words)
-    out: dict[int, set[str]] = {}
+    out: dict[int, Counter] = {}
     for gid, sets in docs.items():
         need = 2 if len(sets) >= 5 else 1
         cnt = Counter(w for ws in sets for w in ws)
-        out[gid] = {w for w, n in cnt.items() if n >= need}
+        out[gid] = Counter({w: n for w, n in cnt.items() if n >= need})
     return out
+
+
+def group_vocab(session: Session) -> dict[int, set[str]]:
+    return {gid: set(cnt) for gid, cnt in group_vocab_counts(session).items()}
 
 
 @dataclass

@@ -183,3 +183,21 @@ def test_group_vocab_from_own_uploads(session):
     # Groups stay separate: gun words never appear in the technology group's vocabulary.
     tech = [v for v in vocab.values() if "laptop" in v][0]
     assert "pistol" not in tech and "ammo" not in tech
+
+
+def test_click_bait_words_are_not_niche_words(session):
+    """His second run: rap and gaming uploads passed on words like 'insane', 'latest', 'forever'."""
+    out = seed(session)
+    gun = [c for c in out["owned"].values() if c.title != "FuturesTech"][0]
+    titles = ["INSANE latest pistol test", "Ultimate handgun list forever", "Next powerful pistol ammo",
+              "Crazy extreme handgun carry", "Latest ammo prices ranked", "Insane carry gear"]
+    for i, t in enumerate(titles):
+        session.add(Video(youtube_video_id=f"cb{gun.id}{i}", channel_id=gun.id, title=t, category_id="28"))
+    session.commit()
+    vocab = set().union(*R.group_vocab(session).values())
+    assert {"pistol", "handgun", "ammo", "carry"} <= vocab
+    assert not vocab & {"insane", "latest", "ultimate", "forever", "next", "powerful", "crazy", "ranked", "list"}
+    rap = R.check_hit("glock", "Hardest Mix: Key Glock, latest and powerful", None, "10", "Rap Music", "",
+                      {"28"}, vocab)
+    assert not rap.on_topic and rap.shared == []
+    assert R._stem("prices") == "price" and R._stem("guns") == "gun" and R._stem("analysis") == "analysis"
