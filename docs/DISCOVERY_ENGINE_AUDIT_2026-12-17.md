@@ -3,17 +3,17 @@
 Status words used here: **implemented** = code is in the branch; **verified** = a test or a real run shows it working.
 Nothing in this file is a benchmark result. Laptop benchmarks are still to be run on the owner's PC.
 
-## 1. Repository audit (read via public pages, not cloned or installed)
+## 1. Repository audit (read via public pages; repos 2, 6 and 7 read by shallow git clone on 17 Dec; nothing installed or run)
 
 | # | Repository | Licence | Data source | Classification | Why |
 |---|---|---|---|---|---|
 | 1 | pandich93/youtube-niche-finder | MIT | Data API v3 + channel RSS | Architecture reference only | Close to our app but PostgreSQL/pgvector/Docker; its outlier/growth/velocity figures are derived metrics we may not show |
-| 2 | NesDevr/youtube-content-analyzer | not read | not read | Unverified | Fetch limit refused the page twice; read before any use |
+| 2 | NesDevr/youtube-content-analyzer | none shown (all rights reserved; no LICENSE file, no licence in package.json) | Data API v3 + public autocomplete suggest endpoint + `youtube-transcript` | Architecture reference only | Read 17 Dec via shallow git clone at c3f3c74. Next.js/Prisma, single-user, localhost only (same stance as ours). No licence, so no code copied. Its "recent-median view ratio" outlier score is a derived metric we may not show. Ideas already matched in our app: quota cost shown before a run, "insufficient data" instead of a fallback number. The suggest endpoint and transcript scraping are undocumented, so not adopted |
 | 3 | Jayanng/breakout-finder | none shown (all rights reserved) | Data API v3 | Architecture reference only | No licence, so no code copied. Outlier/breakout scores are derived metrics |
 | 4 | springmusk026/Open-Monitor-YT | BSL-1.1 | Firecrawl scraping | Blocked by licensing and policy | Commercial use needs a paid licence; scraping |
 | 5 | pauling-ai/youtube-mcp-server | MIT | OAuth Data/Analytics/Reporting + transcript fallback | Already implemented / reference | Our MCP has 41 tools; its transcript fallback uses an undocumented endpoint |
-| 6 | cartcodes/youtube-researcher-skill | not read | not read | Unverified | Fetch limit |
-| 7 | uphillbill/YTtools | not read | not read | Unverified | Fetch limit |
+| 6 | cartcodes/youtube-researcher-skill | MIT | yt-dlp (metadata, comments, subtitles) + youtube-transcript-api | Blocked by policy (reference only) | Read 17 Dec via shallow git clone at e052db3. One Python collector writing research.json/brief.md. Every data path goes through yt-dlp scraping, so none of it can be reused. Its "views per hour" is a derived figure. Its brief layout (sources first, then claims) matches what our briefs already do |
+| 7 | uphillbill/YTtools | AGPL-3.0 with a paid commercial licence | yt-dlp transcripts + optional browser cookies | Blocked by licensing and policy | Read 17 Dec via shallow git clone at 443ac26. AGPL would force our whole app open on reuse; it scrapes with yt-dlp and can use the owner's browser cookies; its Ask tool stores Ollama embeddings (not approved). Transcript full-text search is not possible for other channels through the official API, so the idea is not adopted |
 | 8 | google-api-python-client | Apache-2.0 | official | Already implemented / unnecessary | Our httpx client already works; library is in maintenance mode |
 | 9 | sentence-transformers | Apache-2.0 | n/a | Reusable with modifications | Optional extra, off by default (needs PyTorch) |
 | 10 | all-MiniLM-L6-v2 | Apache-2.0 | n/a | Unnecessary | English only; our research includes German and other languages |
