@@ -17,6 +17,10 @@ Run them in that order and send the output. Outside approvals: `EXTERNAL_APPROVA
 - `YTI_MCP_ALLOW_WRITES=true` in `.env` if you want Claude to save briefs and propose opportunities.
 - `YTI_MCP_SHARE_AUDIENCE_QUESTIONS=true` only if you want comment text sent to Claude.
 - vidIQ credits: your yes per request.
+- AI Research Assistant with Claude: add `YTI_AI_ASSISTANT_ENABLED=true`, `YTI_AI_PROVIDER=anthropic` and
+  `YTI_ANTHROPIC_API_KEY=...` to your own `.env` yourself (never paste the key in a chat), then
+  `.venv\Scripts\python -m pip install -r requirements-ai.txt`. Limits default to $1 a day, $10 a month.
+  Keep `YTI_AI_SHARE_YOUTUBE_DATA=false`. See `AI_ASSISTANT.md`.
 
 ## Outside approvals and sign-ins
 | Action | Unblocks |

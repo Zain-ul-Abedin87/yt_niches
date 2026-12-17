@@ -5,6 +5,7 @@ Updated 17 Dec 2026, branch `claude/phase-a`. Only issues that are real and stil
 | # | Issue | Effect | Status |
 |---|---|---|---|
 | 1 | No browser in the cloud | pages are checked by status code and content only; nobody has looked at them in a browser since Phase 3 | your look on Windows |
+| 3 | AI assistant never called the real Claude API | tested only with a fake client; first real call happens when you add your key and turn it on (docs/AI_ASSISTANT.md) | your key and decision |
 | 2 | Day 2 live check not passed yet | your first Day 2 run (16 Dec 23:23) failed 2 of its checks because of the check's own timing, not your data (see below); discovery and reports are proven on Day 1 only | your `-LiveCheck` on the fixed commit, after 00:00 on 17 Dec |
 
 Closed in milestone 2 (mocked tests only): emerging-channel categories, provider last-verified call and data
