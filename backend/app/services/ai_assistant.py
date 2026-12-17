@@ -240,6 +240,7 @@ def build_context(session: Session, settings: Settings, group_ref, topic_ref, *,
     profiles = [session.get(ChannelProfile, c.id) for c in owned]
     audience_typed = [p.target_audience for p in profiles if p is not None and p.target_audience]
     markets = sorted({m.strip() for c in owned for m in (c.target_markets or "").split(",") if m.strip()})
+    local["observed_phrases"] = _observed_phrases(session, local["topic"]["title"], grp)
     ctx = {
         "research_group": {"name": grp.name, "description": grp.description or ""},
         "topic": {"title": local["topic"]["title"], "description": local["topic"]["description"] or ""},
@@ -290,22 +291,103 @@ def evidence_items(local: dict) -> list[dict]:
 
 
 # ---- rules provider ------------------------------------------------------------------------
-def rules_brief(ctx: dict, local: dict) -> dict:
+def _observed_phrases(session: Session, seed: str, grp) -> list[dict]:
+    """Wording other channels in this group really use (2+ channels, from stored titles and tags), via the
+    keyword suggestions engine. Read only, no quota, no AI. Phrases the owner marked not relevant stay out."""
+    from . import keyword_suggestions as K
+    try:
+        res = K.suggest(session, seed, scope=grp)
+    except Exception:  # noqa: BLE001  a title helper must never break the brief
+        return []
+    order = {"content_topic": 0, "observed_title": 1, "observed_tag": 2}
+    rows = [s for s in res.observed if s.channels >= 2 and s.feedback != "not_relevant"]
+    rows.sort(key=lambda s: (order.get(s.source, 9), -s.channels, -s.videos))
+    return [{"phrase": s.phrase, "source": s.source, "channels": s.channels, "basis": s.basis} for s in rows[:12]]
+
+
+def _sentence(text: str, limit: int = 70) -> str:
+    text = " ".join((text or "").split()).strip().rstrip(".!")
+    if len(text) > limit:
+        text = text[:limit].rsplit(" ", 1)[0].rstrip(",;:")
+    return text[:1].upper() + text[1:] if text else ""
+
+
+_PHRASE_FORMS = ("{p}: what I'd check first", "{p}, explained step by step", "{p}: the honest basics",
+                 "What to know about {p}", "{p}: what I found")
+_PHRASE_HOOKS = ("Here's the first thing I'd check about {p}.", "Let's go through {p} one step at a time.",
+                 "If {p} is new to you, start here.", "This is what I'd want to know about {p} before starting.",
+                 "I looked into {p}. Here's what I found.")
+
+
+def evidence_titles(ctx: dict, local: dict, stored_titles: list[str] | None = None) -> list[tuple[str, str, str]]:
+    """(title, hook, evidence note) built from stored evidence first, fixed templates only to fill the rest.
+    Order: audience problems you recorded that your uploads don't cover yet, saved searches where other
+    channels have videos and your uploads don't, wording 2+ other channels use, then templates (marked)."""
+    t = ctx["topic"]["title"].strip()
+    stored_titles = stored_titles or []
+    out: list[tuple[str, str, str]] = []
+    keys: set[frozenset] = set()
+
+    def add(title: str, hook: str, note: str) -> None:
+        if len(out) >= TITLE_COUNT:
+            return
+        k = frozenset(_norm_words(title))
+        if not k or k in keys or copied_titles([title], stored_titles):
+            return
+        keys.add(k)
+        out.append((title, hook, note))
+
+    probs = sorted(local.get("audience_problems", []),
+                   key=lambda a: bool(a.get("your_uploads_with_these_words")))
+    for a in probs:
+        p = _sentence(a.get("problem", ""))
+        if not p:
+            continue
+        covered = "your uploads already use these words" if a.get("your_uploads_with_these_words") else \
+            "none of your uploads in this group use these words yet"
+        src = " (source linked)" if a.get("source_url") else " (no source link yet, so a hypothesis)"
+        title = f"{p}? What I'd check first" if not p.endswith("?") else f"{p} What I'd check first"
+        add(title, f"If this sounds like you: {p.rstrip('?').lower()}. Here's where I'd start.",
+            f"{a['id']}: audience problem you recorded{src}; {covered}.")
+    for g in local.get("content_gaps", []):
+        if not g.get("gap"):
+            continue
+        q = _sentence(g.get("query", ""), 50)
+        if q:
+            add(f"{q}: what I found", f"I looked into {q.lower()}. Here's what I found.",
+                f"{g['id']}: saved search {g.get('query')!r} stored other channels' videos; none of your uploads "
+                "in this group match it.")
+    for i, ph in enumerate(local.get("observed_phrases", [])):
+        p = _sentence(ph.get("phrase", ""), 50)
+        if not p:
+            continue
+        form = _PHRASE_FORMS[i % len(_PHRASE_FORMS)]
+        add(form.format(p=p), _PHRASE_HOOKS[i % len(_PHRASE_HOOKS)].format(p=p.lower()),
+            f"Wording other channels use: {ph.get('basis') or ph.get('phrase')}")
+    templates = [(f"{t}: what to check first", f"Here is the first thing to check about {t}, and why it matters."),
+                 (f"{t} explained step by step", f"Let's go through {t} one step at a time."),
+                 (f"The {t} mistakes I'd avoid", f"These are the {t} mistakes that cost the most time."),
+                 (f"{t} for beginners: the honest basics", f"If you're new to {t}, start with these basics."),
+                 (f"Is {t} worth it? What I found", f"I looked at what {t} really involves. Here's what I found."),
+                 (f"{t}: three things nobody told me", f"Three parts of {t} that guides usually skip."),
+                 (f"Before you try {t}, watch this", f"Before you spend time or money on {t}, know this."),
+                 (f"{t}: the questions I'd ask first", f"These are the questions I'd ask before starting {t}."),
+                 (f"What I'd want to know about {t}", f"Here's what I'd want to know about {t}.")]
+    for title, hook in templates:
+        add(title, hook, "Template: no stored evidence behind this one. Rewrite it in your own voice.")
+    return out
+
+
+def rules_brief(ctx: dict, local: dict, stored_titles: list[str] | None = None) -> dict:
     t = ctx["topic"]["title"].strip()
     aud = "; ".join(ctx["audience_notes_from_owner"]) or "Not written yet. Add who it is for on My Channels."
     probs = ctx["audience_problems_from_owner"]
     inv = ctx.get("evidence_summary") or {}
     have = ", ".join(f"{k}: {v}" for k, v in inv.items()) if inv else "no evidence summary"
-    titles = [f"{t}: what to check first", f"{t} explained step by step", f"The {t} mistakes I'd avoid",
-              f"{t} for beginners: the honest basics", f"Is {t} worth it? What I found",
-              f"{t}: three things nobody told me", f"Before you try {t}, watch this"]
-    hooks = [f"Here is the first thing to check about {t}, and why it matters.",
-             f"Let's go through {t} one step at a time.",
-             f"These are the {t} mistakes that cost the most time.",
-             f"If you're new to {t}, start with these basics.",
-             f"I looked at what {t} really involves. Here's what I found.",
-             f"Three parts of {t} that guides usually skip.",
-             f"Before you spend time or money on {t}, know this."]
+    made = evidence_titles(ctx, local, stored_titles)
+    titles = [x[0] for x in made]
+    hooks = [x[1] for x in made]
+    based = sum(1 for x in made if not x[2].startswith("Template"))
     return {
         "topic_summary": f"{t}. {ctx['topic']['description']}".strip(),
         "audience": aud,
@@ -313,11 +395,13 @@ def rules_brief(ctx: dict, local: dict) -> dict:
                    "until you add one with a source).",
         "coverage": f"Stored evidence for this topic: {have}. Coverage is a word match on stored records only.",
         "angles": [f"Practical walkthrough of {t}", f"Common mistakes with {t}", f"Honest first look at {t}"],
-        "titles": titles, "hooks": hooks,
+        "titles": titles, "hooks": hooks, "title_evidence": [x[2] for x in made],
         "thumbnail_concepts": [f"One clear object for {t} with a 2-3 word label",
                                "Before and after split, no fake reactions",
                                "Close-up of the key detail with a simple arrow"],
-        "limitations": ["Made by fixed templates, not by AI. Rewrite the titles and hooks in your own voice.",
+        "limitations": ["Made by rules, not by AI. Rewrite the titles and hooks in your own voice.",
+                        f"{based} of {len(titles)} titles come from stored evidence (named under each title); "
+                        "the rest are fixed templates.",
                         "No search volume, growth or score: none is available or calculated."]
         + list(local.get("limitations", []))[:3],
         "next_actions": list(local.get("next_research_steps", []))[:5]
@@ -684,7 +768,7 @@ def generate_brief(session: Session, settings: Settings, group_ref, topic_ref, *
     elif use_ai:
         note = "Made by the rules, not AI: " + " ".join(st.closed_gates)
     if result is None:
-        result = BriefResult(brief=rules_brief(ctx, local), provider="rules", note=note)
+        result = BriefResult(brief=rules_brief(ctx, local, stored), provider="rules", note=note)
         problems = check_brief(result.brief, stored)
         result.warnings.extend(problems)  # templates never promise; a copy hit is shown, not hidden
     result.trimmed = trimmed if result.provider == "anthropic" else []

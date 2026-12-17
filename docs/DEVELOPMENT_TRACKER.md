@@ -11,9 +11,9 @@ progress, Pending, Blocked, Deferred.
 |---|---|---|
 | F5 | Relevance check: Juliano Peretti labelled off topic, Jack toy gun passes. Fix with evidence, add tests. No label change in the owner's database without his approval. | Implemented (aa27a14), verified here 857 passed on 3.12/3.13; his PC check pending. Juliano = unsure (never auto-labelled, his existing label kept), Jack toy gun = off topic. |
 | F10 | Unanswered-question matching is a crude word match. Improve it, add regression tests. | Implemented, verified here 866 passed on 3.12/3.13; his PC check pending. Titles + tags, word endings, one-letter typos, filler words dropped, no-topic-word questions never listed as unmatched. Still a word match. |
-| F8 | Titles in rules mode are templates. Make them useful and based on evidence, without paid Claude. | Pending |
-| F6 | The "amzaon" saved search (typo) still brings unrelated results. This is the owner's step: fix the spelling or turn it off. The app will not change his saved search. | Owner step |
-| F9 | Dashboard runs 93 SQL statements per load. Constant, not slow. Left by choice. | Confirm |
+| F8 | Titles in rules mode are templates. Make them useful and based on evidence, without paid Claude. | Implemented: rules titles now come first from your recorded audience problems, saved searches your uploads don't match, and wording 2+ other channels use (keyword suggestions engine); each title shows "Based on: ..."; templates only fill the rest and are marked. 6 new tests (all fail on the old code). 872 passed, 3 skipped on 3.12 and 3.13 here; his PC check pending. |
+| F6 | The "amzaon" saved search (typo) still brings unrelated results. This is the owner's step: fix the spelling or turn it off. The app will not change his saved search. | Owner step, unchanged: not confirmed fixed on his PC. The app matches "amzaon" to "amazon" in research (text_match.near_word) but never edits a saved search. |
+| F9 | Dashboard runs 93 SQL statements per load. Constant, not slow. Left by choice. | Confirmed 2026-12-17: 94 statements for one load of / on test data (in-process measurement). It stays constant per load, does not grow with stored rows, and is left by choice. |
 | Repos | 3 of 18 reference repos not yet reviewed: NesDevr, cartcodes, uphillbill. Try access; if blocked, record repo, method tried, blocker, what would resolve it. | Pending |
 | Re-audit | Re-check every master prompt requirement: missing, partial, blocked, unverified. Fix the policy-compliant gaps. | Pending |
 
