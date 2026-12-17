@@ -18,6 +18,17 @@ Live evidence so far comes from 055fc2a on 17 Dec:
 
 None of that is re-counted for this release. The new commit needs its own `validate.ps1` run.
 
+Evidence on dcbeb90 itself (his PC, 17 Dec 16:55 PKT, read-only):
+
+- validate.ps1: pytest 715 passed (10m09s), 19 PASS, 0 FAIL, 4 NOT YET (Task Scheduler, browser look, MCP in Claude,
+  scheduled task in doctor), database SHA-256 `061a58320e8650fe` before and after, 26 pages 200.
+- 715 here vs 712 in the cloud: the same 715 tests. The cloud skips 3 that need Windows DPAPI, Chromium and so on;
+  his PC runs them. Nothing was added or removed.
+- doctor warned about 1 uncommitted file. `data/` and `logs/` are ignored by git, so it isn't a run report; which
+  file it is still needs `git status --short` from his PC.
+
+c31f6b3 (suite fixes) has no validate.ps1 run of its own yet.
+
 ## 1. Separate figures
 
 | Measure | Figure | How it's counted |
