@@ -312,13 +312,17 @@ def check_filters(run, browser, db):
                run.shot(page, "saved_filter_opened"))
     page.goto(f"{run.base}/emerging")
     delete = page.get_by_role("button", name="Delete saved filter E2E saved filter")
-    if delete.count():
+    found = delete.count()
+    if found:
         delete.first.click()
-        page.locator("#confirm-ok").click()
+        # The confirm button submits the form; wait for that page load, not the one already finished.
+        with page.expect_navigation():
+            page.locator("#confirm-ok").click()
         page.wait_for_load_state()
     run.record("Filters", "a saved filter can be deleted after the confirm dialog",
-               page.locator("#saved-filters a", has_text="E2E saved filter").count() == 0,
-               page.url, run.shot(page, "saved_filter_deleted"))
+               bool(found) and page.locator("#saved-filters a", has_text="E2E saved filter").count() == 0,
+               page.url if found else "no delete button for the saved filter",
+               run.shot(page, "saved_filter_deleted"))
     p2 = page.goto(f"{run.base}/emerging?page=2")
     run.record("Filters", "page 2 loads", p2.status == 200 and not page_problems(page, log),
                f"{len(emerging_rows(page))} rows")
@@ -689,6 +693,68 @@ def check_keyword_suggestions(run, browser, db):
         ctx.close()
 
 
+def check_niche_radar(run, browser, db):
+    """Stage 2 Milestone B: Explore Niches. Cards load with no input, filters work, a custom category is
+    added, its saved search shows the demo results, and "Save search" stores a search without running it."""
+    for mode, width in WIDTHS.items():
+        ctx = browser.new_context(viewport={"width": width, "height": 900})
+        page = ctx.new_page()
+        log = run.watch(page)
+        try:
+            page.goto(run.base + "/niches")
+            cards = page.locator("#niche-cards .niche-card")
+            probs = page_problems(page, log)
+            if cards.count() < 20:
+                probs.append(f"{cards.count()} cards")
+            if "Not researched yet" not in page.inner_text("#niche-cards"):
+                probs.append("no not-researched label")
+            text = page.inner_text("#niche-cards").lower()
+            for word in ("monthly views", "outlier", "breakout", "rpm", "revenue"):
+                if word in text:
+                    probs.append(f"card shows {word}")
+            run.record("Niches", f"Explore Niches opens with no input ({mode})", not probs, "; ".join(probs),
+                       run.shot(page, f"niches_{mode}"))
+            if mode != "desktop":
+                ctx.close()
+                continue
+            page.locator("#niche-filters input[name=q]").fill("drone")
+            with page.expect_navigation():
+                page.locator("#niche-filters button").click()
+            page.wait_for_load_state("load")
+            shown = page.locator("#niche-cards .niche-card").count()
+            run.record("Niches", "search filters the cards", 0 < shown < 20 and "q=drone" in page.url, f"{shown} cards")
+            page.goto(run.base + "/niches")
+            page.locator("#niche-add summary").click()
+            form = page.locator("#niche-add form")
+            form.locator("input[name=name]").fill("E2E Drones")
+            form.locator("input[name=seeds]").fill("budget drone review")
+            form.locator("textarea[name=sub_niches]").fill("FPV: fpv drone build")
+            with page.expect_navigation():
+                form.locator("button").click()
+            page.wait_for_load_state("load")
+            body = page.inner_text("main")
+            probs = page_problems(page, log)
+            if "/niches/e2e-drones" not in page.url:
+                probs.append(page.url)
+            if "Researched" not in body:
+                probs.append("demo search not counted")
+            run.record("Niches", "adding a category shows what stored research already has", not probs,
+                       "; ".join(probs), run.shot(page, "niche_detail"))
+            before = db_rows(db, "SELECT COUNT(*) FROM discovery_hits")[0][0]
+            seed_form = page.locator("form.niche-research", has=page.locator("input[name=seed][value='fpv drone build']"))
+            with page.expect_navigation():
+                seed_form.locator("button").click()
+            page.wait_for_load_state("load")
+            row = db_rows(db, "SELECT last_run_at, schedule FROM discovery_queries WHERE query_text = 'fpv drone build'")
+            after = db_rows(db, "SELECT COUNT(*) FROM discovery_hits")[0][0]
+            ok = row == [(None, "manual")] and after == before and "Nothing ran yet" in page.inner_text("main")
+            run.record("Niches", "Save search stores a search and runs nothing", ok, f"{row}; hits {before}->{after}",
+                       run.shot(page, "niche_saved_search"))
+        except Exception as exc:
+            run.record("Niches", f"step ({mode})", False, str(exc).splitlines()[0])
+        ctx.close()
+
+
 def check_button_contrast(run, browser, nav):
     """Every visible primary button shows its text (and icon) against its own fill, in both themes."""
     for theme in ("light", "dark"):
@@ -821,6 +887,7 @@ def main() -> int:
                      ("research journeys", lambda: check_research_journeys(run, browser)),
                      ("research feedback", lambda: check_research_feedback(run, browser, db)),
                      ("keyword suggestions", lambda: check_keyword_suggestions(run, browser, db)),
+                     ("explore niches", lambda: check_niche_radar(run, browser, db)),
                      ("saving", lambda: check_saved_and_double_submit(run, browser, db)),
                      ("tester mode", lambda: check_tester_mode(run, browser, db, out))]
             for name, step in steps:

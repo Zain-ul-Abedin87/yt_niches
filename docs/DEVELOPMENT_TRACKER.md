@@ -57,8 +57,45 @@ word for word in docs/NICHE_RADAR_AND_DISCOVERY_EXPANSION.md (sections 1 to 10:
 competitor investigation, gap matrix, Global Niche Radar, automatic channel
 discovery, new and breakout channel exploration with raw-data filters,
 multilingual and international discovery, market exploration, sub-niches,
-Part 1 acceptance criteria). Part 2 (research pages, Video Lab integration,
-automatic refresh, evidence, testing, policy, deliverables): not received yet.
+Part 1 acceptance criteria). Part 2 (sections 11 to 27: niche pages, channel
+tables, Video Lab, keywords, creative refs, evidence labels, refresh, quota, AI
+cost, UX, MCP, policy, tests, production notes, milestones A to I, tracker
+rules) received 18 Dec 2026 00:36 PKT and saved word for word in the same file
+(a1e8790).
+
+### Stage 2 milestone status
+
+Statuses follow §26: Implemented, Independently verified, Partial, Pending,
+Blocked, Deferred, Future. "Implemented" here means built with mocked tests
+passing on 3.12 and 3.13 in the build environment; it becomes "Independently
+verified" only after the owner's own pytest and browser run.
+
+| Milestone | Status | Evidence |
+|---|---|---|
+| A gap analysis | Implemented | docs/UTUBE_RADAR_GAP_ANALYSIS.md (public pages read 17 Dec 2026) |
+| B Niche Radar (/niches, categories, sub-niches, detail page) | Implemented (mocked); browser steps written, not run in a real browser yet | backend/app/services/niche_radar.py, test_niche_radar.py (12 tests), e2e step "explore niches" |
+| C discovery presets | Pending | |
+| D multilingual include/exclude, unknown, RTL | Pending | |
+| E niche pages, channel tables, Video Lab per niche | Pending | |
+| F keywords, opportunities, creative, evidence labels | Pending | |
+| G refresh (no Task Scheduler), quota estimates, MCP | Pending | |
+| H regression and release audit | Pending | |
+| I live validation | Blocked: needs the owner's quota approval | |
+
+Milestone B notes: categories live in app_settings (key
+niche_radar:categories), so no migration. The 23 suggested categories are
+editorial starting points. Cards show only stored rows: saved searches, their
+results and the newest stored channel statistics; nothing is fetched on page
+load. "Save search" stores a manual search and runs nothing (running it costs
+100 quota units per search page on Keyword Research). Owned, ignored and
+not-relevant channels are left out; research groups stay apart. Languages
+come from YouTube's defaultLanguage or read "unknown".
+
+Owner's PC on fef553f (18 Dec 2026 00:47 PKT): pytest 879 passed; browser
+suite 214 of 215. The one failure ("a saved filter can be deleted after the
+confirm dialog") was the test step: it read the page before the confirm
+button's page load finished. The step now waits for that page load and says
+so when no delete button is found. Needs his next browser run to confirm.
 
 Working notes for Stage 2:
 - Live discovery runs use YouTube quota: build and test on demo or fake data;

@@ -35,6 +35,7 @@ from .services.discovery import (
 )
 from .services.charts import channel_charts
 from .services import groups as G
+from .services import niche_radar as NR
 from .services import saved_filters
 from .services.setup_status import next_step, setup_steps
 from .services.suggestions import (
@@ -76,7 +77,7 @@ NAV_GROUPS = [
                   ("/assistant", "AI Research Assistant"), ("/opportunities", "Video Ideas"),
                   ("/saved", "Saved Research"), ("/reports", "Reports"), ("/automation", "Automation"),
                   ("/settings", "Settings")]),
-    ("More tools", [("/start", "Start here"), ("/research", "Research from one input"), ("/suggestions", "Suggestions"), ("/groups", "Research groups"),
+    ("More tools", [("/start", "Start here"), ("/niches", "Explore Niches"), ("/research", "Research from one input"), ("/suggestions", "Suggestions"), ("/groups", "Research groups"),
                     ("/compare", "Compare channels"), ("/briefs", "Saved Briefs"),
                     ("/keyword-lists", "Keyword Lists"), ("/trends", "Trends"),
                     ("/creative", "Creative References"), ("/research-workflow", "Research workflow"),
@@ -88,7 +89,7 @@ NAV_ICONS = {
     "/topics": "hash", "/topics/gaps": "bulb", "/audience": "message", "/reports": "file", "/briefs": "file", "/opportunities": "bulb", "/keyword-evidence": "list", "/keyword-lists": "list", "/research-workflow": "search", "/start": "flag",
     "/suggestions": "sparkle", "/groups": "layers", "/compare": "columns", "/keywords": "list", "/trends": "clock",
     "/saved": "bookmark", "/creative": "palette", "/automation": "play", "/quota": "gauge", "/settings": "settings",
-    "/assistant": "sparkle", "/ai-admin": "sparkle", "/research": "search",
+    "/assistant": "sparkle", "/ai-admin": "sparkle", "/research": "search", "/niches": "layers",
 }
 # Changes when the stylesheet or script changes, so browsers fetch the new files.
 def _asset_version() -> str:
@@ -104,6 +105,9 @@ ASSET_VERSION = _asset_version()
 NAV = [item for _, items in NAV_GROUPS for item in items]
 # One plain line at the top of each page: what it shows and what to do there.
 PAGE_HELP = {
+    "/niches": "Browse niches without typing anything. Each card shows only what your saved searches already stored: "
+               "real channel and video examples, languages and the last research date. A niche with nothing stored "
+               "says so and lets you save a search for it. Add, edit, turn off or reorder categories as you like.",
     "/research/ideas": "Ideas built from your research input, each with its evidence: stored reference videos and channels, viewer questions word for word, a possible gap, an angle, an outline and what still needs checking. Titles, hooks and thumbnail ideas are written by Claude only when you ask and turn it on.",
     "/research/videos": "Stored videos that match your research input, inside a time window you pick (24 hours to 30 days, or your own dates). Raw public counts with the time they were collected; no viral labels, no views-per-day, no predictions.",
     "/research": "Type one thing: your channel link, a reference channel, a video link or title, a keyword or a niche. The app matches it against everything stored, keeps your research groups apart, and shows channels, videos, phrases and content opportunities. It reads stored data only; a live lookup shows its quota cost and runs only when you press it.",
@@ -1647,6 +1651,96 @@ def ui_suggestions_hide(ids: list[str] = Form([]), undo: str = Form(""), session
     hidden = hidden - set(ids) if undo else hidden | set(ids)
     set_hidden(session, hidden)
     return _back("/suggestions" + ("?show_hidden=1" if undo else ""), "Shown again." if undo else "Hidden.")
+
+
+@router.get("/niches", response_class=HTMLResponse)
+def niches_page(request: Request, q: str = "", status: str = "", sort: str = "order", disabled: str = "",
+                session: Session = Depends(get_session)):
+    """Explore Niches: the category library with what stored research shows for each. Reads stored rows only."""
+    grp = _scope(request, session)
+    q = (q or "").strip()[:100]
+    status = status if status in NR.STATUS_FILTERS else ""
+    sort = sort if sort in NR.SORTS else "order"
+    cards = NR.explore(session, grp, q=q, status=status, sort=sort, show_disabled=bool(disabled))
+    return _page(request, "niches.html", {
+        "cards": cards, "n_researched": sum(1 for k in cards if k.status == NR.STATUS_RESEARCHED),
+        "f": {"q": q, "status": status, "sort": sort, "disabled": bool(disabled)},
+        "sorts": NR.SORTS, "status_filters": NR.STATUS_FILTERS, "status_text": NR.STATUS_TEXT}, session)
+
+
+@router.get("/niches/{slug}", response_class=HTMLResponse)
+def niche_page(request: Request, slug: str, session: Session = Depends(get_session)):
+    cat = NR.get_category(session, slug)
+    if cat is None:
+        return _back("/niches", "That category doesn't exist (it may have been deleted).")
+    card = NR.build_card(session, cat, _scope(request, session))
+    return _page(request, "niche.html", {"c": cat, "k": card, "sub_text": NR.format_sub_niches(cat),
+                                         "status_text": NR.STATUS_TEXT, "help": ""}, session)
+
+
+@router.post("/ui/niches/save")
+def ui_niche_save(slug: str = Form(""), name: str = Form(""), description: str = Form(""), seeds: str = Form(""),
+                  sub_niches: str = Form(""), session: Session = Depends(get_session)):
+    try:
+        cat = NR.save_category(session, name=name, description=description, seeds=seeds,
+                               sub_niches=sub_niches, slug=slug.strip() or None)
+    except NR.NicheRadarError as exc:
+        return _back(f"/niches/{quote(slug.strip())}" if slug.strip() else "/niches", str(exc))
+    return _back(f"/niches/{cat.slug}", f"Saved category: {cat.name}.")
+
+
+@router.post("/ui/niches/{slug}/toggle")
+def ui_niche_toggle(slug: str, session: Session = Depends(get_session)):
+    cat = NR.get_category(session, slug)
+    if cat is None:
+        return _back("/niches", "That category no longer exists.")
+    cat = NR.set_enabled(session, slug, not cat.enabled)
+    return _back(f"/niches/{slug}", f"{cat.name} is {'on' if cat.enabled else 'turned off'}.")
+
+
+@router.post("/ui/niches/{slug}/move")
+def ui_niche_move(slug: str, direction: str = Form("up"), session: Session = Depends(get_session)):
+    try:
+        NR.move(session, slug, "up" if direction == "up" else "down")
+    except NR.NicheRadarError as exc:
+        return _back("/niches", str(exc))
+    return _back("/niches", "Order saved.")
+
+
+@router.post("/ui/niches/{slug}/delete")
+def ui_niche_delete(slug: str, session: Session = Depends(get_session)):
+    try:
+        NR.delete_category(session, slug)
+    except NR.NicheRadarError as exc:
+        return _back(f"/niches/{slug}", str(exc))
+    return _back("/niches", "Category deleted. Its saved searches and stored results were kept.")
+
+
+@router.post("/ui/niches/restore")
+def ui_niche_restore(session: Session = Depends(get_session)):
+    n = NR.restore_defaults(session)
+    return _back("/niches", f"Added back {n} suggested categor{'y' if n == 1 else 'ies'}." if n
+                 else "All suggested categories are already there.")
+
+
+@router.post("/ui/niches/{slug}/research")
+def ui_niche_research(request: Request, slug: str, seed: str = Form(""), region: str = Form(""),
+                      language: str = Form(""), session: Session = Depends(get_session)):
+    """Save one seed as a search under this niche (and the chosen research group). Runs nothing: no quota."""
+    cat = NR.get_category(session, slug)
+    if cat is None:
+        return _back("/niches", "That category no longer exists.")
+    if not NR.seed_belongs(cat, seed):
+        return _back(f"/niches/{slug}", "That search isn't one of this category's seeds. Edit the category to add it.")
+    grp = _scope(request, session)
+    try:
+        q, created = add_query(session, seed, niche=cat.name, region_code=_opt(region), relevance_language=_opt(language),
+                               group=grp.slug if grp is not None else None)
+    except InvalidQuery as exc:
+        return _back(f"/niches/{slug}", str(exc))
+    what = "Saved search" if created else "Already saved"
+    return _back(f"/niches/{slug}", f'{what}: "{q.query_text}". Nothing ran yet; run it on Keyword Research '
+                                    "(100 quota units per search page).")
 
 
 @router.post("/ui/saved-filters/save")
