@@ -9,8 +9,8 @@ progress, Pending, Blocked, Deferred.
 
 | Item | What | Status |
 |---|---|---|
-| F5 | Relevance check: Juliano Peretti labelled off topic, Jack toy gun passes. Fix with evidence, add tests. No label change in the owner's database without his approval. | In progress |
-| F10 | Unanswered-question matching is a crude word match. Improve it, add regression tests. | Pending |
+| F5 | Relevance check: Juliano Peretti labelled off topic, Jack toy gun passes. Fix with evidence, add tests. No label change in the owner's database without his approval. | Implemented (aa27a14), verified here 857 passed on 3.12/3.13; his PC check pending. Juliano = unsure (never auto-labelled, his existing label kept), Jack toy gun = off topic. |
+| F10 | Unanswered-question matching is a crude word match. Improve it, add regression tests. | Implemented, verified here 866 passed on 3.12/3.13; his PC check pending. Titles + tags, word endings, one-letter typos, filler words dropped, no-topic-word questions never listed as unmatched. Still a word match. |
 | F8 | Titles in rules mode are templates. Make them useful and based on evidence, without paid Claude. | Pending |
 | F6 | The "amzaon" saved search (typo) still brings unrelated results. This is the owner's step: fix the spelling or turn it off. The app will not change his saved search. | Owner step |
 | F9 | Dashboard runs 93 SQL statements per load. Constant, not slow. Left by choice. | Confirm |

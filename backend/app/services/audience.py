@@ -281,21 +281,69 @@ def questions_by_group(session: Session, group=None) -> list[GroupAudience]:
 
 MIN_SHARED_WORDS = 2   # a question "shares words" with an upload when at least this many content words match
 
+# Words that only make a sentence a question or a comment. They never show what a question is about.
+_QUESTION_STOP_WORDS = ("""
+about after again all also am any anyone anybody anything ask asking been before being but can cannot could
+did do does doing done dont don else even ever every get gets getting give go going good got great had has
+have having he help her here him his hey hi how if im into just know knows let like likes look looks lot lots
+make many may maybe me more most much must need needs no not now ok okay one only other our out over please
+pls really said say says see seems she should since so some someone something still such sure tell than thank
+thanks that thats the their them then there these they thing things think thoughts tho though those too
+try under up us use used using very want wants was way we well were what whats where whether while who whom
+whose why would yes yet you youre yours thing things thought thoughts
+""".split())
+
+
+def _stop_set() -> frozenset:
+    from .text_match import _stem
+    return frozenset(w for x in _QUESTION_STOP_WORDS for w in (x, _stem(x)))
+
+
+QUESTION_STOP = _stop_set()
+
+
+def question_terms(text: str | None) -> list[str]:
+    """The words of a question that say what it is about: Unicode words, letters split from digits
+    ('AR15' -> 'ar', '15'), plural and -ing/-ed endings folded, question and filler words dropped."""
+    from .text_match import terms
+    return [t for t in terms(text) if t not in QUESTION_STOP and not t.endswith("'")]
+
+
+def upload_terms(video: Video) -> list[str]:
+    """Words of an owned upload that a question can share: its title and its own tags (YouTube's raw fields)."""
+    import json
+    from .text_match import terms
+    tags = []
+    try:
+        tags = json.loads(video.tags) if video.tags else []
+    except (TypeError, ValueError):
+        tags = []
+    return terms(" ".join([video.title or ""] + [str(t) for t in tags if isinstance(t, str)]))
+
+
+def shared_words(q_terms: list[str], u_terms: list[str]) -> list[str]:
+    """Question words that the upload also uses, the same word with another ending, or a one-letter typo of it."""
+    from .text_match import near_word
+    return [w for w in q_terms if any(near_word(w, u) for u in u_terms)]
+
 
 def question_upload_matches(session: Session, group) -> dict | None:
-    """For each stored question in `group`: the owner's stored uploads in the SAME group whose title shares at
-    least MIN_SHARED_WORDS content words with it (all of them when the question has fewer). An empty list means
-    no upload of the owner's in this group shares its words. This is a word match only: an upload may answer the
-    question in other words, and nothing here says the question is unanswered on YouTube. None when there is no
-    group (all research) or no owned upload is stored for the group, because then nothing can be compared."""
+    """For each stored question in `group`: up to 3 of the owner's stored uploads in the SAME group whose title or
+    tags share at least MIN_SHARED_WORDS of the question's topic words (all of them when it has fewer), and at
+    least one that is not a number. Words match across plural/-ing/-ed endings and one-letter typos; question and
+    filler words ("does", "anyone", "think") are never counted. Uploads sharing more words come first.
+
+    Values: a list of uploads, an empty list when no upload of the owner's in this group shares its words, or
+    None when the question has no topic words to compare ("Why??", "anyone know?"), so it is never listed as
+    unmatched. This is a word match only: an upload may answer the question in other words, and nothing here says
+    the question is unanswered on YouTube. Returns None when there is no group or no owned upload is stored."""
     from . import groups as G
-    from .research_workflow import _words
     if group is None:
         return None
     owned = [c.id for c in G.owned_channels(session, group)]
     if not owned:
         return None
-    uploads = [(v, _words(v.title or "")) for v in session.scalars(
+    uploads = [(v, upload_terms(v)) for v in session.scalars(
         select(Video).where(Video.channel_id.in_(owned)).order_by(Video.published_at.desc()))]
     if not uploads:
         return None
@@ -306,7 +354,15 @@ def question_upload_matches(session: Session, group) -> dict | None:
         for _ch, vqs in sec.channels:
             for vq in vqs:
                 for q in vq.questions:
-                    words = _words(q.text or "")
+                    words = question_terms(q.text)
+                    if not any(not w.isdigit() for w in words):
+                        out[q] = None
+                        continue
                     need = min(MIN_SHARED_WORDS, len(words))
-                    out[q] = [v for v, vw in uploads if need and len(words & vw) >= need][:3]
+                    found = []
+                    for pos, (v, ut) in enumerate(uploads):
+                        hit = shared_words(words, ut)
+                        if len(hit) >= need and any(not w.isdigit() for w in hit):
+                            found.append((-len(hit), pos, v))
+                    out[q] = [v for _n, _p, v in sorted(found, key=lambda t: (t[0], t[1]))[:3]]
     return out

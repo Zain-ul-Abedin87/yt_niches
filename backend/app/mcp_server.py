@@ -1054,11 +1054,12 @@ def list_unmatched_audience_questions(group: str) -> dict:
                     "note": "No upload of yours is stored for this group, so questions can't be compared."}
         items = [{"text": q.text if share else None, "video_id": q.youtube_video_id,
                   "source_url": comment_link(q.youtube_video_id, q.youtube_comment_id),
-                  "posted_at": _iso(q.published_at)} for q, hits in m.items() if not hits]
+                  "posted_at": _iso(q.published_at)} for q, hits in m.items() if hits == []]
         return {"group": grp.slug, "checked": True, "items": items,
                 "text_shared": share,
-                "note": "Word match only: none of your stored uploads in this group share two content words "
-                        "with these questions. That is not proof the question is unanswered."}
+                "note": "Word match only: none of your stored uploads in this group (titles and tags) share two "
+                        "topic words with these questions, allowing for word endings and one-letter typos. "
+                        "Questions with no topic words are left out. That is not proof the question is unanswered."}
 
 
 TOOL_NAMES = TOOL_NAMES + ("compare_research_topics", "list_unmatched_audience_questions")

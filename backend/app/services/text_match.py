@@ -21,6 +21,8 @@ try:  # pragma: no cover - which branch runs depends on the environment
 
     def _partial(a: str, b: str) -> float:
         return float(_fuzz.partial_ratio(a, b))
+    def _ratio(a: str, b: str) -> float:
+        return float(_fuzz.ratio(a, b))
     ENGINE = "rapidfuzz"
 except ImportError:  # pragma: no cover
     def _token_set(a: str, b: str) -> float:
@@ -41,6 +43,9 @@ except ImportError:  # pragma: no cover
         for i in range(max(1, len(long_) - len(short) + 1)):
             best = max(best, SequenceMatcher(None, short, long_[i:i + len(short)]).ratio())
         return 100.0 * best
+
+    def _ratio(a: str, b: str) -> float:
+        return 100.0 * SequenceMatcher(None, a, b).ratio()
     ENGINE = "difflib"
 
 # Words that say nothing about a topic. Kept short and language-neutral where possible.
@@ -69,6 +74,21 @@ def terms(text: str | None) -> list[str]:
                 continue
             out.append(_stem(w))
     return list(dict.fromkeys(out))
+
+
+def near_word(a: str, b: str) -> bool:
+    """True when two word stems are the same word: equal, one a prefix of the other (both 4+ letters, so
+    'scop'/'scope'), or a one-letter typo of a 5+ letter word ('glok'/'glock', 'amzaon'/'amazon').
+    Digits must match exactly ('19' is never near '17')."""
+    if a == b:
+        return True
+    if a.isdigit() or b.isdigit():
+        return False
+    if len(a) >= 4 and len(b) >= 4 and (a.startswith(b) or b.startswith(a)):
+        return True
+    if min(len(a), len(b)) >= 4 and max(len(a), len(b)) >= 5 and abs(len(a) - len(b)) <= 1 and a[0] == b[0]:
+        return _ratio(a, b) >= 80
+    return False
 
 
 def match_band(query: str, text: str | None) -> str | None:

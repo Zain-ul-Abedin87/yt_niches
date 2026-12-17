@@ -11,7 +11,7 @@
 {% elif f.outcome != "ok" %}<p class="muted">Couldn't fetch comments: {{ f.error or f.outcome }}</p>
 {% elif vq.questions %}<ul class="questions">{% for c in vq.questions %}{% set hits = m.get(c) if m is not none else none %}{% if not (unmatched and (hits is none or hits)) %}<li><div class="qtext">{{ c.text }}</div>
 <span class="muted">posted {{ dt(c.published_at) }} · <a href="{{ comment_link(c.youtube_video_id, c.youtube_comment_id) }}" rel="noopener">source on YouTube</a></span>
-{% if hits is not none %}<div class="muted">{% if hits %}Your upload shares its words (word match only): {% for v in hits %}<a href="https://www.youtube.com/watch?v={{ v.youtube_video_id }}" rel="noopener">{{ v.title }}</a>{% if not loop.last %}; {% endif %}{% endfor %}{% else %}No upload of yours in this group shares its words (word match only).{% endif %}</div>{% endif %}</li>{% endif %}{% endfor %}</ul>
+{% if m is not none and c in m and hits is none %}<div class="muted">Too few topic words to compare with your uploads.</div>{% endif %}{% if hits is not none %}<div class="muted">{% if hits %}Your upload shares its words (word match only): {% for v in hits %}<a href="https://www.youtube.com/watch?v={{ v.youtube_video_id }}" rel="noopener">{{ v.title }}</a>{% if not loop.last %}; {% endif %}{% endfor %}{% else %}No upload of yours in this group shares its words (word match only).{% endif %}</div>{% endif %}</li>{% endif %}{% endfor %}</ul>
 {% else %}<p class="muted">No questions in the fetched comments.</p>{% endif %}{% endfor %}</div>
 {% else %}<div class="panel-b">{{ empty("Nothing fetched for " ~ sec.heading ~ " yet.", "Open a topic or channel page and press \"Fetch comments\".") }}</div>{% endfor %}
 </section>{% endfor %}

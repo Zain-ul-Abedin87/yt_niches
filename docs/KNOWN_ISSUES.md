@@ -41,7 +41,9 @@ Closed 16 Dec (mocked tests only), from the (b) gap audit:
   They are now in the group of the search that found the video.
 
 Still open: browser tests (tracker row 31) can't run in the cloud. The word match behind "no upload of yours
-answers this question" is crude (two shared content words); treat it as a pointer, not a finding.
+shares its words" was improved on 17 Dec 2026 (F10: titles and tags, word endings, one-letter typos,
+filler words dropped, questions with no topic words never listed as unmatched). It is still a word match:
+treat it as a pointer, not a finding.
 
 Closed 17 Dec (mocked tests only), found in the release review:
 - Opening the app through ngrok meant adding the tunnel address to `YTI_ALLOWED_HOSTS`, which gave anyone with
