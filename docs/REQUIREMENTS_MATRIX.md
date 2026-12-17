@@ -26,8 +26,9 @@ column says so.
 - 16 Dec, 61b654f: full `validate.ps1` 534 passed, 1 skipped, 0 failed; `-SkipTests -Migrate` moved your
   database to `f1b3d5e7a9c2` after a backup, restore-test PASS. `-SkipTests -LiveCheck` gave 14 PASS, 1 FAIL
   (check timing, fixed in b4fdc6a; rerun after midnight).
-- Live check Day 1: run on your PC earlier (you asked to keep its state). **Day 2: not passed yet.**
-- **Not run yet:** pytest on the newest commit, the manual daily run, Task
+- Live check Day 1 (15 Dec) and Day 2 (17 Dec 11:57 PKT on db0e47a, 24 passed, 0 failed) both passed on your PC.
+- 17 Dec 15:09 PKT on 055fc2a: manual daily run passed (backup first, 20 PASS, 0 FAIL).
+- **Not run yet:** pytest on the newest commit, Task
   Scheduler, MCP inside Claude on Windows, a look at the pages in your browser, own-analytics sign-in.
 
 ## Matrix
@@ -60,8 +61,8 @@ column says so.
 | Countries and languages (US, GB, CA, AU, NZ, IE; DE, AT, CH) | yes | — | per-market search runs | — | no |
 | RPM, revenue, demographics of other channels | **no, by design** | — | — | no public source | — |
 | Your own analytics (impressions, CTR) | yes, off | — | Reporting API after sign-in | your sign-in for each channel | no |
-| Daily run with retries | yes | — | yes | — | **no** |
-| Task Scheduler | yes | — | yes | after the manual daily run passes | **no** |
+| Daily run with retries | yes | — | yes | — | yes: manual run 17 Dec on 055fc2a (retries not exercised) |
+| Task Scheduler | yes | — | yes | your yes (manual run has passed) | **no** |
 | Backup, restore-test, migration with backup first | yes | — | before every migration | — | yes (to `c2e4a6b8d0f1`) |
 | User-data export/import v2: briefs, keyword evidence, opportunities (16 Dec) | yes | — | `backup` writes an export | — | no |
 | Dashboard pages | yes (24 pages) | — | — | — | status codes only on the copy, via `validate.ps1`; no browser look yet |

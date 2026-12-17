@@ -39,7 +39,7 @@ Every row below counts once. No weights, no estimates.
 | 9 | Competitor notes, tags, profile, history (P3) | notes, profile, classification history (existing), your tags per group with filter, logged in history, exported; owned channels refused | BUILT | your use on real competitors |
 | 10 | "Competitor not covering a topic is not proof of demand" (P3) | opportunity support label returns "hypothesis" for coverage-only evidence; since the Bug A fix, evidence must resolve to stored records of the group, or it counts for nothing | BUILT | — |
 | 11 | Keyword workspace: seeds, related, long-tail, clusters, intent, saved lists, compare lists (P4) | keyword lists (milestone 1): kinds, cluster, intent, compare, CLI, page, MCP read | BUILT | — |
-| 12 | Keyword search results per market, dated (P4) | YouTube search runs per market | VERIFIED (Day 1 only) | Day 2 |
+| 12 | Keyword search results per market, dated (P4) | YouTube search runs per market | VERIFIED on your PC | Day 1 15 Dec; Day 2 passed 17 Dec 11:57 PKT on db0e47a (24 passed, 0 failed, 46 units). Query #1 has dated results from 2 separate runs, but its second run was 16 Dec 16:18 PKT in an earlier Day 2 try; on 17 Dec no query was due, so no search ran that day |
 | 13 | Markets US, UK, CA, AU, NZ, IE, DE, AT, CH (P4) | market list | BUILT | — |
 | 14 | Search volume, difficulty (P4) | not built; you may record what a tool showed, with source | EXTERNAL | Google Ads API Basic |
 | 15 | Trends with evidence (P4) | manual Trends readings with source | MANUAL | Trends API alpha |
@@ -53,10 +53,10 @@ Every row below counts once. No weights, no estimates.
 | 23 | Saved research: review, approve/reject, mark titles used, feedback, published-video link, export (P7) | milestone 1 per-title review (owner only) + export v3 | BUILT | — |
 | 24 | Own analytics via OAuth, DPAPI, off by default (P8) | Reporting API behind flag, DPAPI fail-closed | BUILT | your sign-in per channel |
 | 25 | One owner setup guide for the three channels (P8) | `OWN_ANALYTICS_SETUP.md`: one staged list for all three channels, each step marked by kind (database write, your browser, your configuration, sign-in, quota) | BUILT | you follow it |
-| 26 | Daily automation with retries (P9) | `run_daily`, retries 13:30 / 19:00 | BUILT | your manual daily run |
+| 26 | Daily automation with retries (P9) | `run_daily`, retries 13:30 / 19:00 | VERIFIED on your PC (manual run; retries not exercised) | 055fc2a, 17 Dec 15:09 PKT: backup yti-20261217-150953.db first, daily run #4 succeeded, 20 PASS, 0 FAIL; the Day 2 daily job on db0e47a also succeeded. Unattended runs need Task Scheduler (row 29) |
 | 27 | Job statuses success / partial / failed / skipped (P9) | succeeded / partial / failed / skipped (skipped runs recorded with the reason, never counted toward the 3-a-day limit) | BUILT | your manual daily run |
-| 28 | Daily report (P9) | "Daily run report" with all 12 sections, saved with each run, shown on Research Reports; next actions only from failures and missing evidence | BUILT | your manual daily run |
-| 29 | Task Scheduler commands only, never registered by Claude (P9) | `register_task.ps1` | OWNER | after manual daily run passes |
+| 28 | Daily report (P9) | "Daily run report" with all 12 sections, saved with each run, shown on Research Reports; next actions only from failures and missing evidence | VERIFIED on your PC (built and compared; content not yet read by you) | Day 2 on db0e47a: report #10 built 17 Dec 11:57 PKT and says what changed since Day 1 |
+| 29 | Task Scheduler commands only, never registered by Claude (P9) | `register_task.ps1` | OWNER | manual daily run passed 17 Dec 15:10 PKT, so it is now unblocked; registering waits for your separate yes |
 | 30 | Dashboard pages, empty states, help per page (P10) | 26 pages with help (topic comparison added 16 Dec) | BUILT | browser look on your PC |
 | 31 | Functional browser tests (P10) | status-code checks; optional Playwright test file; the cloud cannot download a browser (tried 17 Dec: Playwright download refused, no browser package) | PARTIAL | your browser look on Windows, `docs/BROWSER_CHECKLIST.md` |
 | 32 | Security: no keys/tokens exposed, MCP writes off by default, raw figures refused (P11) | `_writes_allowed`, `raw_figures`, redaction in logs | BUILT | — |
@@ -80,6 +80,18 @@ Every row below counts once. No weights, no estimates.
 | 52 | AI cost control and token use (17 Dec engineering directive) | `services/ai_finops.py`: no model call outside the assistant (tested on 14 pages), model tiers with Sonnet 5.5 as the default for briefs and step-down to Haiku 5.5 when the budget is short, Opus only when you allow it; input limit with fixed trimming order; worst-case reservations under a file lock, concurrency limit, stale-hold expiry, error breaker; brief cache with versioned key, 72 h life and single-flight; cache and token use recorded with a price version; MCP answers measured and capped at 120 KB; free benchmark `scripts/ai_benchmark.py` on a copy of the database; `docs/AI_COST_CONTROL.md` | BUILT | fake-client and fixture tests only; real token use, pass rate and timing need your key and briefs; benchmark on your own data |
 | 39 | Local LLM (section 17) | exists, off | DEFERRED | — |
 | 40 | RPM, revenue, demographics of other channels | refused, no public source | DEFERRED | — |
+
+## Counts after your Day 2 and manual daily run (17 Dec)
+Your evidence, each tied to the commit it ran on: Day 2 live check on db0e47a (17 Dec 11:57 PKT, 24 passed,
+0 failed), `-SkipTests -LiveCheck` and `-SkipTests -DailyRun` on 055fc2a (17 Dec 15:05 and 15:09 PKT, 18 and
+20 PASS, 0 FAIL, database SHA-256 unchanged by the read-only stages). Rows 26 and 28 became VERIFIED; row 12
+lost "(Day 1 only)". VERIFIED 7, BUILT 35, MANUAL 2, PARTIAL 1, EXTERNAL 2, OWNER 3, DEFERRED 2. Total 52.
+
+- Built share = (7 + 35 + 2 + 0.5) ÷ 50 = 89% (unchanged; this was built already).
+- Automated validation: 44 of 50 rows (88%).
+- Live share = 7 ÷ 48 = 15%.
+- Business vision: unchanged at 15%. Day 2 discovery had no query due, so "daily discovery" stays at Day 1
+  only, and the daily run is not unattended until Task Scheduler is registered.
 
 ## Counts after AI cost control (17 Dec)
 Row 52 added, BUILT (fake-client and fixture tests only). VERIFIED 5, BUILT 37, MANUAL 2, PARTIAL 1,

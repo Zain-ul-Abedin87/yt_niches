@@ -6,7 +6,10 @@ Updated 17 Dec 2026, branch `claude/phase-a`. Only issues that are real and stil
 |---|---|---|---|
 | 1 | No browser in the cloud | pages are checked by status code and content only; nobody has looked at them in a browser since Phase 3 | your look on Windows |
 | 3 | AI assistant never called the real Claude API | tested only with a fake client; first real call happens when you add your key and turn it on (docs/AI_ASSISTANT.md) | your key and decision |
-| 2 | Day 2 live check not passed yet | your first Day 2 run (16 Dec 23:23) failed 2 of its checks because of the check's own timing, not your data (see below); discovery and reports are proven on Day 1 only | your `-LiveCheck` on the fixed commit, after 00:00 on 17 Dec |
+
+Closed 17 Dec: Day 2 live check passed on your PC (db0e47a, 17 Dec 11:57 PKT, 24 passed, 0 failed), and the first
+manual daily run passed (055fc2a, 17 Dec 15:09 PKT, backup first). Day 2's "query ran again" check counts a run
+from 16 Dec 16:18 PKT in an earlier try; no query was due on 17 Dec.
 
 Closed in milestone 2 (mocked tests only): emerging-channel categories, provider last-verified call and data
 kind, "skipped" daily runs and the daily run report, competitor tags.
