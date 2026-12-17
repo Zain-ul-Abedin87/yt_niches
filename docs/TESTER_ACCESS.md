@@ -46,6 +46,14 @@ $env:YTI_DATABASE_URL="sqlite:///data/tester.db"
 .\.venv\Scripts\python.exe -m backend.app.cli init-db
 .\.venv\Scripts\python.exe -m backend.app.cli serve --port 8001
 ```
+For team UAT you can instead fill a new file with made-up demo data (invented UCdemo channels, both groups):
+```
+.\.venv\Scripts\python.exe -m backend.tests.demo_data data\uat_demo.db
+$env:YTI_DATABASE_URL="sqlite:///data/uat_demo.db"
+.\.venv\Scripts\python.exe -m backend.app.cli serve --port 8001
+```
+The tester guide to send testers is in `docs/FINAL_RELEASE_REPORT_2026-12-17.md` section 8.
+
 Add to it only what you're happy to show (a saved search or two run there costs quota as usual). Your usual
 dashboard on port 8000 keeps using `data\yti.db` and is never reachable through the tunnel's tester mode.
 

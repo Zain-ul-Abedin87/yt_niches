@@ -474,6 +474,7 @@ def list_emerging(
     limit: int | None = None, offset: int = 0, videos_min: int | None = None, videos_max: int | None = None,
     hidden_subscribers: str | None = None, sort: str = "found", language: str | None = None,
     created_on_or_before: date | None = None, candidate_subniche: str | None = None,
+    views_min: int | None = None, views_max: int | None = None,
 ) -> list[EmergingView]:
     """Channels that came from discovery. Filters use values the user picks; no thresholds of our own.
     Order: newest discovery first (our own record), then title.
@@ -487,6 +488,7 @@ def list_emerging(
     subscriber range is set (they can't be compared, and are never treated as 0); "exclude" leaves them out;
     "only" shows just them. None: the old rule (a subscriber range leaves them out, no range keeps them).
     videos_min/max: the user's own range, compared with the latest raw videoCount (unknown never matches).
+    views_min/max: the same for the channel's latest raw total viewCount (unknown never matches).
     language: the relevanceLanguage the owner set on the search that found the channel (e.g. "de"). It says
     which language the search asked for, not the channel's language, which YouTube does not report.
     created_on_or_before: with created_on_or_after, YouTube's own channel creation date range.
@@ -571,6 +573,11 @@ def list_emerging(
             vc = latest.video_count if latest is not None else None
             if vc is None or (videos_min is not None and vc < videos_min) or (
                     videos_max is not None and vc > videos_max):
+                continue
+        if views_min is not None or views_max is not None:
+            tv = latest.view_count if latest is not None else None
+            if tv is None or (views_min is not None and tv < views_min) or (
+                    views_max is not None and tv > views_max):
                 continue
         if history == "none" and obs or history == "single" and len(obs) != 1 or history == "multiple" and len(obs) < 2:
             continue

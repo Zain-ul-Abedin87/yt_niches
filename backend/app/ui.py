@@ -683,7 +683,7 @@ def emerging(request: Request, niche: str = "", status: str = "", created_after:
              subs_min: str = "", subs_max: str = "", history: str = "", page: int = 1,
              videos_min: str = "", videos_max: str = "", hidden: str = "", sort: str = "",
              language: str = "", created_before: str = "", cat_found: str = "", cat_created: str = "",
-             cat_small: str = "", cat_active: str = "",
+             cat_small: str = "", cat_active: str = "", views_min: str = "", views_max: str = "",
              session: Session = Depends(get_session)):
     grp = _scope(request, session)
     per_page = 50
@@ -691,6 +691,7 @@ def emerging(request: Request, niche: str = "", status: str = "", created_after:
     filter_errors = []
     smin, smax = _range(subs_min, subs_max, "Subscribers", filter_errors)
     vmin, vmax = _range(videos_min, videos_max, "Videos", filter_errors)
+    tvmin, tvmax = _range(views_min, views_max, "Total views", filter_errors)
     if hidden not in HIDDEN_CHOICES:
         hidden = ""
     if sort not in EMERGING_SORTS:
@@ -707,7 +708,7 @@ def emerging(request: Request, niche: str = "", status: str = "", created_after:
                           subscribers_min=smin, subscribers_max=smax, history=history or None,
                           videos_min=vmin, videos_max=vmax, hidden_subscribers=hidden or None, sort=sort or "found",
                           language=language.strip() or None, created_on_or_before=_date(created_before),
-                          limit=per_page + 1, offset=(page - 1) * per_page)
+                          views_min=tvmin, views_max=tvmax, limit=per_page + 1, offset=(page - 1) * per_page)
     has_more = len(views) > per_page
     views = views[:per_page]
     n_tracked = len(session.scalars(select(Channel.id).where(
@@ -740,7 +741,8 @@ def emerging(request: Request, niche: str = "", status: str = "", created_after:
         "found_before": found_before, "subs_min": subs_min, "subs_max": subs_max, "history": history,
         "videos_min": videos_min, "videos_max": videos_max, "hidden": hidden, "sort": sort,
         "language": language, "created_before": created_before, "cat_found": cat_found,
-        "cat_created": cat_created, "cat_small": cat_small, "cat_active": cat_active},
+        "cat_created": cat_created, "cat_small": cat_small, "cat_active": cat_active,
+        "views_min": views_min, "views_max": views_max},
         "categories": categories, "windows_set": windows.any_set(),
         "filter_errors": filter_errors, "sorts": EMERGING_SORTS, "hidden_choices": HIDDEN_CHOICES,
         "page": page, "has_more": has_more, "page_url": lambda n: "/emerging?" + urlencode(

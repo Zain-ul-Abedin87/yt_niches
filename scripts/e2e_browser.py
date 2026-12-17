@@ -1,0 +1,545 @@
+"""Real-browser end-to-end check of the dashboard (Playwright + Chromium), for your Windows PC.
+
+    .venv\\Scripts\\python scripts\\e2e_browser.py              (headless)
+    .venv\\Scripts\\python scripts\\e2e_browser.py --headed     (watch it click)
+
+What it does, in order:
+1. Makes a NEW demo database (invented channels, UCdemo... IDs) in a new folder under data\\e2e\\. It never
+   opens data\\yti.db and refuses to run if the demo file already exists.
+2. Starts the dashboard on a free 127.0.0.1 port with that database, no YouTube API key and AI switched
+   off, so no quota is used and no AI call can be made.
+3. Drives a real Chromium: every menu page at desktop and phone width, detail pages, every Discover
+   Channels filter alone and combined, bad ranges, sorting, paging, Clear, research-group switching and
+   isolation, the AI Research Assistant brief in rules mode, a saved keyword list (persistence and a
+   double-click), and tester mode (password, look-only, closed pages).
+4. Records console errors, page errors, failed requests, HTTP errors and any request that leaves this
+   computer, and takes a screenshot of each step.
+5. Writes report.md, results.json and screenshots\\ to that folder, and stops the dashboard.
+
+Exit code 0 only if every check passed. Needs: pip install -r requirements-dev.txt and
+python -m playwright install chromium (one download of Chromium, about 150 MB).
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import socket
+import sqlite3
+import subprocess
+import sys
+import time
+import urllib.request
+from datetime import datetime, timezone
+from pathlib import Path
+from urllib.parse import urlsplit
+
+REPO = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(REPO))
+
+TESTER_PW = "e2e-tester-password-123"
+WIDTHS = {"desktop": 1280, "phone": 375}
+
+
+def free_port() -> int:
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+def start_server(db: Path, port: int, log: Path, extra_env: dict | None = None) -> subprocess.Popen:
+    env = {k: v for k, v in os.environ.items() if not k.startswith("YTI_")}  # nothing from your .env
+    env.update({
+        "YTI_DATABASE_URL": f"sqlite:///{db.as_posix()}",
+        "YTI_YOUTUBE_API_KEY": "",
+        "YTI_AI_ASSISTANT_ENABLED": "false",
+        "YTI_AI_PROVIDER": "rules",
+        "YTI_ANTHROPIC_API_KEY": "",
+        "YTI_OWN_ANALYTICS_ENABLED": "false",
+        "PYTHONIOENCODING": "utf-8",
+    })
+    env.update(extra_env or {})
+    out = open(log, "w", encoding="utf-8")
+    p = subprocess.Popen([sys.executable, "-m", "backend.app.cli", "serve", "--port", str(port)], cwd=str(REPO),
+                         env=env, stdout=out, stderr=subprocess.STDOUT)
+    for _ in range(150):
+        try:
+            urllib.request.urlopen(f"http://127.0.0.1:{port}/privacy", timeout=1)
+            return p
+        except Exception:
+            if p.poll() is not None:
+                raise SystemExit(f"The dashboard stopped while starting; see {log}")
+            time.sleep(0.2)
+    p.terminate()
+    raise SystemExit(f"The dashboard did not start in 30 s; see {log}")
+
+
+class Run:
+    def __init__(self, out: Path, base: str):
+        self.out, self.base = out, base
+        self.shots = out / "screenshots"
+        self.shots.mkdir(parents=True, exist_ok=True)
+        self.results: list[dict] = []
+        self.outside: set[str] = set()
+        self.n = 0
+
+    def record(self, area, name, ok, detail="", shot=None):
+        self.results.append({"area": area, "check": name, "result": "PASS" if ok else "FAIL",
+                             "detail": detail, "screenshot": shot})
+        print(f"{'PASS' if ok else 'FAIL'}  {area}: {name}" + (f"  ({detail})" if detail and not ok else ""))
+
+    def shot(self, page, label) -> str:
+        self.n += 1
+        name = f"{self.n:03d}_" + re.sub(r"[^A-Za-z0-9]+", "_", label).strip("_")[:60] + ".png"
+        try:
+            page.screenshot(path=str(self.shots / name), full_page=True)
+        except Exception:
+            return ""
+        return f"screenshots/{name}"
+
+    def watch(self, page):
+        """Collect console errors, page errors, failed requests, HTTP errors and outside requests."""
+        log = {"console": [], "pageerror": [], "failed": [], "http": []}
+        host = urlsplit(self.base).netloc
+
+        def on_request(req):
+            u = urlsplit(req.url)
+            if u.scheme in ("http", "https") and u.netloc != host:
+                self.outside.add(f"{u.scheme}://{u.netloc}")
+
+        page.on("console", lambda m: log["console"].append(m.text) if m.type == "error" else None)
+        page.on("pageerror", lambda e: log["pageerror"].append(str(e)))
+        page.on("requestfailed", lambda r: log["failed"].append(f"{r.url} {r.failure}"))
+        page.on("response", lambda r: log["http"].append(f"{r.status} {r.url}")
+                if r.status >= 400 and urlsplit(r.url).netloc == host else None)
+        page.on("request", on_request)
+        return log
+
+
+def page_problems(page, log, expect_status=200, resp=None) -> list[str]:
+    p = []
+    if resp is not None and resp.status != expect_status:
+        p.append(f"HTTP {resp.status}")
+    if page.locator("h1").count() != 1:
+        p.append(f"{page.locator('h1').count()} h1 headings")
+    over = page.evaluate("document.documentElement.scrollWidth - window.innerWidth")
+    if over > 1:
+        p.append(f"scrolls sideways by {over}px")
+    for k in ("console", "pageerror", "failed", "http"):
+        if log[k]:
+            p.append(f"{k}: {log[k][:2]}")
+            log[k].clear()
+    return p
+
+
+def db_rows(db: Path, sql: str, args=()):
+    with sqlite3.connect(f"file:{db.as_posix()}?mode=ro", uri=True) as c:
+        return c.execute(sql, args).fetchall()
+
+
+def check_pages(run, browser, nav):
+    for mode, width in WIDTHS.items():
+        ctx = browser.new_context(viewport={"width": width, "height": 900})
+        page = ctx.new_page()
+        log = run.watch(page)
+        for href, label in nav:
+            try:
+                t0 = time.time()
+                resp = page.goto(run.base + href, wait_until="load")
+                ms = int((time.time() - t0) * 1000)
+                probs = page_problems(page, log, resp=resp)
+                if mode == "phone" and page.locator("[data-nav-toggle]").count() == 0:
+                    probs.append("no menu button on phone width")
+                run.record("Pages", f"{label} ({href}) at {mode} width", not probs,
+                           "; ".join(probs) or f"{ms} ms", run.shot(page, f"{label}_{mode}"))
+            except Exception as exc:
+                run.record("Pages", f"{label} ({href}) at {mode} width", False, str(exc).splitlines()[0])
+        ctx.close()
+
+
+def check_menu_navigation(run, browser):
+    ctx = browser.new_context(viewport={"width": 375, "height": 800})
+    page = ctx.new_page()
+    log = run.watch(page)
+    page.goto(run.base + "/")
+    try:
+        page.click("[data-nav-toggle]")
+        opened = page.evaluate("document.body.classList.contains('nav-open')")
+        page.get_by_role("link", name="Competitors").first.click()
+        page.wait_for_load_state()
+        ok = opened and page.url.rstrip("/").endswith("/competitors") and not page_problems(page, log)
+        run.record("Navigation", "phone menu opens and a menu link loads its page", ok, page.url,
+                   run.shot(page, "phone_menu_nav"))
+    except Exception as exc:
+        run.record("Navigation", "phone menu opens and a menu link loads its page", False, str(exc).splitlines()[0])
+    try:
+        before = page.evaluate("document.documentElement.dataset.theme")
+        page.click("[data-theme-toggle]")
+        after = page.evaluate("document.documentElement.dataset.theme")
+        page.reload()
+        kept = page.evaluate("document.documentElement.dataset.theme")
+        run.record("Navigation", "theme switch changes and is kept after reload", before != after and kept == after,
+                   f"{before} -> {after}, after reload {kept}")
+    except Exception as exc:
+        run.record("Navigation", "theme switch changes and is kept after reload", False, str(exc).splitlines()[0])
+    ctx.close()
+
+
+def check_detail_pages(run, browser):
+    ctx = browser.new_context(viewport={"width": 1280, "height": 900})
+    page = ctx.new_page()
+    log = run.watch(page)
+    for listing, pattern, label in (("/competitors", r"^/channels/\d+$", "channel page"),
+                                    ("/topics", r"^/topics/\d+$", "topic page"),
+                                    ("/reports", r"^/reports/\d+$", "report page"),
+                                    ("/keywords", r"^/keywords/\d+$", "saved search page"),
+                                    ("/my-channels", r"^/channels/\d+$", "own channel page")):
+        page.goto(run.base + listing)
+        hrefs = [h for h in page.eval_on_selector_all("#content a[href]", "as => as.map(a => a.getAttribute('href'))")
+                 if h and re.match(pattern, h)]
+        if not hrefs:
+            run.record("Detail pages", f"{label} from {listing}", False, "no link found on the list page",
+                       run.shot(page, f"no_{label}"))
+            continue
+        resp = page.goto(run.base + hrefs[0])
+        probs = page_problems(page, log, resp=resp)
+        run.record("Detail pages", f"{label} from {listing} ({hrefs[0]})", not probs, "; ".join(probs),
+                   run.shot(page, label))
+    ctx.close()
+
+
+EMERGING_FILTERS = [
+    ("candidate niche", {"candidate": "{niche}"}),
+    ("status: discovered", {"status": "discovered"}),
+    ("status: reviewed", {"status": "reviewed"}),
+    ("status: tracked", {"status": "tracked"}),
+    ("status: ignored", {"status": "ignored"}),
+    ("subscribers 0 to 1000", {"subs_min": "0", "subs_max": "1000"}),
+    ("subscribers at least 1,000", {"subs_min": "1,000"}),
+    ("subscribers boundary equal min and max", {"subs_min": "500", "subs_max": "500"}),
+    ("videos 1 to 50", {"videos_min": "1", "videos_max": "50"}),
+    ("total channel views 0 to 1,000,000", {"views_min": "0", "views_max": "1,000,000"}),
+    ("hidden subscriber counts only", {"hidden": "only"}),
+    ("hidden subscriber counts left out", {"hidden": "exclude"}),
+    ("channel created after 2024-01-01", {"created_after": "2024-01-01"}),
+    ("channel created before 2030-01-01", {"created_before": "2030-01-01"}),
+    ("uploaded after 2026-01-01", {"uploaded_after": "2026-01-01"}),
+    ("first found from 2026-01-01", {"found_after": "2026-01-01"}),
+    ("country US", {"region": "US"}),
+    ("language en", {"language": "en"}),
+    ("sort by title", {"sort": "title"}),
+    ("sort by created", {"sort": "created"}),
+    ("combined: status discovered + subscribers 0-100000 + sort title",
+     {"status": "discovered", "subs_min": "0", "subs_max": "100000", "sort": "title"}),
+    ("matches nothing (future date)", {"found_after": "2099-01-01"}),
+]
+
+
+def emerging_rows(page) -> list[str]:
+    return page.eval_on_selector_all(
+        "#content table a[href^='/channels/']", "as => as.map(a => a.getAttribute('href'))")
+
+
+def check_filters(run, browser, db):
+    ctx = browser.new_context(viewport={"width": 1280, "height": 900})
+    page = ctx.new_page()
+    log = run.watch(page)
+    owned = {f"/channels/{r[0]}" for r in db_rows(db, "SELECT id FROM channels WHERE is_owned = 1")}
+    niche = (db_rows(db, "SELECT candidate_niche FROM channels WHERE candidate_niche IS NOT NULL AND is_owned = 0 LIMIT 1")
+             or [("",)])[0][0] or ""
+    resp = page.goto(run.base + "/emerging")
+    base_rows = emerging_rows(page)
+    run.record("Filters", "Discover Channels without filters", resp.status == 200 and not page_problems(page, log),
+               f"{len(base_rows)} channel links", run.shot(page, "emerging_all"))
+    run.record("Filters", "your own channels never listed in Discover Channels", not (set(base_rows) & owned),
+               f"{len(set(base_rows) & owned)} owned channel links found")
+    run.record("Filters", "no channel listed twice", len(base_rows) == len(set(base_rows)) or
+               _dupes_are_same_row(page), f"{len(base_rows)} links, {len(set(base_rows))} distinct")
+    for label, params in EMERGING_FILTERS:
+        q = "&".join(f"{k}={v.replace('{niche}', niche)}" for k, v in params.items())
+        try:
+            resp = page.goto(f"{run.base}/emerging?{q}")
+            probs = page_problems(page, log, resp=resp)
+            err = page.locator(".error, .flash.error, [role=alert]").count()
+            rows = emerging_rows(page)
+            if label.startswith("matches nothing"):
+                if rows or page.locator(".empty").count() == 0:
+                    probs.append(f"{len(rows)} rows, empty message shown: {page.locator('.empty').count() > 0}")
+            if set(rows) & owned:
+                probs.append("an owned channel appeared")
+            if err and not label.startswith("matches nothing"):
+                probs.append("filter error shown")
+            run.record("Filters", f"Discover Channels: {label}", not probs,
+                       "; ".join(probs) or f"{len(set(rows))} channels", run.shot(page, f"filter_{label}"))
+        except Exception as exc:
+            run.record("Filters", f"Discover Channels: {label}", False, str(exc).splitlines()[0])
+    for label, q in (("subscribers min above max", "subs_min=5000&subs_max=10"),
+                     ("subscribers not a number", "subs_min=abc"),
+                     ("total views min above max", "views_min=900&views_max=10"),
+                     ("negative category window", "cat_found=-3")):
+        resp = page.goto(f"{run.base}/emerging?{q}")
+        text = page.inner_text("#content")
+        shown = bool(re.search(r"can't|cannot|not a (whole )?number|must|below|above|higher|lower|invalid", text, re.I))
+        run.record("Filters", f"bad input is explained, not crashed: {label}",
+                   resp.status == 200 and shown and not page_problems(page, log), f"HTTP {resp.status}",
+                   run.shot(page, f"bad_{label}"))
+    page.goto(f"{run.base}/emerging?status=discovered&sort=title")
+    clear = page.get_by_role("link", name="Clear")
+    if clear.count():
+        clear.first.click()
+        page.wait_for_load_state()
+        run.record("Filters", "Clear resets every filter", urlsplit(page.url).query == "", page.url,
+                   run.shot(page, "after_clear"))
+    else:
+        run.record("Filters", "Clear resets every filter", False, "no Clear link with filters set")
+    p2 = page.goto(f"{run.base}/emerging?page=2")
+    run.record("Filters", "page 2 loads", p2.status == 200 and not page_problems(page, log),
+               f"{len(emerging_rows(page))} rows")
+    p9 = page.goto(f"{run.base}/emerging?page=999")
+    run.record("Filters", "page past the end shows no rows and no error",
+               p9.status == 200 and not emerging_rows(page) and not page_problems(page, log))
+    ctx.close()
+
+
+def _dupes_are_same_row(page) -> bool:
+    """A channel can be linked twice in one row (name and 'open'); count rows instead of links."""
+    rows = page.eval_on_selector_all(
+        "#content table tbody tr", "trs => trs.map(t => (t.querySelector(\"a[href^='/channels/']\") || {}).href)")
+    rows = [r for r in rows if r]
+    return len(rows) == len(set(rows))
+
+
+def check_groups(run, browser, db):
+    ctx = browser.new_context(viewport={"width": 1280, "height": 900})
+    page = ctx.new_page()
+    log = run.watch(page)
+    gun = {r[0] for r in db_rows(db, "SELECT c.title FROM channels c JOIN channel_group_links gc ON gc.channel_id = c.id "
+                                     "JOIN research_groups g ON g.id = gc.group_id WHERE g.slug = 'firearms-survival'")}
+    tech = {r[0] for r in db_rows(db, "SELECT c.title FROM channels c JOIN channel_group_links gc ON gc.channel_id = c.id "
+                                      "JOIN research_groups g ON g.id = gc.group_id WHERE g.slug = 'technology'")}
+    only_gun, only_tech = gun - tech, tech - gun
+    for slug, other in (("technology", only_gun), ("firearms-survival", only_tech)):
+        page.goto(run.base + "/competitors")
+        page.select_option("#group-select", slug)
+        page.wait_for_load_state()
+        for href in ("/competitors", "/emerging", "/topics", "/reports"):
+            page.goto(run.base + href)
+            text = page.inner_text("#content")
+            leaked = sorted(t for t in other if t and t in text)
+            probs = page_problems(page, log)
+            run.record("Research groups", f"{slug}: {href} shows nothing from the other group",
+                       not leaked and not probs, ("leaked: " + ", ".join(leaked[:3])) if leaked else "; ".join(probs),
+                       run.shot(page, f"group_{slug}_{href}"))
+    page.goto(run.base + "/competitors")
+    page.select_option("#group-select", "all")
+    page.wait_for_load_state()
+    ctx.close()
+
+
+def check_assistant(run, browser):
+    ctx = browser.new_context(viewport={"width": 1280, "height": 900})
+    page = ctx.new_page()
+    log = run.watch(page)
+    page.goto(run.base + "/assistant")
+    box = page.locator("input[name=use_ai]")
+    run.record("AI assistant", "Claude checkbox is off and disabled (paid AI off)",
+               box.count() == 1 and box.is_disabled() and not box.is_checked())
+    for group in ("firearms-survival", "technology"):
+        try:
+            page.goto(run.base + "/assistant")
+            page.select_option("select[name=group]", group)
+            opts = page.eval_on_selector_all(
+                f"select[name=topic] optgroup", "gs => gs.map(g => [g.label, [...g.querySelectorAll('option')].map(o => o.value)])")
+            label = {"firearms-survival": "Firearms", "technology": "Technology"}[group]
+            topics = next((o for lab, o in opts if lab.startswith(label)), [])
+            if not topics:
+                run.record("AI assistant", f"brief for {group}", False, "no topic in this group")
+                continue
+            page.select_option("select[name=topic]", topics[0])
+            page.get_by_role("button", name="Make the brief").click()
+            page.wait_for_load_state()
+            text = page.inner_text("#content")
+            heads = ["Audience problem or interest", "Evidence", "What already covers it", "Angles", "Seven titles",
+                     "Hooks", "Thumbnail concepts", "Limitations", "Next actions"]
+            missing = [h for h in heads if h not in text]
+            n_titles = page.locator("h3:has-text('Seven titles') + ol > li, h3:has-text('Seven titles') + ul > li").count()
+            probs = page_problems(page, log)
+            run.record("AI assistant", f"rules brief for {group} ({topics[0]}) has every section",
+                       not missing and "Made by rules, not AI" in text and not probs,
+                       ("missing: " + ", ".join(missing)) if missing else f"{n_titles} title items; " + "; ".join(probs),
+                       run.shot(page, f"brief_{group}"))
+        except Exception as exc:
+            run.record("AI assistant", f"rules brief for {group}", False, str(exc).splitlines()[0])
+    try:
+        page.goto(run.base + "/assistant")
+        page.select_option("select[name=group]", "technology")
+        opts = page.eval_on_selector_all(
+            "select[name=topic] optgroup", "gs => gs.map(g => [g.label, [...g.querySelectorAll('option')].map(o => o.value)])")
+        gun_topic = next((o[0] for lab, o in opts if lab.startswith("Firearms") and o), None)
+        if gun_topic:
+            page.select_option("select[name=topic]", gun_topic)
+            page.get_by_role("button", name="Make the brief").click()
+            page.wait_for_load_state()
+            text = page.inner_text("#content")
+            run.record("AI assistant", "a firearms topic asked for in the technology group is refused",
+                       "never mixes research groups" in text and "Seven titles" not in text, "",
+                       run.shot(page, "brief_cross_group_refused"))
+    except Exception as exc:
+        run.record("AI assistant", "cross-group brief is refused", False, str(exc).splitlines()[0])
+    ctx.close()
+
+
+def check_saved_and_double_submit(run, browser, db):
+    ctx = browser.new_context(viewport={"width": 1280, "height": 900})
+    page = ctx.new_page()
+    log = run.watch(page)
+    name = f"E2E list {datetime.now():%H%M%S}"
+    try:
+        page.goto(run.base + "/keyword-lists")
+        form = page.locator("form[action='/ui/keyword-lists']")
+        form.locator("input[name=name]").fill(name)
+        btn = form.get_by_role("button", name="Create")
+        btn.dblclick()  # a double click, as an impatient user would
+        page.wait_for_load_state()
+        time.sleep(1)
+        n = db_rows(db, "SELECT COUNT(*) FROM keyword_lists WHERE name = ?", (name,))[0][0]
+        run.record("Saving", "double-clicking Create makes one keyword list, not two", n == 1, f"{n} lists",
+                   run.shot(page, "kwlist_created"))
+        page.reload()
+        run.record("Saving", "the new keyword list is still there after reload", name in page.inner_text("#content")
+                   and not page_problems(page, log))
+        ctx2 = browser.new_context()
+        p2 = ctx2.new_page()
+        p2.goto(run.base + "/keyword-lists")
+        run.record("Saving", "the new keyword list is there in a fresh browser session",
+                   name in p2.inner_text("#content"))
+        ctx2.close()
+    except Exception as exc:
+        run.record("Saving", "keyword list create, reload, double click", False, str(exc).splitlines()[0])
+    ctx.close()
+
+
+def check_tester_mode(run, browser, db, out):
+    port = free_port()
+    srv = start_server(db, port, out / "tester_server.log",
+                       {"YTI_TESTER_PASSWORD": TESTER_PW, "YTI_TESTER_HOSTS": "e2e-tester.example"})
+    base = f"http://127.0.0.1:{port}"
+    fwd = {"X-Forwarded-For": "203.0.113.7"}  # what a tunnel adds; makes the request a tester's
+    try:
+        ctx = browser.new_context(extra_http_headers=fwd)
+        page = ctx.new_page()
+        r = page.goto(base + "/")
+        run.record("Tester mode", "no password: refused with 401", r.status == 401, f"HTTP {r.status}",
+                   run.shot(page, "tester_no_password"))
+        ctx.close()
+        ctx = browser.new_context(extra_http_headers=fwd, http_credentials={"username": "t", "password": "wrong-one-123"})
+        page = ctx.new_page()
+        r = page.goto(base + "/")
+        run.record("Tester mode", "wrong password: refused", r.status == 401, f"HTTP {r.status}")
+        ctx.close()
+        ctx = browser.new_context(extra_http_headers=fwd, http_credentials={"username": "t", "password": TESTER_PW})
+        page = ctx.new_page()
+        r = page.goto(base + "/privacy")
+        run.record("Tester mode", "right password: the privacy page opens", r.status == 200, f"HTTP {r.status}",
+                   run.shot(page, "tester_privacy"))
+        for path in ("/settings", "/automation", "/api/channels", "/docs", "/openapi.json"):
+            r = page.goto(base + path)
+            run.record("Tester mode", f"closed to testers: {path}", r.status in (403, 404), f"HTTP {r.status}")
+        page.goto(base + "/privacy")
+        txt = page.content()
+        run.record("Tester mode", "database path is not shown to testers", db.name not in txt)
+        resp = page.request.post(base + "/ui/keyword-lists", form={"name": "tester was here"})
+        n = db_rows(db, "SELECT COUNT(*) FROM keyword_lists WHERE name = 'tester was here'")[0][0]
+        run.record("Tester mode", "a tester can't save anything", resp.status == 403 and n == 0,
+                   f"HTTP {resp.status}, rows {n}")
+        ctx.close()
+    finally:
+        srv.terminate()
+        srv.wait(10)
+
+
+def write_report(run, out: Path, started: str, commit: str):
+    res = run.results
+    passed = sum(r["result"] == "PASS" for r in res)
+    (out / "results.json").write_text(json.dumps({"commit": commit, "started": started, "passed": passed,
+                                                  "failed": len(res) - passed, "outside_requests": sorted(run.outside),
+                                                  "results": res}, indent=2), encoding="utf-8")
+    lines = [f"# Browser end-to-end check", "", f"- Commit: {commit}", f"- Started: {started}",
+             f"- Browser: Chromium (Playwright), real pages on a demo database, no YouTube key, AI off",
+             f"- Result: {passed} passed, {len(res) - passed} failed",
+             f"- Requests that left this computer: {', '.join(sorted(run.outside)) or 'none'}", "",
+             "| Area | Check | Result | Detail | Screenshot |", "|---|---|---|---|---|"]
+    for r in res:
+        d = (r["detail"] or "").replace("|", "/")[:200]
+        s = f"[png]({r['screenshot']})" if r.get("screenshot") else ""
+        lines.append(f"| {r['area']} | {r['check']} | {r['result']} | {d} | {s} |")
+    lines += ["", "Not covered here (no such feature): user accounts, sessions, session expiry and cross-user",
+              "access. The app has one owner; tester mode is a shared password for a look-only copy."]
+    (out / "report.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return passed, len(res) - passed
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--headed", action="store_true", help="show the browser window")
+    ap.add_argument("--out", help="folder for the report (default data\\e2e\\<date-time>)")
+    a = ap.parse_args()
+    try:
+        from playwright.sync_api import sync_playwright
+    except ImportError:
+        raise SystemExit("Playwright isn't installed: .venv\\Scripts\\pip install -r requirements-dev.txt")
+    started = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
+    out = Path(a.out) if a.out else REPO / "data" / "e2e" / datetime.now().strftime("%Y%m%d-%H%M%S")
+    out.mkdir(parents=True, exist_ok=False)
+    db = out / "e2e_demo.db"
+    from backend.app.config import Settings
+    personal = (REPO / Settings.model_fields["database_url"].default[len("sqlite:///"):]).resolve()
+    if db.resolve() == personal:
+        raise SystemExit("Refusing: that is your own database.")
+    from backend.tests.demo_data import make_demo_db
+    make_demo_db(db)
+    try:
+        commit = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=REPO, capture_output=True,
+                                text=True).stdout.strip() or "unknown"
+    except OSError:
+        commit = "unknown"
+    from backend.app.ui import NAV
+    port = free_port()
+    srv = start_server(db, port, out / "server.log")
+    run = Run(out, f"http://127.0.0.1:{port}")
+    try:
+        with sync_playwright() as p:
+            try:
+                browser = p.chromium.launch(headless=not a.headed)
+            except Exception as exc:
+                raise SystemExit("Chromium for Playwright isn't installed. Run: .venv\\Scripts\\python -m playwright "
+                                 f"install chromium\n({str(exc).splitlines()[0]})")
+            steps = [("pages", lambda: check_pages(run, browser, NAV)),
+                     ("navigation", lambda: check_menu_navigation(run, browser)),
+                     ("detail pages", lambda: check_detail_pages(run, browser)),
+                     ("filters", lambda: check_filters(run, browser, db)),
+                     ("groups", lambda: check_groups(run, browser, db)),
+                     ("assistant", lambda: check_assistant(run, browser)),
+                     ("saving", lambda: check_saved_and_double_submit(run, browser, db)),
+                     ("tester mode", lambda: check_tester_mode(run, browser, db, out))]
+            for name, step in steps:
+                try:
+                    step()
+                except Exception as exc:  # one broken step must not hide the others
+                    run.record(name, "step ran to the end", False, f"{type(exc).__name__}: {exc}".splitlines()[0])
+            browser.close()
+    finally:
+        srv.terminate()
+        try:
+            srv.wait(10)
+        except subprocess.TimeoutExpired:
+            srv.kill()
+    run.record("Privacy", "no request left this computer", not run.outside, ", ".join(sorted(run.outside)))
+    passed, failed = write_report(run, out, started, commit)
+    print(f"\n{passed} passed, {failed} failed. Report: {out / 'report.md'}")
+    return 0 if failed == 0 else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

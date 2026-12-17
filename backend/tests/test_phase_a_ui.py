@@ -297,3 +297,35 @@ def test_demo_data_crawl_keeps_groups_apart_and_owned_channels_owned(tc, session
         body = tc.get(href + "?group=all").text.split('<main class="content"')[1]
         for c in d["owned"].values():
             assert link(c) not in body, (href, c.title)
+
+
+# ---- 17 Dec filter audit: total channel views range ------------------------------------
+def _set_views(session, ch, n):
+    ch.snapshots[-1].view_count = n
+    session.commit()
+
+
+def test_total_views_range_uses_the_latest_raw_view_count(session, emerging_set):
+    _set_views(session, emerging_set["small"], 5_000)
+    _set_views(session, emerging_set["mid"], 2_000_000)
+    _set_views(session, emerging_set["big"], 90_000_000)
+    _set_views(session, emerging_set["hidden"], 40_000)  # a hidden subscriber count doesn't hide the views
+    assert set(_titles(list_emerging(session, views_min=10_000, views_max=5_000_000))) == {"Bravo Mid", "Delta Hidden"}
+    assert _titles(list_emerging(session, views_max=5_000)) == ["Alpha Small"]  # the bounds are inclusive
+    assert _titles(list_emerging(session, views_min=90_000_000)) == ["Charlie Big"]
+    # a channel never collected has no view count: it never matches a range and isn't treated as 0
+    assert "Echo Unseen" not in _titles(list_emerging(session, views_min=0))
+    assert len(list_emerging(session)) == 5  # no range: nothing left out
+
+
+def test_total_views_range_on_the_page(tc, session, emerging_set):
+    _set_views(session, emerging_set["big"], 90_000_000)
+    page = tc.get("/emerging?views_min=1,000,000").text
+    assert "Charlie Big" in page and "Bravo Mid" not in page
+    assert 'name="views_min"' in page and 'name="views_max"' in page
+    page = tc.get("/emerging?views_min=900&views_max=10").text  # from above to: said, and not applied
+    assert "Total views: &#39;from&#39; (900) is above &#39;to&#39; (10)" in page and "Charlie Big" in page
+    page = tc.get("/emerging?views_min=-5").text
+    assert "Total views from can&#39;t be below 0" in page
+    page = tc.get("/emerging?views_max=lots").text
+    assert "Total views to must be a whole number" in page
