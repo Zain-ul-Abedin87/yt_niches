@@ -360,3 +360,20 @@ def test_cli_groups_preview_writes_nothing(session, client, fake, capsys):
     assert not session.scalars(select(ChannelGroupLink).where(ChannelGroupLink.channel_id == fut.id)).all()
     assert cli.main(["groups", "list"]) == 0
     assert "technology" in capsys.readouterr().out
+
+
+def test_14b_similar_wording_counts_and_stays_in_group(session, client, fake):
+    w = _owned(session, client, fake)
+    spz, _, fut = w
+    session.add(Video(youtube_video_id="SSSSSSSSSS2", channel_id=spz.id, title="Henry lever-action rifle first shots"))
+    session.add(Video(youtube_video_id="FFFFFFFFFF2", channel_id=fut.id, title="Lever action rifle phone mount"))
+    session.commit()
+    fs = G.get_group(session, "firearms-survival")
+    create_topic(session, "Lever rifles", query_text="lever action rifles", group="firearms-survival")
+    session.commit()
+    row = dict((t.title, rows) for t, rows in gaps_overview(session, fs))["Lever rifles"][0]
+    titles = [v.title for v, _ in row.related_uploads] + [v.title for v in row.your_uploads]
+    assert "Henry lever-action rifle first shots" in titles
+    # a technology upload never counts for a firearms topic, even with similar wording
+    assert "Lever action rifle phone mount" not in titles
+    assert row.gap is False and "doesn't prove" not in row.reason

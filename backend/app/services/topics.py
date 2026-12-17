@@ -177,8 +177,32 @@ def own_uploads_matching(session: Session, text: str, limit: int = 20, *, group=
         .order_by(Video.published_at.desc()).limit(limit)))
 
 
+def own_uploads_related(session: Session, text: str, *, group=None, require_group: bool = False,
+                        exclude_ids=(), limit: int = 10, scan: int = 2000) -> list[tuple[Video, str]]:
+    """Your own uploads (in the group) whose wording is close to or partly matches `text`, though they may not
+    contain every word: e.g. "Reviewing the Glock19" for "glock 19 review". Query-time only; nothing is stored.
+    Returns (video, band) with band "close" or "partial", close ones first, newest first within a band."""
+    from . import groups as G
+    from .text_match import match_band, terms
+    if not terms(text) or (group is None and require_group):
+        return []
+    owned = Channel.is_owned.is_(True) if group is None else G.in_group(group, ("owned",))
+    skip = set(exclude_ids)
+    found = {"close": [], "partial": []}
+    for v in session.scalars(select(Video).join(Channel, Video.channel_id == Channel.id).where(owned)
+                             .order_by(Video.published_at.desc()).limit(scan)):
+        if v.id in skip:
+            continue
+        band = match_band(text, f"{v.title or ''} {v.description or ''}") or match_band(text, v.title)
+        if band:
+            found[band].append(v)
+    return ([(v, "close") for v in found["close"]] + [(v, "partial") for v in found["partial"]])[:limit]
+
+
 GAP_LIMITATIONS = (
-    "Plain word match on stored titles and descriptions only; no search volume, demand or growth figure exists.",
+    "Word match on stored titles and descriptions only (every word, then close or partial wording); no search "
+    "volume, demand or growth figure exists.",
+    "\"No match found\" doesn't prove the topic is uncovered: an upload may cover it in other words.",
     "Only your channels linked to this topic's research group are checked.",
     "Stored YouTube data is deleted after 30 days, so older uploads may be missing.",
 )
@@ -193,6 +217,12 @@ class SearchCoverage:
     checked: bool = True          # False when the topic has no research group to compare against
     reason: str = ""
     run_at: object | None = None  # when the search last ran (the evidence date)
+    related_uploads: list = field(default_factory=list)  # (Video, "close"|"partial") without every word
+
+    @property
+    def gap(self) -> bool:
+        """True only when no upload has every word AND none has close or partial wording."""
+        return self.checked and not self.your_uploads and not self.related_uploads
 
     @property
     def search_url(self) -> str:
@@ -204,12 +234,17 @@ class SearchCoverage:
         return GAP_LIMITATIONS
 
 
-def _coverage_reason(group, uploads, checked: bool) -> str:
+def _coverage_reason(group, uploads, checked: bool, related=()) -> str:
     if not checked:
         return "Topic isn't linked to a research group, so no uploads were compared."
     if uploads:
         return f"{len(uploads)} of your {group.name} uploads contain every word of this search."
-    return f"None of your stored {group.name} uploads contain every word of this search."
+    if related:
+        close = sum(1 for _, b in related if b == "close")
+        return (f"No {group.name} upload has every word, but {len(related)} use similar wording"
+                f" ({close} close, {len(related) - close} partial). Check them before treating this as a gap.")
+    return (f"No match found: none of your stored {group.name} uploads have these words or similar wording. "
+            "This doesn't prove it's uncovered; an upload may use other words.")
 
 
 def topic_group(session: Session, topic: ResearchTopic):
@@ -231,8 +266,10 @@ def topic_coverage(session: Session, topic: ResearchTopic, results_per_search: i
         if res is not None:
             res.rows = [r for r in res.rows if not (r.channel and G.is_owners_channel(r.channel))][:results_per_search]
         uploads = own_uploads_matching(session, q.query_text, group=grp, require_group=True)
-        out.append(SearchCoverage(q, res, uploads, grp, grp is not None, _coverage_reason(grp, uploads, grp is not None),
-                                  q.last_run_at))
+        rel = own_uploads_related(session, q.query_text, group=grp, require_group=True,
+                                  exclude_ids=[v.id for v in uploads]) if not uploads else []
+        out.append(SearchCoverage(q, res, uploads, grp, grp is not None,
+                                  _coverage_reason(grp, uploads, grp is not None, rel), q.last_run_at, rel))
     return out
 
 
@@ -248,8 +285,9 @@ def gaps_overview(session: Session, group=None) -> list[tuple[ResearchTopic, lis
         rows = []
         for q in topic_searches(session, t):
             up = own_uploads_matching(session, q.query_text, limit=3, group=grp, require_group=True)
-            rows.append(SearchCoverage(q, None, up, grp, grp is not None, _coverage_reason(grp, up, grp is not None),
-                                       q.last_run_at))
+            rel = own_uploads_related(session, q.query_text, group=grp, require_group=True, limit=3) if not up else []
+            rows.append(SearchCoverage(q, None, up, grp, grp is not None,
+                                       _coverage_reason(grp, up, grp is not None, rel), q.last_run_at, rel))
         out.append((t, rows))
     return out
 
@@ -278,7 +316,9 @@ def compare_topics(session: Session, a_id: int, b_id: int) -> dict:
         for cov in topic_coverage(session, t):
             searches.append({"query": cov.query.query_text, "last_run_at": cov.run_at, "search_url": cov.search_url,
                              "your_uploads_with_its_words": [v.title for v in cov.your_uploads],
-                             "gap": cov.checked and not cov.your_uploads})
+                             "your_uploads_with_similar_wording": [{"title": v.title, "match": b}
+                                                                   for v, b in cov.related_uploads],
+                             "gap": cov.gap})
             res = latest_run_results(session, cov.query.id)
             for r in (res.rows if res else []):
                 if r.channel is not None:
@@ -302,6 +342,6 @@ def compare_topics(session: Session, a_id: int, b_id: int) -> dict:
             "limitations": ["Stored records only; nothing here is counted, scored or ranked, and no demand or "
                             "growth figure is implied.",
                             "'gap' means none of your stored uploads in this group contain every word of the "
-                            "search; an upload may cover it in other words.",
+                            "search or use close or partial wording; an upload may still cover it in other words.",
                             "Channels in both results come from each search's latest stored run; a newer search "
                             "may show different channels."]}

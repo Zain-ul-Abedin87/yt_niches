@@ -317,9 +317,12 @@ def topic_gaps(group: str = Query(..., description="research group slug; gaps ar
     return {"group": grp.slug, "topics": [{
         "topic": ser.topic(t),
         "searches": [{"query_id": r.query.id, "query": r.query.query_text, "search_url": r.search_url,
-                      "checked": r.checked, "gap": r.checked and not r.your_uploads, "reason": r.reason,
+                      "checked": r.checked, "gap": r.gap, "reason": r.reason,
                       "your_uploads": [{"youtube_video_id": v.youtube_video_id, "title": v.title}
-                                       for v in r.your_uploads]} for r in rows]}
+                                       for v in r.your_uploads],
+                      "your_uploads_with_similar_wording": [{"youtube_video_id": v.youtube_video_id,
+                                                             "title": v.title, "match": b}
+                                                            for v, b in r.related_uploads]} for r in rows]}
         for t, rows in gaps_overview(session, grp)]}
 
 

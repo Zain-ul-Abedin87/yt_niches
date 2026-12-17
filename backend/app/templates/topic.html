@@ -28,9 +28,9 @@
 <p class="muted">Searched {{ dt(cv.results.observed_at) }} UTC.</p>
 {% else %}<p class="muted">No stored results. Run the search (results older than 30 days are deleted).</p>{% endif %}</div>
 <div><h4>Your stored uploads containing every word of "{{ q.query_text }}"</h4>
-{% if cv.your_uploads %}<ul>{% for v in cv.your_uploads %}<li><a href="https://www.youtube.com/watch?v={{ v.youtube_video_id }}" rel="noopener">{{ v.title }}</a> <span class="muted">· {{ v.channel.title }} · {{ dt(v.published_at) }}</span></li>{% endfor %}</ul>
-{% else %}<p><strong>None of your stored uploads contain all of these words.</strong></p>{% endif %}
-<p class="muted">A plain word match on titles and descriptions of your channels' uploads that this tool has stored (the last 30 days of collection). It doesn't judge what a video is about.</p></div>
+{% if cv.your_uploads %}<ul>{% for v in cv.your_uploads %}<li><a href="https://www.youtube.com/watch?v={{ v.youtube_video_id }}" rel="noopener">{{ v.title }}</a> <span class="muted">· {{ v.channel.title }} · {{ dt(v.published_at) }}</span></li>{% endfor %}</ul>{% elif cv.related_uploads %}<p class="muted">Your uploads with similar wording:</p><ul>{% for v, b in cv.related_uploads %}<li><a href="https://www.youtube.com/watch?v={{ v.youtube_video_id }}" rel="noopener">{{ v.title }}</a> <span class="badge muted">{{ b }} wording</span> <span class="muted">· {{ dt(v.published_at) }}</span></li>{% endfor %}</ul>
+{% else %}<p><strong>No match found: none of your stored uploads have these words or similar wording.</strong> That doesn't prove it's uncovered.</p>{% endif %}
+<p class="muted">A word match (every word, then close or partial wording) on titles and descriptions of your channels' uploads that this tool has stored (the last 30 days of collection). It doesn't judge what a video is about.</p></div>
 </div></div>
 {% else %}{{ empty("No searches yet.", "Add one above.") }}{% endfor %}
 

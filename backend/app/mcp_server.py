@@ -498,8 +498,11 @@ def get_content_gaps(group: str) -> dict:
         for t, rows in gaps_overview(s, grp):
             items.append({"topic_id": t.id, "topic": t.title, "group": grp.slug, "searches": [
                 {"query": r.query.query_text, "region": r.query.region_code, "searched_at": _iso(r.run_at),
-                 "search_url": r.search_url, "checked": r.checked, "gap": r.checked and not r.your_uploads,
+                 "search_url": r.search_url, "checked": r.checked, "gap": r.gap,
                  "reason": r.reason,
+                 "your_uploads_with_similar_wording": [{"title": v.title, "match": b,
+                                                        "url": f"https://www.youtube.com/watch?v={v.youtube_video_id}"}
+                                                       for v, b in r.related_uploads],
                  "your_matching_uploads": [{"video_id": v.youtube_video_id, "title": v.title,
                                             "url": f"https://www.youtube.com/watch?v={v.youtube_video_id}",
                                             "published_at": _iso(v.published_at)} for v in r.your_uploads]}

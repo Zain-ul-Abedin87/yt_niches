@@ -316,10 +316,12 @@ def test_topic_searches_evidence_and_coverage(tc, fake, session):
     # coverage: plain word match on the owned channel's stored uploads
     page = tc.get(f"/topics/{t.id}").text
     assert "My Lever Action review" in page
-    assert "None of your stored uploads contain all of these words" in page  # "henry rifle"
+    # "henry rifle": no upload has these words or similar wording, and the page says that proves nothing
+    assert "No match found: none of your stored uploads have these words or similar wording" in page
+    assert "doesn't prove it's uncovered" in page
     assert "Video AAAAAAAAAA1" in page  # the other channel's result, in API order
     gaps = tc.get("/topics/gaps").text
-    assert "My Lever Action review" in gaps and "henry rifle" in gaps and "<strong>none</strong>" in gaps
+    assert "My Lever Action review" in gaps and "henry rifle" in gaps and "<strong>no match found</strong>" in gaps
     # pin a video (from Video Research's picker) and a channel, with a note; bad IDs refused
     q2 = session.scalar(select(DiscoveryQuery).where(DiscoveryQuery.query_text == "henry rifle"))
     vr = tc.get(f"/videos?search={q2.id}").text
