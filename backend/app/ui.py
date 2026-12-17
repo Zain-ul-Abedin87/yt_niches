@@ -90,7 +90,16 @@ NAV_ICONS = {
     "/assistant": "sparkle", "/ai-admin": "sparkle",
 }
 # Changes when the stylesheet or script changes, so browsers fetch the new files.
-ASSET_VERSION = "p3-3"
+def _asset_version() -> str:
+    """Changes whenever app.css or app.js changes, so browsers never keep an old copy."""
+    import hashlib
+    h = hashlib.sha256()
+    for name in ("app.css", "app.js"):
+        h.update((Path(__file__).parent / "static" / name).read_bytes())
+    return h.hexdigest()[:10]
+
+
+ASSET_VERSION = _asset_version()
 NAV = [item for _, items in NAV_GROUPS for item in items]
 # One plain line at the top of each page: what it shows and what to do there.
 PAGE_HELP = {
