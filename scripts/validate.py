@@ -331,7 +331,8 @@ def stage_copy(r: Report, tmp: Path) -> dict | None:
     env = {"YTI_DATABASE_URL": f"sqlite:///{copy.as_posix()}", "YTI_BACKUP_DIR": str(tmp / "backups")}
     r.row(PASS, "Copied your database", f"{src.name} -> temporary copy (the original was opened read-only)")
 
-    code, out = cli(["db-info"], env=env)
+    # The copy is migrated explicitly: startup no longer migrates a database that holds data (audit F1).
+    code, out = cli(["init-db", "--apply"], env=env)
     migrated = [ln for ln in out.splitlines() if ln.startswith("Migrated the database")]
     r.row(PASS if code == 0 else FAIL, "Migration rehearsal on the copy",
           (migrated[0] if migrated else "the copy was already at the latest migration") if code == 0

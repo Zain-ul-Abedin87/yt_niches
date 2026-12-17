@@ -6,6 +6,10 @@ independent backup (create_snapshot, labelled before-migration-<old revision>) a
 migrates. If that backup can't be made, nothing is migrated and MigrationBlocked is raised.
 A new or empty database needs no backup. A database already at the latest revision is not
 touched at all.
+
+A database that already holds data is migrated only when the owner allows it: by running
+`init-db --apply`, or by setting YTI_AUTO_MIGRATE=true. Otherwise MigrationBlocked is raised and
+nothing is changed, so starting the dashboard after a pull can never migrate it unasked.
 """
 from __future__ import annotations
 
@@ -85,9 +89,13 @@ def database_state(url: str) -> tuple[bool, str | None]:
         c.close()
 
 
-def safe_upgrade_to_head(url: str | None = None, backup_dir: Path | None = None) -> UpgradeResult:
+def safe_upgrade_to_head(url: str | None = None, backup_dir: Path | None = None, *,
+                         allow_migration: bool | None = None) -> UpgradeResult:
+    """allow_migration: True for the owner's explicit `init-db --apply`; None means YTI_AUTO_MIGRATE
+    (off by default). A new or empty database is always set up, since it holds nothing of the owner's."""
     from .config import get_settings
-    real_url = url or get_settings().resolved_database_url()
+    settings = get_settings()
+    real_url = url or settings.resolved_database_url()
     head = head_revision()
     res = UpgradeResult(to_revision=head)
     if _sqlite_file(real_url) is None:  # in-memory or non-SQLite (tests): nothing to back up
@@ -98,6 +106,12 @@ def safe_upgrade_to_head(url: str | None = None, backup_dir: Path | None = None)
     if rev == head:
         return res  # already current: not opened for writing at all
     if has_data:
+        allowed = settings.auto_migrate if allow_migration is None else allow_migration
+        if not allowed:
+            raise MigrationBlocked(
+                f"The database is at revision {rev or 'none'} and this code needs {head}. Nothing was changed. "
+                f"Migrating is your decision: run `python -m backend.app.cli init-db --apply` (a backup is made "
+                f"first), or set YTI_AUTO_MIGRATE=true in .env to let startup do it.")
         from .services.backup import BackupFailed, create_snapshot
         try:
             res.backup = create_snapshot(real_url, Path(backup_dir or default_backup_dir()),

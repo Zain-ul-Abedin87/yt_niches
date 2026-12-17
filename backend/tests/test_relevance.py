@@ -119,6 +119,102 @@ def test_new_channel_alert_marked_read_for_off_topic(session):
         R.OFF_TOPIC_LABEL]
 
 
+def _on_topic_hit(session, ch, vid="gunvid0001"):
+    """A later search meets the same channel again, this time with a real lever action video."""
+    q = session.scalars(select(DiscoveryQuery).where(DiscoveryQuery.query_text == "lever action rifle")).one()
+    session.add(DiscoveryHit(query_id=q.id, youtube_video_id=vid, youtube_channel_id=ch.youtube_channel_id,
+                             video_title="Lever action rifle range test"))
+    session.add(Video(youtube_video_id=vid, channel_id=ch.id, title="Lever action rifle range test", category_id="26"))
+    session.commit()
+
+
+def _labels(session, ch):
+    return sorted(session.scalars(select(ChannelLabel.label).where(ChannelLabel.channel_id == ch.id)))
+
+
+def test_known_channel_met_again_is_rechecked(session):
+    """Audit F7: a channel already stored and labelled off topic loses the system label when a later
+    search finds an on-topic video of it, without the owner running relevance-check by hand."""
+    from datetime import datetime, timezone
+    from backend.app.services.discovery import _mark_off_topic
+    out = seed(session)
+    news = _add_off_topic(session, out)
+    now = datetime.now(timezone.utc)
+    _mark_off_topic(session, [news.youtube_channel_id], now)
+    assert _labels(session, news) == [R.OFF_TOPIC_LABEL]
+    _on_topic_hit(session, news)
+    _mark_off_topic(session, [], now, touched_ids=[news.youtube_channel_id])
+    assert _labels(session, news) == []
+
+
+def test_known_channel_with_only_off_topic_hits_gets_the_label(session):
+    from datetime import datetime, timezone
+    from backend.app.services.discovery import _mark_off_topic
+    out = seed(session)
+    news = _add_off_topic(session, out)  # stored before this check existed, never labelled
+    assert _labels(session, news) == []
+    _mark_off_topic(session, [], datetime.now(timezone.utc), touched_ids=[news.youtube_channel_id])
+    assert _labels(session, news) == [R.OFF_TOPIC_LABEL]
+
+
+def test_recheck_leaves_owner_labelled_tracked_and_owned_channels_alone(session):
+    from datetime import datetime, timezone
+    from backend.app.services.discovery import _mark_off_topic
+    out = seed(session)
+    news = _add_off_topic(session, out)
+    session.add(ChannelLabel(channel_id=news.id, label="not_relevant", set_by="user"))
+    tracked = Channel(youtube_channel_id="UCtrackeddemo00000000000", title="Tracked One", is_owned=False,
+                      tracking_status="tracking", classification="unclassified")
+    session.add(tracked)
+    session.commit()
+    q = session.scalars(select(DiscoveryQuery).where(DiscoveryQuery.query_text == "lever action rifle")).one()
+    session.add(DiscoveryHit(query_id=q.id, youtube_video_id="trk01", youtube_channel_id=tracked.youtube_channel_id,
+                             video_title="Stock market action"))
+    session.add(Video(youtube_video_id="trk01", channel_id=tracked.id, title="Stock market action", category_id="25"))
+    session.commit()
+    owned = list(out["owned"].values())
+    _mark_off_topic(session, [], datetime.now(timezone.utc),
+                    touched_ids=[news.youtube_channel_id, tracked.youtube_channel_id] + [c.youtube_channel_id for c in owned])
+    assert _labels(session, news) == ["not_relevant"]
+    assert _labels(session, tracked) == []
+    for c in owned:
+        assert R.OFF_TOPIC_LABEL not in _labels(session, c)
+
+
+def test_run_discovery_rechecks_channels_it_meets_again(session):
+    """End to end through run_discovery with a fake client: no network, no quota."""
+    from datetime import datetime, timedelta, timezone
+    from backend.app.services.discovery import _mark_off_topic, run_discovery
+    out = seed(session)
+    news = _add_off_topic(session, out)
+    now = datetime.now(timezone.utc)
+    _mark_off_topic(session, [news.youtube_channel_id], now - timedelta(days=2))
+    assert _labels(session, news) == [R.OFF_TOPIC_LABEL]
+    session.add(Video(youtube_video_id="gunvid0002", channel_id=news.id, title="Lever action rifle range test",
+                      category_id="26"))
+    session.commit()
+    q = session.scalars(select(DiscoveryQuery).where(DiscoveryQuery.query_text == "lever action rifle")).one()
+
+    class Fake:
+        def search_videos(self, *a, **k):
+            return [{"id": {"videoId": "gunvid0002"},
+                     "snippet": {"channelId": news.youtube_channel_id, "title": "Lever action rifle range test",
+                                 "publishedAt": "2026-12-01T00:00:00Z"}}]
+
+        def __getattr__(self, name):
+            raise AssertionError(f"unexpected YouTube call {name}")
+
+    import backend.app.services.discovery as D
+    orig = D._record_channels_and_videos
+    D._record_channels_and_videos = lambda *a, **k: None  # the channel and video are already stored
+    try:
+        r = run_discovery(session, Fake(), query_ids=[q.id], force=True, now=now)
+    finally:
+        D._record_channels_and_videos = orig
+    assert r.status == "succeeded", r.errors
+    assert _labels(session, news) == []
+
+
 def test_cli_relevance_check_is_read_only_by_default(tmp_path):
     db = make_demo_db(tmp_path / "demo.db")
     before = db.read_bytes()

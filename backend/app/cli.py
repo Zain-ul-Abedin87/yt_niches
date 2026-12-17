@@ -443,7 +443,9 @@ def _main(argv: list[str] | None) -> int:
     fo.add_argument("--apply", action="store_true", help="write the changes (a database backup is made first)")
     fo.add_argument("--file")
     fo.add_argument("--dir", default=str(default_backup_dir()), help="where the backup goes")
-    sub.add_parser("init-db", help="Apply database migrations (alembic upgrade head)")
+    idb = sub.add_parser("init-db", help="Set up a new database, or with --apply migrate one that holds data "
+                                         "(a backup is made first)")
+    idb.add_argument("--apply", action="store_true", help="migrate a database that already holds data")
     srv = sub.add_parser("serve", help="Run the dashboard")
     srv.add_argument("--host", default="127.0.0.1")
     srv.add_argument("--port", type=int, default=8000)
@@ -484,7 +486,7 @@ def _main(argv: list[str] | None) -> int:
     # Back up before any migration: a database with data that is behind the latest revision
     # gets an independent before-migration backup first; if that fails nothing is migrated.
     try:
-        up = safe_upgrade_to_head()
+        up = safe_upgrade_to_head(allow_migration=True if args.cmd == "init-db" and args.apply else None)
     except MigrationBlocked as exc:
         print(f"Stopped: {exc}", file=sys.stderr)
         return 1

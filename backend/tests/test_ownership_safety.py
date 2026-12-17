@@ -310,12 +310,66 @@ def test_older_database_is_backed_up_before_it_is_migrated(tmp_path):
     con.commit()
     con.close()
     existing = _old_backups(bdir)
-    res = safe_upgrade_to_head(_url(db), bdir)
+    res = safe_upgrade_to_head(_url(db), bdir, allow_migration=True)
     assert res.migrated and res.from_revision == PRE_PHASE2 and _rev(db) == head_revision()
     assert res.backup.name.startswith(f"yti-before-migration-{PRE_PHASE2}-")
     assert _rev(res.backup) == PRE_PHASE2  # the backup is the database as it was before the migration
     assert sqlite3.connect(res.backup).execute("select body from research_notes").fetchall() == [("mine",)]
     _unchanged(bdir, existing)  # G4: the migration's backup left the other backups alone
+
+
+def _older_db_with_data(tmp_path):
+    db = tmp_path / "yti.db"
+    _upgrade_to(_url(db), PRE_PHASE2)
+    con = sqlite3.connect(db)
+    con.execute("INSERT INTO research_notes (subject_type, kind, body, created_by, created_at) "
+                "VALUES ('general', 'note', 'mine', 'user', CURRENT_TIMESTAMP)")
+    con.commit()
+    con.close()
+    return db
+
+
+def test_startup_never_migrates_a_database_with_data_unasked(tmp_path, monkeypatch):
+    """Audit F1: without the owner's `init-db --apply` (or YTI_AUTO_MIGRATE=true), a database that holds
+    data and is behind the code is left exactly as it was, and no backup is made."""
+    monkeypatch.delenv("YTI_AUTO_MIGRATE", raising=False)
+    db, bdir = _older_db_with_data(tmp_path), tmp_path / "b"
+    sha = _sha(db)
+    with pytest.raises(MigrationBlocked) as exc:
+        safe_upgrade_to_head(_url(db), bdir)
+    assert "Nothing was changed" in str(exc.value) and "init-db --apply" in str(exc.value)
+    assert _rev(db) == PRE_PHASE2 and _sha(db) == sha
+    assert not bdir.exists()
+
+
+def test_auto_migrate_setting_allows_startup_migration(tmp_path, monkeypatch):
+    from backend.app.config import get_settings
+    monkeypatch.setenv("YTI_AUTO_MIGRATE", "true")
+    get_settings.cache_clear()
+    try:
+        db = _older_db_with_data(tmp_path)
+        res = safe_upgrade_to_head(_url(db), tmp_path / "b")
+        assert res.migrated and res.backup is not None and _rev(db) == head_revision()
+    finally:
+        monkeypatch.delenv("YTI_AUTO_MIGRATE")
+        get_settings.cache_clear()
+
+
+def test_cli_migrates_only_with_init_db_apply_and_db_info_only_reads(tmp_path):
+    """Audit F1 and F2: db-info and init-db without --apply leave an older database alone;
+    init-db --apply backs it up and migrates it."""
+    db = _older_db_with_data(tmp_path)
+    env = {**os.environ, "YTI_DATABASE_URL": _url(db), "YTI_BACKUP_DIR": str(tmp_path / "b")}
+    env.pop("YTI_AUTO_MIGRATE", None)
+    sha = _sha(db)
+    for args in (("db-info",), ("init-db",)):
+        r = run_cli(*args, env=env)
+        assert r.returncode == 1, r.stdout + r.stderr
+        assert "init-db --apply" in r.stderr
+        assert _rev(db) == PRE_PHASE2 and _sha(db) == sha
+    r = run_cli("init-db", "--apply", env=env)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "backup made first" in r.stderr and _rev(db) == head_revision()
 
 
 def test_failed_backup_stops_the_migration(tmp_path):
@@ -325,11 +379,11 @@ def test_failed_backup_stops_the_migration(tmp_path):
     blocker.write_text("x")  # the backup folder can't be created
     sha = _sha(db)
     with pytest.raises(MigrationBlocked) as exc:
-        safe_upgrade_to_head(_url(db), blocker / "backups")
+        safe_upgrade_to_head(_url(db), blocker / "backups", allow_migration=True)
     assert "Nothing was changed" in str(exc.value)
     assert _rev(db) == PRE_PHASE2 and _sha(db) == sha
     # recovery: once a backup can be made, the same call migrates
-    res = safe_upgrade_to_head(_url(db), tmp_path / "b")
+    res = safe_upgrade_to_head(_url(db), tmp_path / "b", allow_migration=True)
     assert res.migrated and res.backup is not None and _rev(db) == head_revision()
 
 
@@ -343,7 +397,7 @@ def test_bad_copy_is_removed_and_stops_the_migration(tmp_path, monkeypatch):
         raise OSError("disk full")
     monkeypatch.setattr(backup_mod, "_copy", broken)
     with pytest.raises(MigrationBlocked):
-        safe_upgrade_to_head(_url(db), bdir)
+        safe_upgrade_to_head(_url(db), bdir, allow_migration=True)
     assert _rev(db) == PRE_PHASE2
     assert sorted(p.name for p in bdir.iterdir()) == sorted(existing)  # the broken new file is gone
     _unchanged(bdir, existing)
@@ -431,7 +485,11 @@ def test_cli_migrates_an_old_database_only_after_a_backup(tmp_path):
     db, bdir = tmp_path / "yti.db", tmp_path / "backups"
     _upgrade_to(_url(db), PRE_PHASE2)
     existing = _old_backups(bdir)
-    r = _cli(db, bdir, "fix-ownership")
+    # Audit F1: an ordinary command no longer migrates; only the owner's init-db --apply does.
+    r0 = _cli(db, bdir, "fix-ownership")
+    assert r0.returncode == 1 and "init-db --apply" in r0.stderr and _rev(db) == PRE_PHASE2
+    _unchanged(bdir, existing)
+    r = _cli(db, bdir, "init-db", "--apply")
     assert r.returncode == 0, r.stderr
     assert f"Migrated the database from {PRE_PHASE2}" in r.stderr and "backup made first: yti-before-migration-" in r.stderr
     _unchanged(bdir, existing)

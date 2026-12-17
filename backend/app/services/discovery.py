@@ -270,7 +270,8 @@ def run_discovery(
 
         _record_channels_and_videos(session, client, hit_video_ids, first_source, now, result)
         record_discovery_events(session, encounters, now, result.new_channel_ids)
-        _mark_off_topic(session, result.new_channel_ids, now)
+        _mark_off_topic(session, result.new_channel_ids, now,
+                        touched_ids=[e["youtube_channel_id"] for e in encounters])
         if failed_queries and not result.queries_run and not quota_stopped:
             result.status = "failed"
         else:
@@ -300,21 +301,34 @@ def run_discovery(
     return result
 
 
-def _mark_off_topic(session: Session, new_ids: list[str], now: datetime) -> None:
+def _mark_off_topic(session: Session, new_ids: list[str], now: datetime,
+                    touched_ids: list[str] | None = None) -> None:
     """New channels whose every search hit fails the deterministic relevance check get the system
     label likely_off_topic, and their 'new channel' alert is marked read so it doesn't count as news.
-    The channel and its evidence stay stored; the owner can still review or track it."""
+    Known channels this run met again are checked again with all their hits, so a new on-topic hit
+    takes the system label off and an all-off-topic record puts it on. Only plain 'discovered'
+    channels with no label of the owner's are rechecked; owned, tracked, reviewed or owner-labelled
+    channels are left as they are. The channel and its evidence stay stored either way."""
     from .relevance import assess_channels, label_off_topic
-    if not new_ids:
+    new = set(new_ids)
+    known = [c for c in dict.fromkeys(touched_ids or []) if c not in new]
+    ids = list(session.scalars(select(Channel.id).where(Channel.youtube_channel_id.in_(list(new))))) if new else []
+    if known:
+        mine = set(session.scalars(select(ChannelLabel.channel_id).where(ChannelLabel.set_by == "user")))
+        ids += [c.id for c in session.scalars(select(Channel).where(
+            Channel.youtube_channel_id.in_(known), Channel.is_owned.is_(False),
+            Channel.tracking_status == "discovered")) if c.id not in mine]
+    if not ids:
         return
-    ids = list(session.scalars(select(Channel.id).where(Channel.youtube_channel_id.in_(new_ids))))
-    verdicts = [v for v in assess_channels(session, ids) if v.off_topic]
-    if not verdicts:
-        return
-    label_off_topic(session, verdicts)
-    for a in session.scalars(select(Alert).where(Alert.alert_type == "new_channel", Alert.read_at.is_(None),
-                                                 Alert.channel_id.in_([v.channel.id for v in verdicts]))):
-        a.read_at = now
+    verdicts = assess_channels(session, ids)
+    changed = [v for v in verdicts if v.hits]
+    if changed:
+        label_off_topic(session, changed)
+    off = [v.channel.id for v in verdicts if v.off_topic and v.channel.youtube_channel_id in new]
+    if off:
+        for a in session.scalars(select(Alert).where(Alert.alert_type == "new_channel", Alert.read_at.is_(None),
+                                                     Alert.channel_id.in_(off))):
+            a.read_at = now
     session.commit()
 
 

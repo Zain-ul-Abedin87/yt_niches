@@ -25,6 +25,8 @@ copy .env.example .env             # then put your API key in .env
 .venv\Scripts\python -m backend.app.cli init-db
 ```
 
+After an update that adds a migration, the app, the CLI and the MCP server stop with a message instead of changing a database that already holds data. Run `.venv\Scripts\python -m backend.app.cli init-db --apply` when you are ready (a backup is made first), or set `YTI_AUTO_MIGRATE=true` in `.env` to let startup do it.
+
 **Get an API key:**
 1. Go to Google Cloud Console → create a project → enable **YouTube Data API v3**.
 2. Under Credentials → **API key**, create a key.

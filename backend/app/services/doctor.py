@@ -261,7 +261,7 @@ def check_database(settings: Settings, repo: Path = REPO_ROOT,
                              "Run .venv\\Scripts\\python -m backend.app.cli init-db"))
         elif head and rev != head:
             out.append(Check("Migrations", "WARN", f"database at {rev}, code expects {head}",
-                             "Run .venv\\Scripts\\python -m backend.app.cli init-db (any other command does it too)"))
+                             "Run .venv\\Scripts\\python -m backend.app.cli init-db --apply (a backup is made first). Nothing migrates it without that, unless YTI_AUTO_MIGRATE=true"))
         else:
             out.append(Check("Migrations", "PASS", f"at {rev}"))
         try:

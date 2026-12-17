@@ -55,6 +55,8 @@ class Settings(BaseSettings):
     # must pass an integrity check and keep every user-data row before it replaces the original.
     # Set YTI_AUTO_PRUNE_BACKUPS=false to turn it off (then clean them with `backup --prune-old`).
     auto_prune_backups: bool = True
+    # Off: a database with data is never migrated at startup; `init-db --apply` does it (backup first).
+    auto_migrate: bool = False
     # Hard cap on scheduled searches per run (each is 1 unit of the 100/day search bucket).
     discovery_max_queries_per_run: int = Field(default=20, ge=0, le=100)
     weekly_report_weekday: int = Field(default=0, ge=0, le=6)  # 0 = Monday
