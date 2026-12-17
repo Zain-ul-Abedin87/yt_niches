@@ -65,7 +65,7 @@ Every row below counts once. No weights, no estimates.
 | 35 | Backup/export/import completeness (P12) | export v3: briefs + title reviews, keyword evidence, opportunities + history, keyword lists | BUILT | dry-run import of v3 on your PC |
 | 36 | Acceptance scenarios A–H (P13) | `scripts/acceptance.py` prints A–H with the kind of proof each needs; F and H are never passed by the script | BUILT | your run; results go in `FINAL_ACCEPTANCE_REPORT.md` |
 | 37 | Docs and handover (P14) | section 15 files plus USER_GUIDE, DAILY_AUTOMATION_GUIDE, BACKUP_GUIDE, SECURITY, KNOWN_LIMITATIONS, EXTERNAL_APPROVALS_CHECKLIST, TROUBLESHOOTING, WINDOWS_PROCEDURE | BUILT | you read them; correct anything that doesn't match your PC |
-| 38 | Windows validation with zero failures | `validate.ps1` | VERIFIED on your PC | 61b654f, 16 Dec: targeted 29 passed; full `validate.ps1` 534 passed, 1 skipped, 15 PASS, 0 FAIL |
+| 38 | Windows validation with zero failures | `validate.ps1` | VERIFIED on your PC | 61b654f, 16 Dec: 534 passed, 1 skipped, 0 FAIL; 055fc2a, 17 Dec 13:50: 628 passed, 1 skipped, 19 PASS, 0 FAIL |
 | 41 | Compare two research topics of one group (original prompt) | `/topics/compare`, MCP `compare_research_topics`; refuses topics of different groups | BUILT | your look on real topics |
 | 42 | Emerging channels by sub-niche; MCP upload-recency filter (P2) | `candidate_subniche` filter on page and MCP, `uploaded_on_or_after` in MCP | BUILT | — |
 | 43 | Every MCP tool covered by a test; refused write over the real stdio transport (P7, P11) | 41 tools; a test found and fixed an owned channel listed as a reference channel | BUILT | MCP inside Claude on Windows |
@@ -73,9 +73,16 @@ Every row below counts once. No weights, no estimates.
 | 45 | Provider-independent connector boundary for Trends and Keyword Planner (external connectors section) | `services/connectors.py`: validation, source labels, refusal of "YouTube search volume" labels; both connectors off, no endpoint calls | BUILT | access from Google, then a real connector |
 | 46 | Briefs never promise views, virality or income; all 10 report headings checked (P7, section 7) | save refuses promise sentences; missing headings listed on the brief | BUILT | — |
 | 47 | Outside testers through ngrok without owner rights (17 Dec release prompt, section 8) | tester mode: password (12+ characters), look-only, admin pages and API closed, own privacy acceptance, no database path shown, lockout after 10 wrong passwords; off unless `.env` turns it on; `docs/TESTER_ACCESS.md` | BUILT | not yet tried through a real tunnel; needs your approval to open one |
-| 48 | Database safety in validation (17 Dec release prompt, section 4) | `validate.py`: SHA-256 of the database (+ -wal, -journal) before and after the read-only stages, read-only legacy niche check, 30-day rule preview on a throwaway copy, backup clean-up preview from file names only | BUILT | your run on Windows |
+| 48 | Database safety in validation (17 Dec release prompt, section 4) | `validate.py`: SHA-256 of the database (+ -wal, -journal) before and after the read-only stages, read-only legacy niche check, 30-day rule preview on a throwaway copy, backup clean-up preview from file names only | VERIFIED on your PC | 055fc2a, 17 Dec 13:50: SHA-256 same before and after, legacy check read 4 niches from a copy, 30-day preview found nothing expired, backup preview: 0 to delete, 8 to clean |
 | 39 | Local LLM (section 17) | exists, off | DEFERRED | — |
 | 40 | RPM, revenue, demographics of other channels | refused, no public source | DEFERRED | — |
+
+## Counts after your Windows run of 055fc2a (17 Dec 13:50)
+Row 48 became VERIFIED. VERIFIED 5, BUILT 33, MANUAL 2, PARTIAL 1, EXTERNAL 2, OWNER 3, DEFERRED 2. Total 48.
+
+- Built share = (5 + 33 + 2 + 0.5) ÷ 46 = 88%.
+- Live share = 5 ÷ 44 = 11%.
+- Business vision: unchanged at 15% (Technology discovery is on your data, but Day 2 and the daily run are not yet).
 
 ## Counts after the 17 Dec release work
 Rows 47 and 48 added, both BUILT (mocked tests only). VERIFIED 4, BUILT 34, MANUAL 2, PARTIAL 1, EXTERNAL 2,
