@@ -378,7 +378,7 @@ def route(settings: Settings, task: str, est_in: int, now: datetime | None = Non
     reasons = []
     for tier in _order(settings, task):
         if tier == "premium" and not settings.ai_allow_premium:
-            reasons.append("the premium model (Opus) is off until you approve it on the AI settings page")
+            reasons.append("the premium model (Opus) is off (only YTI_AI_ALLOW_PREMIUM=true in .env turns it on)")
             continue
         model = model_for(settings, tier)
         w = worst_case(model, est_in, max_output(settings, task))
@@ -453,9 +453,9 @@ def effective(settings: Settings) -> Settings:
         v = a.get(f"{k}_limit_usd")
         if isinstance(v, (int, float)) and v >= 0:
             up[f"ai_{k}_limit_usd"] = min(float(v), getattr(settings, f"ai_{k}_limit_usd"))
-    if a.get("allow_premium") is True and a.get("premium_approved_at"):
-        up["ai_allow_premium"] = True
-    elif a.get("allow_premium") is False:
+    # Opus is a ceiling set in .env (YTI_AI_ALLOW_PREMIUM, false by default), like the budgets: the page can
+    # switch it off but never on (audit F3, owner rule "Keep Claude Opus disabled").
+    if a.get("allow_premium") is False:
         up["ai_allow_premium"] = False
     return settings.model_copy(update=up) if up else settings
 
@@ -512,12 +512,11 @@ def save_admin(settings: Settings, form: dict, now: datetime | None = None) -> l
     out["disabled_tasks"] = sorted(t for t in TASKS if form.get(f"task_{t}") != "on")
     prev = _admin(settings)
     if form.get("allow_premium") == "on":
-        if prev.get("allow_premium") is True and prev.get("premium_approved_at"):
-            out["allow_premium"], out["premium_approved_at"] = True, prev["premium_approved_at"]
-        elif (form.get("premium_confirm") or "").strip() == "APPROVE OPUS":
-            out["allow_premium"], out["premium_approved_at"] = True, now.isoformat()
+        if not settings.ai_allow_premium:
+            problems.append("Claude Opus 5.5 is off in .env (YTI_AI_ALLOW_PREMIUM). This page can't turn it on; "
+                            "only a change you make in .env can")
         else:
-            problems.append("To allow Claude Opus 5.5, type APPROVE OPUS in the box next to it")
+            out["allow_premium"] = True   # .env allows it; leaving it ticked keeps it on
     else:
         out["allow_premium"] = False
     if problems:

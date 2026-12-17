@@ -33,9 +33,9 @@
 <tr><td>premium</td><td>claude-opus-5-5 {% if eff.ai_allow_premium %}{{ badge("allowed", "warn") }}{% else %}{{ badge("off", "") }}{% endif %}</td>
 <td><select name="effort_premium">{% for e in F.EFFORTS %}<option{% if e == F.effort_for(eff, "premium") %} selected{% endif %}>{{ e }}</option>{% endfor %}</select></td></tr>
 </tbody></table>
-<p><label><input type="checkbox" name="allow_premium"{% if eff.ai_allow_premium %} checked{% endif %}> Allow Claude Opus 5.5 for the premium task</label>
-{% if not eff.ai_allow_premium %} <label>Type APPROVE OPUS to confirm <input name="premium_confirm" size="14" autocomplete="off"></label>{% endif %}</p>
-<p class="muted">Opus costs about twice Sonnet. It is never used automatically: only the premium task uses it, and only after this approval. Nothing steps up to a dearer model, and no request asks the API for a fallback model.</p>
+{% if base.ai_allow_premium %}<p><label><input type="checkbox" name="allow_premium"{% if eff.ai_allow_premium %} checked{% endif %}> Allow Claude Opus 5.5 for the premium task (untick to switch it off)</label></p>
+{% else %}<p>Claude Opus 5.5 is off. This page can't turn it on: only <code>YTI_AI_ALLOW_PREMIUM=true</code> in your .env can.</p>{% endif %}
+<p class="muted">Opus costs about twice Sonnet. It is never used automatically: only the premium task uses it, and only when your .env allows it. Nothing steps up to a dearer model, and no request asks the API for a fallback model.</p>
 </div></div>
 
 <div class="panel"><div class="panel-b">

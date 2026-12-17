@@ -43,7 +43,7 @@ Rules:
 - Nothing steps **up**. The brief does **not** step down to Haiku when money is short, because that would
   lower the quality of next-level ideas to save cost; a task can be marked `step_down=True`, and none is today.
 - Opus 5.5 is only in the premium tier (`TIER_MODELS`), so no setting can put it on another tier. Premium needs
-  `YTI_AI_ALLOW_PREMIUM=true` in `.env`, or the box on the AI settings page plus the typed words APPROVE OPUS.
+  `YTI_AI_ALLOW_PREMIUM=true` in `.env` (off by default). Since the 17 Dec audit (F3) the AI settings page can only switch Opus off, never on.
 - No request asks for a fallback model. Until 17 Dec, Sonnet and Opus requests carried the API's server-side
   refusal fallback, which could re-run a declined request on Claude Opus 5 at $5 / $25. That was an automatic,
   more expensive model, which the directive prohibits, so it was removed. A refusal is recorded and the rules

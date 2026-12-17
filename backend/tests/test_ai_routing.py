@@ -74,17 +74,31 @@ def test_admin_overrides_are_checked_and_can_only_lower_budgets(tmp_path):
     assert F.effective(s) is s
 
 
-def test_opus_needs_typed_approval(tmp_path):
+def test_opus_page_can_never_turn_it_on(tmp_path):
+    """Audit F3 / owner rule "Keep Claude Opus disabled": .env is the only switch; the page can only turn it off."""
     s = _on(tmp_path)
-    assert any("APPROVE OPUS" in p for p in F.save_admin(s, {"allow_premium": "on"}))
-    assert not F.effective(s).ai_allow_premium
-    assert F.save_admin(s, {"allow_premium": "on", "premium_confirm": "APPROVE OPUS", "task_brief_deep": "on",
-                            "task_brief": "on"}) == []
+    for form in ({"allow_premium": "on"}, {"allow_premium": "on", "premium_confirm": "APPROVE OPUS"}):
+        problems = F.save_admin(s, dict(form, task_brief_deep="on"))
+        assert any("can't turn it on" in p for p in problems)
+        assert not F.effective(s).ai_allow_premium
+    # a hand-edited approval stamp doesn't turn it on either
+    (tmp_path / "ai").mkdir(exist_ok=True)
+    (tmp_path / "ai" / "admin.json").write_text(json.dumps(
+        {"allow_premium": True, "premium_approved_at": NOW.isoformat()}), encoding="utf-8")
+    e = F.effective(s)
+    assert not e.ai_allow_premium
+    with pytest.raises(F.BudgetError, match="Opus"):
+        F.route(e, "brief_deep", 2000, NOW)
+    F.reset_admin(s)
+
+
+def test_opus_allowed_in_env_and_page_can_switch_it_off(tmp_path):
+    s = _on(tmp_path, ai_allow_premium=True)
+    assert F.save_admin(s, {"allow_premium": "on", "task_brief_deep": "on", "task_brief": "on"}) == []
     e = F.effective(s)
     assert e.ai_allow_premium and F.route(e, "brief_deep", 2000, NOW).model == "claude-opus-5-5"
-    # still never used for the ordinary brief
-    assert F.route(e, "brief", 2000, NOW).model == "claude-sonnet-5-5"
-    assert F.save_admin(s, {}) == [] and not F.effective(s).ai_allow_premium   # unticking takes it back
+    assert F.route(e, "brief", 2000, NOW).model == "claude-sonnet-5-5"   # never for the ordinary brief
+    assert F.save_admin(s, {"task_brief": "on"}) == [] and not F.effective(s).ai_allow_premium  # unticking
 
 
 def test_effort_and_limits_reach_the_request(tmp_path, sdk):
@@ -111,7 +125,7 @@ def test_ai_settings_page_shows_and_saves(session, client, fake, monkeypatch, ui
     from backend.tests.test_opportunity_evidence import _tc
     tc = _tc(client, monkeypatch)
     r = tc.get("/ai-admin")
-    assert r.status_code == 200 and "claude-haiku-5-5" in r.text and "APPROVE OPUS" in r.text
+    assert r.status_code == 200 and "claude-haiku-5-5" in r.text and "YTI_AI_ALLOW_PREMIUM=true" in r.text
     assert "No AI requests yet" in r.text
     r = tc.post("/ui/ai-admin", data={"task_brief": "on", "daily_limit_usd": "0.50"}, follow_redirects=False)
     assert r.status_code == 303 and json.loads((tmp_path / "ai" / "admin.json").read_text())["daily_limit_usd"] == 0.5
