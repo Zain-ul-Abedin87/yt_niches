@@ -408,3 +408,9 @@ details.filters label.check,label.check{flex-direction:row;align-items:center;ga
 .section-gap{margin-top:var(--s5)}
 form[aria-busy=true] button,#content[aria-busy=true]{cursor:progress}
 #content[aria-busy=true]{opacity:.72;transition:opacity .2s .15s}
+/* keyword suggestions */
+.small{font-size:12px}
+.kw-actions form.inline{display:inline-flex;flex-wrap:wrap;gap:4px;align-items:center;margin:2px 0}
+.kw-evidence{margin:4px 0 0;padding-left:18px}
+.kw-quick{gap:6px;flex-wrap:wrap}
+@media (max-width:640px){.kw-actions form.inline{display:flex;width:100%}.kw-actions input[name=new_list]{flex:1;min-width:0}}

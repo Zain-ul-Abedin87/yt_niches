@@ -599,6 +599,72 @@ def check_research_feedback(run, browser, db):
     ctx.close()
 
 
+def check_keyword_suggestions(run, browser, db):
+    """I: keyword suggestions. Observed and generated suggestions are kept apart, a click starts research,
+    a suggestion saves to a new list, and Not relevant hides it until Show again. Desktop and phone width."""
+    for mode, width in WIDTHS.items():
+        ctx = browser.new_context(viewport={"width": width, "height": 900})
+        page = ctx.new_page()
+        log = run.watch(page)
+        try:
+            page.goto(run.base + "/keywords")
+            pick_group(page, "firearms-survival")
+            page.goto(run.base + "/keywords?seed=lever+action+rifle")
+            panel = page.locator("#kw-suggestions")
+            rows = panel.locator("tr.kw-suggestion")
+            observed = panel.locator('tr.kw-suggestion[data-source^="observed"]').count()
+            text = panel.inner_text()
+            probs = page_problems(page, log)
+            if rows.count() == 0:
+                probs.append("no suggestions")
+            if observed == 0:
+                probs.append("no observed suggestion")
+            if "No YouTube search or AI ran" not in text:
+                probs.append("source line missing")
+            for word in ("search volume:", "difficulty:", "competition score:"):
+                if word in text.lower():
+                    probs.append(f"shows {word}")
+            run.record("Keywords", f"suggestions for a typed topic ({mode})", not probs, "; ".join(probs),
+                       run.shot(page, f"keywords_suggest_{mode}"))
+            if mode != "desktop":
+                ctx.close()
+                continue
+            first = rows.first.locator("a.kw-phrase")
+            phrase = first.inner_text().strip()
+            with page.expect_navigation():
+                first.click()
+            page.wait_for_load_state("load")
+            run.record("Keywords", "clicking a suggestion starts research", "/research" in page.url, page.url)
+            page.goto(run.base + "/keywords?seed=lever+action+rifle")
+            row = page.locator("#kw-suggestions tr.kw-suggestion", has=page.locator("a.kw-phrase", has_text=phrase)).first
+            row.locator('select[name="list_id"]').select_option("")
+            row.locator('input[name="new_list"]').fill("E2E keyword list")
+            with page.expect_navigation():
+                row.locator("button", has_text="Save").click()
+            page.wait_for_load_state("load")
+            saved = db_rows(db, "SELECT 1 FROM keyword_list_items i JOIN keyword_lists l ON l.id = i.list_id "
+                                "WHERE l.name = 'E2E keyword list' AND lower(i.phrase) = lower(?)", (phrase,))
+            run.record("Keywords", "saving a suggestion to a new list", bool(saved) and "saved to" in page.inner_text("main"),
+                       phrase, run.shot(page, "keywords_saved"))
+            row = page.locator("#kw-suggestions tr.kw-suggestion", has=page.locator("a.kw-phrase", has_text=phrase)).first
+            with page.expect_navigation():
+                row.locator('button[data-kwfb="not_relevant"]').click()
+            page.wait_for_load_state("load")
+            listed = [t.strip() for t in page.locator("#kw-suggestions tr.kw-suggestion a.kw-phrase").all_inner_texts()]
+            run.record("Keywords", "Not relevant hides a suggestion", phrase not in listed
+                       and "hidden as not relevant" in page.inner_text("main"), phrase)
+            page.locator("#kw-suggestions details summary", has_text="hidden as not relevant").click()
+            with page.expect_navigation():
+                page.locator('#kw-suggestions button[data-kwfb="clear"]', has_text="Show again").first.click()
+            page.wait_for_load_state("load")
+            listed = [t.strip() for t in page.locator("#kw-suggestions tr.kw-suggestion a.kw-phrase").all_inner_texts()]
+            run.record("Keywords", "Show again brings it back", phrase in listed, phrase)
+            pick_group(page, "all")
+        except Exception as exc:
+            run.record("Keywords", f"step ({mode})", False, str(exc).splitlines()[0])
+        ctx.close()
+
+
 def check_button_contrast(run, browser, nav):
     """Every visible primary button shows its text (and icon) against its own fill, in both themes."""
     for theme in ("light", "dark"):
@@ -730,6 +796,7 @@ def main() -> int:
                      ("assistant", lambda: check_assistant(run, browser)),
                      ("research journeys", lambda: check_research_journeys(run, browser)),
                      ("research feedback", lambda: check_research_feedback(run, browser, db)),
+                     ("keyword suggestions", lambda: check_keyword_suggestions(run, browser, db)),
                      ("saving", lambda: check_saved_and_double_submit(run, browser, db)),
                      ("tester mode", lambda: check_tester_mode(run, browser, db, out))]
             for name, step in steps:

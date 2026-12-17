@@ -1366,7 +1366,8 @@ def ui_review_brief(brief_id: int, status: str = Form(...), note: str = Form("")
 
 
 @router.get("/keywords", response_class=HTMLResponse)
-def keywords(request: Request, phrase: str = "", market: str = "", session: Session = Depends(get_session)):
+def keywords(request: Request, phrase: str = "", market: str = "", seed: str = "",
+             session: Session = Depends(get_session)):
     from .services import intelligence as I
     from .services.providers import providers_status
     grp = _scope(request, session)
@@ -1384,12 +1385,60 @@ def keywords(request: Request, phrase: str = "", market: str = "", session: Sess
         providers = providers_status(get_settings(), session)["items"]
     except Exception:  # the page still works if the status check can't run
         providers = []
-    return _page(request, "keywords.html", {
-        "queries": session.scalars(stmt).all(),
+    queries = session.scalars(stmt).all()
+    from .services import keyword_suggestions as KS
+    seed_in = " ".join((seed or "").split())[:300]
+    kw_seed = seed_in or current_research_input(request)
+    suggestions, suggest_error = None, None
+    try:
+        suggestions = KS.suggest(session, kw_seed, scope=grp)
+    except ValueError as exc:
+        suggest_error = str(exc)
+    saved_texts = {(q.query_text or "").strip().lower() for q in queries}
+    resp = _page(request, "keywords.html", {
+        "queries": queries, "suggestions": suggestions, "suggest_error": suggest_error,
+        "seed_from": "typed" if seed_in else ("research" if kw_seed else ""),
+        "quick_seeds": KS.quick_seeds(session, grp), "saved_texts": saved_texts,
         "niches": niche_names(session), "schedules": SCHEDULES, "market_groups": MARKET_GROUPS,
         "market_searches": market_search_texts(session), "phrase": phrase, "market": market,
         "lookup": lookup, "lookup_error": lookup_error, "providers": providers,
         "source_text": I.SOURCE_TYPE_TEXT}, session)
+    if seed_in and suggestions is not None and suggest_error is None:
+        resp.set_cookie(CTX_COOKIE, seed_in, max_age=30 * 86400, samesite="lax", httponly=True)
+    return resp
+
+
+@router.post("/ui/keywords/suggestion/feedback")
+def ui_keyword_suggestion_feedback(request: Request, phrase: str = Form(...), action: str = Form(...),
+                                   seed: str = Form(""), session: Session = Depends(get_session)):
+    from .services import keyword_suggestions as KS
+    back = "/keywords" + (f"?seed={quote(seed[:300])}" if seed else "")
+    try:
+        KS.set_feedback(session, _scope(request, session), phrase, action)
+        session.commit()
+    except ValueError as exc:
+        session.rollback()
+        return _back(back, str(exc))
+    words = {"relevant": "marked relevant", "not_relevant": "hidden as not relevant",
+             "clear": "shown again"}[action]
+    return _back(back, f'"{phrase}" {words}')
+
+
+@router.post("/ui/keywords/suggestion/save")
+def ui_keyword_suggestion_save(request: Request, phrase: str = Form(...), list_id: str = Form(""),
+                               new_list: str = Form(""), kind: str = Form("related"), source: str = Form(""),
+                               seed: str = Form(""), session: Session = Depends(get_session)):
+    from .services import keyword_suggestions as KS
+    back = "/keywords" + (f"?seed={quote(seed[:300])}" if seed else "")
+    try:
+        kl, added = KS.save_to_list(session, phrase, group=_scope(request, session),
+                                    list_id=int(list_id) if list_id.strip().isdigit() else None,
+                                    new_list=new_list, kind=kind, source=source[:128])
+        session.commit()
+    except Exception as exc:
+        session.rollback()
+        return _back(back, f"Could not save: {exc}")
+    return _back(back, f'"{phrase}" ' + (f"saved to {kl.name}" if added else f"is already in {kl.name}"))
 
 
 @router.get("/keywords/markets", response_class=HTMLResponse)
