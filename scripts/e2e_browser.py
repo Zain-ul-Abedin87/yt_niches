@@ -33,9 +33,9 @@ import subprocess
 import sys
 import time
 import urllib.request
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import parse_qsl, urlsplit
 
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO))
@@ -323,6 +323,31 @@ def check_filters(run, browser, db):
                bool(found) and page.locator("#saved-filters a", has_text="E2E saved filter").count() == 0,
                page.url if found else "no delete button for the saved filter",
                run.shot(page, "saved_filter_deleted"))
+    # Date presets (spec §6): clicking one fills the raw date filter and keeps the other filters.
+    page.goto(f"{run.base}/emerging?status=discovered")
+    for block, key, days in (("#created-presets", "created_after", 14), ("#uploaded-presets", "uploaded_after", 180)):
+        link = page.locator(f"{block} a", has_text=f"{days} days")
+        q = {}
+        if link.count():
+            with page.expect_navigation():
+                link.first.click()
+            q = dict(parse_qsl(urlsplit(page.url).query))
+        want = (datetime.now(timezone.utc).date() - timedelta(days=days)).isoformat()  # the app uses UTC dates
+        run.record("Filters", f"date preset: {key.split('_')[0]} in the last {days} days",
+                   q.get(key) == want and q.get("status") == "discovered" and not page_problems(page, log),
+                   page.url if q else f"no {days} days link in {block}", run.shot(page, f"preset_{key}_{days}"))
+    # Channel language (spec §7): YouTube's own channel language or "unknown", never guessed.
+    for qs, ok_badge in (("channel_language=unknown", lambda t: t == "language: unknown"),
+                         ("exclude_language=unknown", lambda t: t != "language: unknown")):
+        resp = page.goto(f"{run.base}/emerging?{qs}")
+        badges = [b.strip() for b in page.locator(".channel-lang").all_inner_texts()]
+        run.record("Filters", f"language filter {qs} shows only matching badges",
+                   resp.status == 200 and all(ok_badge(b) for b in badges) and not page_problems(page, log),
+                   f"{len(badges)} cards", run.shot(page, f"lang_{qs.split('=')[0]}"))
+    resp = page.goto(f"{run.base}/emerging?channel_language=spanish!")
+    run.record("Filters", "a bad language code is explained, not applied",
+               resp.status == 200 and page.get_by_text("is not a language code").count() > 0
+               and not page_problems(page, log), page.url)
     p2 = page.goto(f"{run.base}/emerging?page=2")
     run.record("Filters", "page 2 loads", p2.status == 200 and not page_problems(page, log),
                f"{len(emerging_rows(page))} rows")

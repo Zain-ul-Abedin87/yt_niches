@@ -827,6 +827,23 @@ def _range(lo: str, hi: str, label: str, errors: list) -> tuple[int | None, int 
     return out[0], out[1]
 
 
+# Quick date presets for Discover Channels (spec §6). Each one only fills a raw-date filter with
+# "today minus N days"; the custom date box next to it takes any other date. No scores, no thresholds.
+DISCOVERY_PRESET_DAYS = (7, 14, 30, 60, 90, 180, 365)
+
+
+def _preset_links(request: Request, path: str, key: str) -> list[tuple[int, str, bool]]:
+    """(days, link, is_current) for each preset; the link keeps every other filter that is on."""
+    today = utcnow().date()
+    keep = [(k, v) for k, v in request.query_params.multi_items() if k not in (key, "page")]
+    current = request.query_params.get(key, "")
+    out = []
+    for n in DISCOVERY_PRESET_DAYS:
+        d = (today - timedelta(days=n)).isoformat()
+        out.append((n, path + "?" + urlencode(keep + [(key, d)]), current == d))
+    return out
+
+
 @router.get("/emerging", response_class=HTMLResponse)
 def emerging(request: Request, niche: str = "", status: str = "", created_after: str = "",
              uploaded_after: str = "", method: str = "", region: str = "", label: str = "",
@@ -836,11 +853,20 @@ def emerging(request: Request, niche: str = "", status: str = "", created_after:
              videos_min: str = "", videos_max: str = "", hidden: str = "", sort: str = "",
              language: str = "", created_before: str = "", cat_found: str = "", cat_created: str = "",
              cat_small: str = "", cat_active: str = "", views_min: str = "", views_max: str = "",
+             channel_language: str = "", exclude_language: str = "",
              session: Session = Depends(get_session)):
     grp = _scope(request, session)
     per_page = 50
     page = max(1, page)
     filter_errors = []
+    from .services import languages as LANG
+    lang_in, lang_out = [], []
+    for raw, name, dest in ((channel_language, "Channel language", lang_in),
+                            (exclude_language, "Leave out language", lang_out)):
+        try:
+            dest.extend(LANG.parse_list(raw, name))
+        except ValueError as exc:  # explained on the page; that filter is not applied
+            filter_errors.append(str(exc))
     smin, smax = _range(subs_min, subs_max, "Subscribers", filter_errors)
     vmin, vmax = _range(videos_min, videos_max, "Videos", filter_errors)
     tvmin, tvmax = _range(views_min, views_max, "Total views", filter_errors)
@@ -860,7 +886,8 @@ def emerging(request: Request, niche: str = "", status: str = "", created_after:
                           subscribers_min=smin, subscribers_max=smax, history=history or None,
                           videos_min=vmin, videos_max=vmax, hidden_subscribers=hidden or None, sort=sort or "found",
                           language=language.strip() or None, created_on_or_before=_date(created_before),
-                          views_min=tvmin, views_max=tvmax, limit=per_page + 1, offset=(page - 1) * per_page)
+                          views_min=tvmin, views_max=tvmax, limit=per_page + 1, offset=(page - 1) * per_page,
+                          channel_languages=lang_in or None, exclude_languages=lang_out or None)
     has_more = len(views) > per_page
     views = views[:per_page]
     n_tracked = len(session.scalars(select(Channel.id).where(
@@ -894,14 +921,17 @@ def emerging(request: Request, niche: str = "", status: str = "", created_after:
         "videos_min": videos_min, "videos_max": videos_max, "hidden": hidden, "sort": sort,
         "language": language, "created_before": created_before, "cat_found": cat_found,
         "cat_created": cat_created, "cat_small": cat_small, "cat_active": cat_active,
-        "views_min": views_min, "views_max": views_max},
+        "views_min": views_min, "views_max": views_max, "channel_language": channel_language,
+        "exclude_language": exclude_language},
+        "channel_lang": LANG.channel_language, "lang_rtl": LANG.is_rtl,
         "categories": categories, "windows_set": windows.any_set(),
         "filter_errors": filter_errors, "sorts": EMERGING_SORTS, "hidden_choices": HIDDEN_CHOICES,
         "page": page, "has_more": has_more, "page_url": lambda n: "/emerging?" + urlencode(
             [(k, v) for k, v in request.query_params.multi_items() if k != "page"] + [("page", n)]), "methods": G_METHODS, "review_labels": G_LABELS,
         "label_text": G.LABEL_TEXT, "roles": G.GROUP_ROLES_EXTERNAL,
         "classifications": [c for c in CLASSIFICATIONS if c != "owned"],
-        "created_presets": [(n, (utcnow().date() - timedelta(days=n)).isoformat()) for n in (30, 90, 365)],
+        "created_presets": _preset_links(request, "/emerging", "created_after"),
+        "uploaded_presets": _preset_links(request, "/emerging", "uploaded_after"),
         "saved_filters": saved_filters.list_filters(session),
         "current_filter_query": saved_filters.clean_query(str(request.query_params)),
     }, session)

@@ -508,6 +508,7 @@ def list_emerging(
     hidden_subscribers: str | None = None, sort: str = "found", language: str | None = None,
     created_on_or_before: date | None = None, candidate_subniche: str | None = None,
     views_min: int | None = None, views_max: int | None = None,
+    channel_languages: list[str] | None = None, exclude_languages: list[str] | None = None,
 ) -> list[EmergingView]:
     """Channels that came from discovery. Filters use values the user picks; no thresholds of our own.
     Order: newest discovery first (our own record), then title.
@@ -524,6 +525,8 @@ def list_emerging(
     views_min/max: the same for the channel's latest raw total viewCount (unknown never matches).
     language: the relevanceLanguage the owner set on the search that found the channel (e.g. "de"). It says
     which language the search asked for, not the channel's language, which YouTube does not report.
+    channel_languages / exclude_languages: the channel's own language as YouTube reports it
+    (defaultLanguage), or "unknown" when YouTube gives none; see services/languages.py. Never guessed.
     created_on_or_before: with created_on_or_after, YouTube's own channel creation date range.
     candidate_subniche: the owner's own sub-niche label on the channel (set on the review form).
     sort: one of EMERGING_SORTS: "found" (our own discovery date, newest first, the default), "title",
@@ -589,7 +592,11 @@ def list_emerging(
     links = links_of(session, [c.id for c in chans])
     labels = labels_of(session, [c.id for c in chans])
     out = []
+    from . import languages as L
     for ch in chans:
+        if (channel_languages or exclude_languages) and not L.keep(ch.default_language, channel_languages,
+                                                                    exclude_languages):
+            continue
         obs = list(ch.snapshots)
         latest = obs[-1] if obs else None
         hidden = latest is not None and bool(latest.subscriber_count_hidden)

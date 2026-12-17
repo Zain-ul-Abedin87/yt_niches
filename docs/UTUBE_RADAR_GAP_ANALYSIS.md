@@ -106,8 +106,8 @@ model downloads, no paid AI.
 | §3 gap matrix | Implemented (this document) |
 | §4 Global Niche Radar | Implemented, mocked tests only (Milestone B: /niches and /niches/{slug}); browser steps written, not yet run in a real browser |
 | §5 discovery workflow | Partially implemented (existing discovery, relevance, groups) |
-| §6 raw-data filters | Partially implemented (/emerging); presets pending (C) |
-| §7 multilingual | Partially implemented (language filter); include/exclude pending (D) |
+| §6 raw-data filters | Implemented, mocked tests (/emerging: presets 7/14/30/60/90/180/365 for created and latest-upload dates, plus custom dates; Milestone C); browser steps written |
+| §7 multilingual | Implemented, mocked tests (Milestone D: /emerging channel language include and leave-out lists, "unknown" when YouTube gives none, nothing guessed from titles, regional codes such as es-419, right-to-left label and dir="auto" titles, separate from country); browser steps written |
 | §8 international markets | Partially implemented (/keywords/markets) |
 | §9 sub-niches | Partially implemented (B: sub-niches with seeds and per-sub-niche status; no clusters stored) |
 | §11–§15 niche pages, tables, Video Lab, keywords, creative | Partially implemented as separate pages; niche-scoped pages pending (E, F) |

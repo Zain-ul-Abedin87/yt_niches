@@ -15,6 +15,8 @@
 <label>Found by <select name="method"><option value="">any method</option>{% for m in methods %}<option {{ 'selected' if f.method == m else '' }}>{{ m }}</option>{% endfor %}</select></label>
 <label>Search region <input name="region" size="3" value="{{ f.region }}" placeholder="US"></label>
 <label title="The language your search asked YouTube for (relevanceLanguage), not the channel's own language">Search language <input name="language" size="3" value="{{ f.language }}" placeholder="de"></label>
+<label title="The channel's own language as YouTube reports it (defaultLanguage). Several codes: es, de. Use unknown for channels YouTube gives no language for.">Channel language <input name="channel_language" size="10" value="{{ f.channel_language }}" placeholder="es, ar, unknown"></label>
+<label title="Leave out channels in these languages (YouTube's own defaultLanguage), or unknown">Leave out language <input name="exclude_language" size="10" value="{{ f.exclude_language }}" placeholder="unknown"></label>
 <label>Created on or before <input type="date" name="created_before" value="{{ f.created_before }}"></label>
 <label>Label <select name="label"><option value="">any</option>{% for l in review_labels %}<option value="{{ l }}" {{ 'selected' if f.label == l else '' }}>{{ label_text[l] }}</option>{% endfor %}</select></label>
 <label>Classification <select name="classification"><option value="">any</option>{% for c in classifications %}<option value="{{ c }}" {{ 'selected' if f.classification == c else '' }}>{{ labels[c] }}</option>{% endfor %}</select></label>
@@ -45,7 +47,8 @@
 </details>
 
 <div class="toolbar">
-<span class="muted">Created in the last {% for n, d in created_presets %}<a href="/emerging?created_after={{ d }}{{ '&status=' ~ f.status if f.status }}{{ '&niche=' ~ f.niche|urlencode if f.niche }}">{{ n }} days</a>{{ ", " if not loop.last }}{% endfor %} (YouTube's own creation date)</span>
+<span class="muted" id="created-presets">Channel created in the last {% for n, url, on in created_presets %}<a href="{{ url }}"{{ ' aria-current="true"' if on }}>{% if on %}<strong>{{ n }} days</strong>{% else %}{{ n }} days{% endif %}</a>{{ ", " if not loop.last }}{% endfor %} (YouTube's own creation date)</span>
+<span class="muted" id="uploaded-presets">Has a video published in the last {% for n, url, on in uploaded_presets %}<a href="{{ url }}"{{ ' aria-current="true"' if on }}>{% if on %}<strong>{{ n }} days</strong>{% else %}{{ n }} days{% endif %}</a>{{ ", " if not loop.last }}{% endfor %} (YouTube's publish date of stored videos)</span>
 <span style="flex:1"></span>
 <span class="muted">Tracked discovered channels: <strong>{{ n_tracked }}</strong> · <a href="/emerging?status=tracked">show only tracked</a></span>
 </div>
@@ -54,9 +57,10 @@
 <div class="cards">
 {% for v in views %}{% set c = v.channel %}
 <article class="ccard">
-<div class="ccard-h">{{ avatar(c) }}<div class="grow"><a class="title" href="/channels/{{ c.id }}">{{ c.title }}</a><span class="sub">{{ ytc(c) }}</span></div></div>
+<div class="ccard-h">{{ avatar(c) }}<div class="grow"><a class="title" dir="auto" href="/channels/{{ c.id }}">{{ c.title }}</a><span class="sub">{{ ytc(c) }}</span></div></div>
 <div class="chips">{{ status_badge(c.tracking_status) }}{{ class_badge(c.classification, labels) }}
 {{ badge("step: " ~ v.stage|replace("_", " "), "muted") }}
+{% set cl = channel_lang(c.default_language) %}<span class="badge muted channel-lang" title="The channel's language as YouTube reports it (defaultLanguage); unknown when YouTube gives none">language: {{ cl }}{{ " (right to left)" if lang_rtl(cl) }}</span>
 {{ badge("candidate niche: " ~ (c.candidate_niche or "not set") ~ (" / " ~ c.candidate_subniche if c.candidate_subniche else ""), "muted") }}
 {% for l in v.labels %}{{ badge(label_text.get(l, l), "info") }}{% endfor %}
 {% for l in v.links %}{{ badge(l.group.name ~ ": " ~ l.role, "accent") }}{% endfor %}</div>

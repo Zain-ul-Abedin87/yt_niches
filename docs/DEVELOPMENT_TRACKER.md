@@ -74,8 +74,8 @@ verified" only after the owner's own pytest and browser run.
 |---|---|---|
 | A gap analysis | Implemented | docs/UTUBE_RADAR_GAP_ANALYSIS.md (public pages read 17 Dec 2026) |
 | B Niche Radar (/niches, categories, sub-niches, detail page) | Implemented (mocked); browser steps written, not run in a real browser yet | backend/app/services/niche_radar.py, test_niche_radar.py (12 tests), e2e step "explore niches" |
-| C discovery presets | Pending | |
-| D multilingual include/exclude, unknown, RTL | Pending | |
+| C discovery presets | Implemented (mocked); browser steps written | /emerging created and upload presets 7/14/30/60/90/180/365, test_discovery_presets.py (5 tests) |
+| D multilingual include/exclude, unknown, RTL | Implemented (mocked); browser steps written | languages.py, /emerging channel_language and exclude_language, language badge, test_languages.py (6 tests: en/es/de/ar/unknown, Unicode, RTL) |
 | E niche pages, channel tables, Video Lab per niche | Pending | |
 | F keywords, opportunities, creative, evidence labels | Pending | |
 | G refresh (no Task Scheduler), quota estimates, MCP | Pending | |
