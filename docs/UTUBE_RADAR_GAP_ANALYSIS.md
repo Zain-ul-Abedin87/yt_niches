@@ -62,8 +62,8 @@ must build it. "Blocked" means policy keeps it off.
 | Language filter | No | Channel default_language filter on /emerging | Have; Milestone D adds include/exclude and "unknown" |
 | Country filter | No | region filter on /emerging | Have; Milestone D checks unknown and mixed |
 | International markets | No | /keywords/markets compares search results per region | Have; Milestone D links it from niche pages |
-| Niche detail page | Yes | /research one-input page | Gap → Milestone E: /niches/{slug} built on research_context |
-| Video window 24h/7/14/30 + custom | No | Video Lab has these windows | Have; Milestone E links it per niche |
+| Niche detail page | Yes | /research one-input page | Implemented (mocked): /niches/{slug} (B) links /niches/{slug}/channels and /niches/{slug}/videos (E) |
+| Video window 24h/7/14/30 + custom | No | Video Lab has these windows | Implemented (mocked): niche Video Lab /niches/{slug}/videos, 24h/7d/14d/30d/all/custom, publish date kept apart from the stats date, views labelled lifetime |
 | Keyword suggestions with evidence | No | /keywords suggestions, observed vs generated | Have; Milestone F scopes them per niche |
 | Creative references | Template upsell | /creative | Have; Milestone F links per niche |
 | Evidence labels | Verified/Estimate/Editorial/Pending | Per-item evidence on opportunities; no common label set | Gap → Milestone F (one label set) |
@@ -110,7 +110,7 @@ model downloads, no paid AI.
 | §7 multilingual | Implemented, mocked tests (Milestone D: /emerging channel language include and leave-out lists, "unknown" when YouTube gives none, nothing guessed from titles, regional codes such as es-419, right-to-left label and dir="auto" titles, separate from country); browser steps written |
 | §8 international markets | Partially implemented (/keywords/markets) |
 | §9 sub-niches | Partially implemented (B: sub-niches with seeds and per-sub-niche status; no clusters stored) |
-| §11–§15 niche pages, tables, Video Lab, keywords, creative | Partially implemented as separate pages; niche-scoped pages pending (E, F) |
+| §11–§15 niche pages, tables, Video Lab, keywords, creative | §11–§13 implemented (mocked) in Milestone E: channel table (search, subscriber and creation-date ranges, language, sort, 50 per page, hidden vs not collected), niche Video Lab, feedback buttons return to the table; browser steps written, not yet run on his PC. §14–§15 per niche pending (F) |
 | §16 evidence labels | Partially implemented |
 | §17 refresh | Partially implemented; per-category schedules pending (G); Task Scheduler not activated |
 | §18 quota | Partially implemented |

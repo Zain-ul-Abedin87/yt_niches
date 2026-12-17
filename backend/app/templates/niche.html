@@ -30,7 +30,8 @@
 <span class="sub">{{ v.channel_title or "" }} · published {{ v.published_at.strftime("%Y-%m-%d") if v.published_at else "unknown" }} · seen in a search {{ v.observed_at.strftime("%Y-%m-%d") }}</span></div></li>{% endfor %}</ul></section>
 </div>
 <p class="row"><a class="btn" href="/research?q={{ c.name|urlencode }}">{{ icon('search') }} Research "{{ c.name }}" from one input</a>
-<a class="btn" href="/research/videos?q={{ c.name|urlencode }}">Open Video Lab</a>
+<a class="btn" href="/niches/{{ c.slug }}/videos?window=30d">Open Video Lab for {{ c.name }}</a>
+<a class="btn" href="/niches/{{ c.slug }}/channels">All channels as a table</a>
 <a class="btn" href="/emerging?niche={{ c.name|urlencode }}">Discover channels in this niche</a></p>
 {% else %}{{ empty("Nothing stored for this niche yet.", "Save one of the searches below. Saving uses no quota; running a search on Keyword Research costs 100 units per page.") }}{% endif %}
 

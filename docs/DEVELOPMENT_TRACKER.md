@@ -76,7 +76,7 @@ verified" only after the owner's own pytest and browser run.
 | B Niche Radar (/niches, categories, sub-niches, detail page) | Implemented (mocked); browser steps written, not run in a real browser yet | backend/app/services/niche_radar.py, test_niche_radar.py (12 tests), e2e step "explore niches" |
 | C discovery presets | Implemented (mocked); browser steps written | /emerging created and upload presets 7/14/30/60/90/180/365, test_discovery_presets.py (5 tests) |
 | D multilingual include/exclude, unknown, RTL | Implemented (mocked); browser steps written | languages.py, /emerging channel_language and exclude_language, language badge, test_languages.py (6 tests: en/es/de/ar/unknown, Unicode, RTL) |
-| E niche pages, channel tables, Video Lab per niche | Pending | |
+| E niche pages, channel tables, Video Lab per niche | Implemented (mocked); browser steps written | services/niche_tables.py, /niches/{slug}/channels, /niches/{slug}/videos, tests/test_niche_tables.py (5). Needs his PC e2e run. No YouTube call, no migration. |
 | F keywords, opportunities, creative, evidence labels | Pending | |
 | G refresh (no Task Scheduler), quota estimates, MCP | Pending | |
 | H regression and release audit | Pending | |

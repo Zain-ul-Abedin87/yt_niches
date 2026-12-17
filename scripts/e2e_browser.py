@@ -742,12 +742,12 @@ def check_niche_radar(run, browser, db):
             if mode != "desktop":
                 ctx.close()
                 continue
-            page.locator("#niche-filters input[name=q]").fill("drone")
+            page.locator("#niche-filters input[name=q]").fill("gadget")
             with page.expect_navigation():
                 page.locator("#niche-filters button").click()
             page.wait_for_load_state("load")
             shown = page.locator("#niche-cards .niche-card").count()
-            run.record("Niches", "search filters the cards", 0 < shown < 20 and "q=drone" in page.url, f"{shown} cards")
+            run.record("Niches", "search filters the cards", 0 < shown < 20 and "q=gadget" in page.url, f"{shown} cards")
             page.goto(run.base + "/niches")
             page.locator("#niche-add summary").click()
             form = page.locator("#niche-add form")
@@ -777,6 +777,71 @@ def check_niche_radar(run, browser, db):
                        run.shot(page, "niche_saved_search"))
         except Exception as exc:
             run.record("Niches", f"step ({mode})", False, str(exc).splitlines()[0])
+        ctx.close()
+
+
+def check_niche_tables(run, browser, db):
+    """Stage 2 Milestone E: the niche channel table and the niche Video Lab, on the category the
+    Explore Niches step added (demo search "budget drone review")."""
+    derived = ("viral", "outlier", "per day", "views gained", "rpm", "revenue")
+    for mode, width in WIDTHS.items():
+        ctx = browser.new_context(viewport={"width": width, "height": 900})
+        page = ctx.new_page()
+        log = run.watch(page)
+        try:
+            page.goto(run.base + "/niches/e2e-drones/channels")
+            probs = page_problems(page, log)
+            rows = page.locator("#niche-channel-table .niche-channel")
+            if rows.count() == 0:
+                probs.append("no channel rows")
+            else:
+                text = page.inner_text("#niche-channel-table").lower()
+                probs += [f"table shows {w}" for w in derived if w in text]
+            run.record("Niche tables", f"channel table opens ({mode})", not probs, "; ".join(probs),
+                       run.shot(page, f"niche_channels_{mode}"))
+            page.goto(run.base + "/niches/e2e-drones/videos?window=all&sort=views")
+            probs = page_problems(page, log)
+            if page.locator("#niche-video-table .niche-video").count() == 0:
+                probs.append("no video rows")
+            elif "lifetime" not in page.inner_text("main").lower():
+                probs.append("no lifetime-views note")
+            else:
+                text = page.inner_text("#niche-video-table").lower()
+                probs += [f"table shows {w}" for w in derived if w in text]
+            run.record("Niche tables", f"niche Video Lab opens ({mode})", not probs, "; ".join(probs),
+                       run.shot(page, f"niche_videos_{mode}"))
+            if mode != "desktop":
+                ctx.close()
+                continue
+            page.goto(run.base + "/niches/e2e-drones/channels")
+            total = page.locator("#niche-channel-table .niche-channel").count()
+            page.locator("#niche-channel-filters input[name=min_subs]").fill("lots")
+            with page.expect_navigation():
+                page.locator("#niche-channel-filters button.primary").click()
+            page.wait_for_load_state("load")
+            body = page.inner_text("main")
+            ok = "Minimum subscribers" in body and page.locator("#niche-channel-table .niche-channel").count() == total
+            run.record("Niche tables", "a bad number is explained and that filter is skipped", ok, page.url)
+            with page.expect_navigation():
+                page.get_by_role("link", name="Clear filters").click()
+            page.wait_for_load_state("load")
+            run.record("Niche tables", "Clear filters resets the table", "min_subs" not in page.url, page.url)
+            page.goto(run.base + "/niches/e2e-drones/videos?window=custom&start=2026-01-01")
+            run.record("Niche tables", "custom dates without an end are explained",
+                       "start and an end" in page.inner_text("main"), page.url)
+            page.goto(run.base + "/niches/e2e-drones/channels")
+            first = page.locator("#niche-channel-table .niche-channel").first
+            name = first.locator("td").nth(0).inner_text().splitlines()[0].strip()
+            with page.expect_navigation():
+                first.get_by_role("button", name="Not relevant").click()
+            page.wait_for_load_state("load")
+            left = page.locator("#niche-channel-table .niche-channel").count() if page.locator(
+                "#niche-channel-table").count() else 0
+            ok = "/niches/e2e-drones/channels" in page.url and left == total - 1
+            run.record("Niche tables", "Not relevant from the table returns to it and hides the channel", ok,
+                       f"{name}: {total}->{left}; {page.url}", run.shot(page, "niche_channels_feedback"))
+        except Exception as exc:
+            run.record("Niche tables", f"step ({mode})", False, str(exc).splitlines()[0])
         ctx.close()
 
 
@@ -913,6 +978,7 @@ def main() -> int:
                      ("research feedback", lambda: check_research_feedback(run, browser, db)),
                      ("keyword suggestions", lambda: check_keyword_suggestions(run, browser, db)),
                      ("explore niches", lambda: check_niche_radar(run, browser, db)),
+                     ("niche tables", lambda: check_niche_tables(run, browser, db)),
                      ("saving", lambda: check_saved_and_double_submit(run, browser, db)),
                      ("tester mode", lambda: check_tester_mode(run, browser, db, out))]
             for name, step in steps:

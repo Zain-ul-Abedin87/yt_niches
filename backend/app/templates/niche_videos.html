@@ -1,0 +1,28 @@
+{% extends "base.html" %}{% from "_ui.html" import icon, badge, page_head, panel_head, empty %}{% from "_macros.html" import n, dt, dur %}
+{% block title %}Video Lab · {{ c.name }}{% endblock %}{% block body %}
+{% call page_head("Video Lab: " ~ c.name, "Videos the saved searches of this category found, by publish date. Views are lifetime views on the date they were collected, not views gained inside the window.", ("/niches/" ~ c.slug, c.name)) %}{% endcall %}
+<form method="get" action="/niches/{{ c.slug }}/videos" class="card row" id="niche-video-filters">
+<label>Published <select name="window">{% for k, (label, _) in windows.items() %}<option value="{{ k }}" {{ 'selected' if k == window }}>{{ label }}</option>{% endfor %}</select></label>
+<label>From <input type="date" name="start" value="{{ start }}"></label><label>To <input type="date" name="end" value="{{ end }}"></label>
+{% if c.sub_niches %}<label>Sub-niche <select name="sub"><option value="">All</option>{% for sn in c.sub_niches %}<option {{ 'selected' if sn.name == sub }}>{{ sn.name }}</option>{% endfor %}</select></label>{% endif %}
+<label>Video language <input name="language" value="{{ language }}" size="10" placeholder="en, de, unknown"></label>
+<label>Order <select name="sort">{% for k, label in sorts.items() %}<option value="{{ k }}" {{ 'selected' if k == sort }}>{{ label }}</option>{% endfor %}</select></label>
+<button class="primary">{{ icon('search') }} Show (stored data, free)</button></form>
+{% if error %}<p class="msg warn">{{ icon('alert') }}<span>{{ error }}</span></p>{% endif %}
+<section class="panel" id="niche-video-table">{{ panel_head(windows[window][0], count=rows|length, icon_name="globe") }}
+{% if rows %}<div class="tbl"><table class="stack"><tr class="head"><th>Video</th><th>Length</th><th>Channel</th><th>Published (UTC)</th><th>Views (lifetime)</th><th>Figures collected (UTC)</th><th>Language</th></tr>
+{% for r in rows %}<tr class="niche-video"><td data-label="Video"><img src="{{ r.thumbnail }}" alt="" width="120" height="68" loading="lazy" referrerpolicy="no-referrer" style="display:block;margin-bottom:4px;border-radius:6px">
+<a dir="auto" href="https://www.youtube.com/watch?v={{ r.youtube_video_id }}" rel="noopener" target="_blank">{{ r.title }}</a></td>
+<td data-label="Length">{% if r.duration is not none %}{{ dur(r.duration) }}{% else %}<span class="muted">not collected</span>{% endif %}</td>
+<td data-label="Channel"><a dir="auto" href="/channels/{{ r.channel.id }}">{{ r.channel.title or r.channel.handle }}</a></td>
+<td data-label="Published">{{ dt(r.published_at) }}</td>
+<td data-label="Views">{% if r.views is not none %}{{ n(r.views) }}{% else %}<span class="muted">not collected</span>{% endif %}</td>
+<td data-label="Collected">{% if r.stats_date %}{{ dt(r.stats_date) }}{% else %}<span class="muted">only seen in a search on {{ dt(r.found_at) }}</span>{% endif %}</td>
+<td data-label="Language">{{ r.language }}</td></tr>{% endfor %}</table></div>
+{% else %}{{ empty("No video from this category's searches was published in this window.", "Try a longer window or Any date.") }}{% endif %}
+</section>
+<p class="row"><a class="btn" href="/niches/{{ c.slug }}/channels">Channels in {{ c.name }}</a>
+<a class="btn" href="/keywords?seed={{ c.name|urlencode }}#kw-suggestions">Related keywords</a>
+<a class="btn" href="/research/ideas?q={{ c.name|urlencode }}">Content ideas</a></p>
+<p class="muted">No growth rate, views per day, outlier or viral label is shown: those are calculated figures that stay off until Google approves them. Video language is the video's own YouTube setting, or unknown; it is never guessed from the title.</p>
+{% endblock %}

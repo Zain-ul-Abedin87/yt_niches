@@ -1,0 +1,38 @@
+{% extends "base.html" %}{% from "_ui.html" import icon, badge, page_head, panel_head, avatar, empty %}{% from "_macros.html" import n, dt %}
+{% macro fb(r, action, label) %}<form method="post" action="/ui/research/feedback" class="inline"><input type="hidden" name="channel_id" value="{{ r.channel.id }}"><input type="hidden" name="back" value="{{ request.url.path }}{{ '?' ~ request.url.query if request.url.query else '' }}"><input type="hidden" name="group" value="{{ current_group.slug if current_group else '' }}"><input type="hidden" name="action" value="{{ action }}"><button class="sm" data-feedback="{{ action }}">{{ label }}</button></form>{% endmacro %}
+{% block title %}Channels · {{ c.name }}{% endblock %}{% block body %}
+{% call page_head("Channels: " ~ c.name, "Every channel the saved searches of this category found, with the raw figures YouTube gave at the last collection. Nothing here is estimated.", ("/niches/" ~ c.slug, c.name)) %}{% endcall %}
+<form method="get" action="/niches/{{ c.slug }}/channels" class="card row" id="niche-channel-filters">
+<label class="grow">Search <input name="q" value="{{ f.q }}" maxlength="100" placeholder="Channel name, handle or video title"></label>
+{% if c.sub_niches %}<label>Sub-niche <select name="sub"><option value="">All</option>{% for sn in c.sub_niches %}<option {{ 'selected' if sn.name == f.sub }}>{{ sn.name }}</option>{% endfor %}</select></label>{% endif %}
+<label>Subscribers from <input name="min_subs" value="{{ f.min_subs }}" size="8" inputmode="numeric"></label>
+<label>to <input name="max_subs" value="{{ f.max_subs }}" size="8" inputmode="numeric"></label>
+<label>Created after <input type="date" name="created_after" value="{{ f.created_after }}"></label>
+<label>Created before <input type="date" name="created_before" value="{{ f.created_before }}"></label>
+<label>Channel language <input name="language" value="{{ f.language }}" size="10" placeholder="es, ar, unknown"></label>
+<label>Order <select name="sort">{% for k, label in sorts.items() %}<option value="{{ k }}" {{ 'selected' if k == f.sort }}>{{ label }}</option>{% endfor %}</select></label>
+<button class="primary">{{ icon('search') }} Show</button> <a class="btn" href="/niches/{{ c.slug }}/channels">Clear filters</a></form>
+{% for e in t.errors %}<p class="msg warn">{{ icon('alert') }}<span>{{ e }}</span></p>{% endfor %}
+{% if f.min_subs or f.max_subs %}<p class="muted">A subscriber range leaves out channels whose count is hidden or not collected yet, because they can't be checked against it.</p>{% endif %}
+<section class="panel" id="niche-channel-table">{{ panel_head(t.total ~ " channels", count=none, icon_name="user") }}
+{% if t.rows %}<div class="tbl"><table class="stack"><tr class="head"><th>Channel</th><th>Subscribers</th><th>Total views</th><th>Videos</th><th>Created (YouTube)</th><th>Stored uploads (earliest, latest)</th><th>Language, country</th><th>Found, last collected</th><th>Your review</th></tr>
+{% for r in t.rows %}{% set ch = r.channel %}<tr class="niche-channel">
+<td data-label="Channel"><div class="row">{{ avatar(ch, "sm") }}<div><a class="title" dir="auto" href="/channels/{{ ch.id }}">{{ ch.title or ch.handle or ch.youtube_channel_id }}</a><br>
+<a class="muted" href="https://www.youtube.com/channel/{{ ch.youtube_channel_id }}" rel="noopener" target="_blank">{{ ch.handle or "open on YouTube" }}</a></div></div>
+{% if r.examples %}<ul class="sub">{% for vid, title in r.examples %}<li><a dir="auto" href="https://www.youtube.com/watch?v={{ vid }}" rel="noopener" target="_blank">{{ title }}</a></li>{% endfor %}</ul>{% endif %}</td>
+<td data-label="Subscribers">{% if r.subscribers_hidden %}<span class="muted">hidden by the channel</span>{% elif r.subscribers is not none %}{{ n(r.subscribers) }}{% else %}<span class="muted">not collected</span>{% endif %}</td>
+<td data-label="Total views">{% if r.views is not none %}{{ n(r.views) }}{% else %}<span class="muted">not collected</span>{% endif %}</td>
+<td data-label="Videos">{% if r.videos is not none %}{{ n(r.videos) }}{% else %}<span class="muted">not collected</span>{% endif %}</td>
+<td data-label="Created">{{ ch.channel_created_at.strftime("%Y-%m-%d") if ch.channel_created_at else "unknown" }}</td>
+<td data-label="Stored uploads">{% if r.earliest_upload %}{{ r.earliest_upload.strftime("%Y-%m-%d") }} to {{ r.latest_upload.strftime("%Y-%m-%d") }} <span class="muted">(only videos stored here, not the full history)</span>{% else %}<span class="muted">no uploads stored</span>{% endif %}</td>
+<td data-label="Language, country"><span class="channel-lang">language: {{ r.language }}{{ " (right to left)" if lang_rtl(r.language) }}</span>, country {{ ch.country or "unknown" }}</td>
+<td data-label="Found">{{ dt(r.first_found) }}<br><span class="muted">{{ "collected " ~ dt(r.stats_date) if r.stats_date else "figures not collected" }}</span></td>
+<td data-label="Your review">{% for lab in r.labels %}{{ badge(lab|replace("_", " "), "muted") }} {% endfor %}
+{{ fb(r, "not_relevant", "Not relevant") }}{% if current_group %}{{ fb(r, "competitor", "Add as competitor") }}{{ fb(r, "reference", "Add as reference") }}{% endif %}
+<a class="btn sm" href="/research?q={{ ('https://www.youtube.com/channel/' ~ ch.youtube_channel_id)|urlencode }}">Research</a></td></tr>{% endfor %}</table></div>
+{% if t.pages > 1 %}<p class="row pager">{% for p in range(1, t.pages + 1) %}{% if p == t.page %}<strong>{{ p }}</strong>{% else %}<a href="/niches/{{ c.slug }}/channels?{{ (keep + [('page', p)])|urlencode }}">{{ p }}</a>{% endif %} {% endfor %}</p>{% endif %}
+{% elif t.n_queries %}{{ empty("No channel matches these filters.", "Clear the filters, or choose another sub-niche.") }}
+{% else %}{{ empty("Nothing researched for this category yet.", "Save one of its searches on the category page and run it on Keyword Research.", "/niches/" ~ c.slug, "Open " ~ c.name) }}{% endif %}
+</section>
+<p class="muted">Left out: your own channels, ignored channels and channels you marked not relevant (they come back with "Show again" on Research). Hidden subscriber counts are never shown as 0.</p>
+{% endblock %}

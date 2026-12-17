@@ -1,0 +1,305 @@
+"""Niche channel table and niche Video Lab (Stage 2 spec §11-13, Milestone E).
+
+Both read stored rows only: the saved searches that belong to a category (see niche_radar._queries_for),
+the channels and videos those searches returned, and the newest stored YouTube statistics. Nothing is
+estimated, scored or predicted. A number YouTube did not give (hidden subscribers, a video that was only
+seen in a search and never collected) is shown as missing, never as 0. Your own channels, ignored channels
+and channels you marked "not relevant" are left out, the same way as on every other research page.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from datetime import date, datetime, timedelta, timezone
+
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from ..models import Channel, DiscoveryHit, Video, VideoSnapshot
+from . import languages as L
+from .niche_radar import (Category, _hidden_channel_ids, _latest_snapshots, _norm, _queries_for)
+
+PER_PAGE = 50
+CHANNEL_SORTS = {
+    "found": "Newest found first",
+    "subs_desc": "Most subscribers (as YouTube reported them)",
+    "subs_asc": "Fewest subscribers",
+    "created_desc": "Newest channel first (YouTube's creation date)",
+    "created_asc": "Oldest channel first",
+    "upload_desc": "Latest stored upload first",
+    "name": "Name A-Z",
+}
+VIDEO_WINDOWS = {"24h": ("Last 24 hours", timedelta(hours=24)), "7d": ("Last 7 days", timedelta(days=7)),
+                 "14d": ("Last 14 days", timedelta(days=14)), "30d": ("Last 30 days", timedelta(days=30)),
+                 "all": ("Any date", None), "custom": ("Custom dates", None)}
+VIDEO_SORTS = {"newest": "Newest first (publish date)", "views": "Most views (lifetime, as YouTube reported them)",
+               "longest": "Longest first", "shortest": "Shortest first"}
+
+
+class TableError(ValueError):
+    pass
+
+
+def _aware(d: datetime | None) -> datetime | None:
+    return d.replace(tzinfo=timezone.utc) if d is not None and d.tzinfo is None else d
+
+
+def _int(raw: str, label: str) -> int | None:
+    raw = (raw or "").strip().replace(",", "")
+    if not raw:
+        return None
+    if not raw.isdigit():
+        raise TableError(f"{label} must be a whole number, like 1000.")
+    return int(raw)
+
+
+def _date(raw: str, label: str) -> date | None:
+    raw = (raw or "").strip()
+    if not raw:
+        return None
+    try:
+        return date.fromisoformat(raw)
+    except ValueError as exc:
+        raise TableError(f"{label} must be a date like 2026-12-01.") from exc
+
+
+def _niche_hits(session: Session, cat: Category, group, sub_niche: str = ""):
+    """The category's saved searches (optionally one sub-niche's) and what they returned, newest first."""
+    queries = _queries_for(session, cat, group)
+    if sub_niche:
+        sn = next((s for s in cat.sub_niches if _norm(s.name) == _norm(sub_niche)), None)
+        if sn is None:
+            raise TableError(f"{cat.name} has no sub-niche called {sub_niche!r}.")
+        seeds = {_norm(s) for s in sn.seeds}
+        queries = [q for q in queries if _norm(q.query_text) in seeds]
+    if not queries:
+        return queries, []
+    hits = session.scalars(select(DiscoveryHit).where(DiscoveryHit.query_id.in_([q.id for q in queries]))
+                           .order_by(DiscoveryHit.observed_at.desc(), DiscoveryHit.result_position)).all()
+    return queries, hits
+
+
+def _shown_channels(session: Session, hits) -> dict[str, Channel]:
+    hidden = _hidden_channel_ids(session)
+    yt_ids = {h.youtube_channel_id for h in hits}
+    out = {}
+    for c in session.scalars(select(Channel).where(Channel.youtube_channel_id.in_(yt_ids))):
+        if c.is_owned or c.tracking_status == "ignored" or c.id in hidden:
+            continue
+        out[c.youtube_channel_id] = c
+    return out
+
+
+# ---------------------------------------------------------------- channel table
+
+@dataclass
+class ChannelRow:
+    channel: Channel
+    subscribers: int | None
+    subscribers_hidden: bool
+    views: int | None
+    videos: int | None
+    stats_date: datetime | None
+    first_found: datetime
+    earliest_upload: datetime | None
+    latest_upload: datetime | None
+    language: str
+    examples: list[tuple[str, str]] = field(default_factory=list)  # (video id, title) from the searches
+    labels: list[str] = field(default_factory=list)
+
+
+@dataclass
+class ChannelTable:
+    rows: list[ChannelRow]
+    total: int
+    page: int
+    pages: int
+    n_queries: int
+    errors: list[str]
+
+
+def niche_channels(session: Session, cat: Category, group=None, *, q: str = "", sub_niche: str = "",
+                   min_subs: str = "", max_subs: str = "", created_after: str = "", created_before: str = "",
+                   language: str = "", sort: str = "found", page: int = 1, per_page: int = PER_PAGE) -> ChannelTable:
+    from .groups import labels_of
+    errors: list[str] = []
+
+    def take(fn, raw, label):
+        try:
+            return fn(raw, label)
+        except (TableError, ValueError) as exc:
+            errors.append(str(exc))  # explained on the page; that one filter is not applied
+            return None
+    lo = take(_int, min_subs, "Minimum subscribers")
+    hi = take(_int, max_subs, "Maximum subscribers")
+    ca = take(_date, created_after, "Created after")
+    cb = take(_date, created_before, "Created before")
+    langs = take(L.parse_list, language, "Channel language") or []
+    queries, hits = _niche_hits(session, cat, group, sub_niche)
+    shown = _shown_channels(session, hits)
+    first: dict[str, datetime] = {}
+    examples: dict[str, list[tuple[str, str]]] = {}
+    order: list[str] = []
+    for h in hits:  # newest first
+        if h.youtube_channel_id not in shown:
+            continue
+        if h.youtube_channel_id not in first:
+            order.append(h.youtube_channel_id)
+        first[h.youtube_channel_id] = h.observed_at  # ends as the oldest observation
+        ex = examples.setdefault(h.youtube_channel_id, [])
+        if len(ex) < 3 and all(v != h.youtube_video_id for v, _ in ex):
+            ex.append((h.youtube_video_id, h.video_title or h.youtube_video_id))
+    chans = [shown[y] for y in order]
+    ids = [c.id for c in chans]
+    snaps = _latest_snapshots(session, ids)
+    span: dict[int, tuple[datetime | None, datetime | None]] = {}
+    if ids:
+        for cid, a, b in session.execute(select(Video.channel_id, func.min(Video.published_at),
+                                                func.max(Video.published_at))
+                                         .where(Video.channel_id.in_(ids)).group_by(Video.channel_id)):
+            span[cid] = (a, b)
+    labels = labels_of(session, ids) if ids else {}
+    needle = _norm(q)
+    rows = []
+    for c in chans:
+        sn = snaps.get(c.id)
+        hid = bool(sn and sn.subscriber_count_hidden)
+        subs = None if (sn is None or hid) else sn.subscriber_count
+        row = ChannelRow(c, subs, hid, sn.view_count if sn else None, sn.video_count if sn else None,
+                         sn.collected_at if sn else None, first[c.youtube_channel_id],
+                         span.get(c.id, (None, None))[0], span.get(c.id, (None, None))[1],
+                         L.channel_language(c.default_language), examples.get(c.youtube_channel_id, []),
+                         labels.get(c.id, []))
+        if needle and needle not in _norm(" ".join([c.title or "", c.handle or "",
+                                                     *[t for _, t in row.examples]])):
+            continue
+        # a range on subscribers leaves out channels whose count is hidden or not collected: it can't be checked
+        if (lo is not None or hi is not None) and subs is None:
+            continue
+        if lo is not None and subs < lo or hi is not None and subs > hi:
+            continue
+        created = c.channel_created_at.date() if c.channel_created_at else None
+        if (ca or cb) and created is None:
+            continue
+        if ca and created < ca or cb and created > cb:
+            continue
+        if langs and not L.keep(c.default_language, langs, None):
+            continue
+        rows.append(row)
+    key = {
+        "subs_desc": lambda r: (r.subscribers is None, -(r.subscribers or 0)),
+        "subs_asc": lambda r: (r.subscribers is None, r.subscribers or 0),
+        "created_desc": lambda r: (r.channel.channel_created_at is None,
+                                   -(_aware(r.channel.channel_created_at).timestamp()
+                                     if r.channel.channel_created_at else 0)),
+        "created_asc": lambda r: (r.channel.channel_created_at is None,
+                                  _aware(r.channel.channel_created_at).timestamp()
+                                  if r.channel.channel_created_at else 0),
+        "upload_desc": lambda r: (r.latest_upload is None,
+                                  -(_aware(r.latest_upload).timestamp() if r.latest_upload else 0)),
+        "name": lambda r: _norm(r.channel.title or r.channel.handle or ""),
+    }.get(sort)
+    if key:
+        rows.sort(key=key)
+    total = len(rows)
+    pages = max(1, -(-total // per_page))
+    page = min(max(1, page), pages)
+    return ChannelTable(rows[(page - 1) * per_page: page * per_page], total, page, pages, len(queries), errors)
+
+
+# ---------------------------------------------------------------- niche Video Lab
+
+@dataclass
+class VideoRow:
+    youtube_video_id: str
+    title: str
+    channel: Channel
+    published_at: datetime | None
+    found_at: datetime
+    video: Video | None            # None when the video was only seen in a search, never collected
+    snapshot: VideoSnapshot | None
+    language: str
+
+    @property
+    def views(self) -> int | None:
+        return self.snapshot.view_count if self.snapshot else None
+
+    @property
+    def stats_date(self) -> datetime | None:
+        return self.snapshot.collected_at if self.snapshot else None
+
+    @property
+    def duration(self) -> int | None:
+        return self.video.duration_seconds if self.video else None
+
+    @property
+    def thumbnail(self) -> str:
+        if self.video is not None and self.video.thumbnail_url:
+            return self.video.thumbnail_url
+        return f"https://i.ytimg.com/vi/{self.youtube_video_id}/mqdefault.jpg"
+
+
+def video_window(window: str, start: str = "", end: str = "", now: datetime | None = None):
+    now = now or datetime.now(timezone.utc)
+    if window not in VIDEO_WINDOWS:
+        raise TableError(f"Unknown time window {window!r}.")
+    if window == "all":
+        return None, None
+    if window != "custom":
+        return now - VIDEO_WINDOWS[window][1], now
+    a, b = _date(start, "Start date"), _date(end, "End date")
+    if a is None or b is None:
+        raise TableError("Custom dates need a start and an end date (YYYY-MM-DD).")
+    if b < a:
+        raise TableError("The end date must be on or after the start date.")
+    return (datetime(a.year, a.month, a.day, tzinfo=timezone.utc),
+            datetime(b.year, b.month, b.day, tzinfo=timezone.utc) + timedelta(days=1))
+
+
+def video_language(v: Video | None) -> str:
+    """The video's own language setting from YouTube (audio language first), or unknown. Never guessed."""
+    if v is None:
+        return L.UNKNOWN
+    return L.channel_language(v.default_audio_language or v.default_language)
+
+
+def niche_videos(session: Session, cat: Category, group=None, *, window: str = "7d", start: str = "",
+                 end: str = "", sort: str = "newest", sub_niche: str = "", language: str = "",
+                 now: datetime | None = None, limit: int = 200) -> list[VideoRow]:
+    lo, hi = video_window(window, start, end, now)
+    langs = L.parse_list(language, "Video language")
+    _, hits = _niche_hits(session, cat, group, sub_niche)
+    shown = _shown_channels(session, hits)
+    seen: dict[str, DiscoveryHit] = {}
+    for h in reversed(hits):  # oldest first: keep when each video was first found
+        if h.youtube_channel_id in shown and h.youtube_video_id not in seen:
+            seen[h.youtube_video_id] = h
+    stored = {v.youtube_video_id: v for v in session.scalars(
+        select(Video).where(Video.youtube_video_id.in_(list(seen))))} if seen else {}
+    rows = []
+    for vid, h in seen.items():
+        v = stored.get(vid)
+        pub = _aware(v.published_at if v is not None and v.published_at else h.video_published_at)
+        if lo is not None and (pub is None or not lo <= pub < hi):
+            continue
+        lang = video_language(v)
+        if langs and not L.keep(lang if lang != L.UNKNOWN else None, langs, None):
+            continue
+        rows.append(VideoRow(vid, (v.title if v is not None and v.title else h.video_title) or vid,
+                             shown[h.youtube_channel_id], pub, h.observed_at, v, None, lang))
+    ids = [r.video.id for r in rows if r.video is not None]
+    if ids:
+        newest = (select(VideoSnapshot.video_id, func.max(VideoSnapshot.collected_at).label("t"))
+                  .where(VideoSnapshot.video_id.in_(ids)).group_by(VideoSnapshot.video_id).subquery())
+        snaps = {s.video_id: s for s in session.scalars(select(VideoSnapshot).join(
+            newest, (VideoSnapshot.video_id == newest.c.video_id) & (VideoSnapshot.collected_at == newest.c.t)))}
+        for r in rows:
+            if r.video is not None:
+                r.snapshot = snaps.get(r.video.id)
+    if sort == "views":
+        rows.sort(key=lambda r: (r.views is None, -(r.views or 0)))
+    elif sort in ("longest", "shortest"):
+        sign = -1 if sort == "longest" else 1
+        rows.sort(key=lambda r: (r.duration is None, sign * (r.duration or 0)))
+    else:
+        rows.sort(key=lambda r: (r.published_at is None, -(r.published_at.timestamp() if r.published_at else 0)))
+    return rows[:limit]
