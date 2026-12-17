@@ -55,7 +55,7 @@ CLASSIFICATION_ROLE = {"direct_competitor": "competitor", "niche_competitor": "c
 LABEL_TEXT = {
     "newly_discovered": "Newly discovered", "pending_review": "Pending review", "small_channel": "Small channel",
     "established_channel": "Established channel", "potential_emerging": "Potential emerging channel",
-    "not_relevant": "Not relevant", "confirmed_competitor": "Confirmed competitor",
+    "not_relevant": "Not relevant", "likely_off_topic": "Likely off topic", "confirmed_competitor": "Confirmed competitor",
     "creative_reference": "Creative reference", "growth_status_unknown": "Growth status unknown",
 }
 _SLUG = re.compile(r"[a-z0-9][a-z0-9-]{1,63}")
@@ -335,7 +335,7 @@ def set_labels(session: Session, ch: Channel, *, add=(), remove=(), by: str = "u
     if bad:
         raise GroupError(f"unknown label(s) {bad}; labels: {REVIEW_LABELS}")
     if by != "system" and any(x in AUTO_LABELS for x in add):
-        raise GroupError("'newly_discovered' and 'pending_review' are set by discovery only")
+        raise GroupError("'newly_discovered', 'pending_review' and 'likely_off_topic' are set by discovery only")
     have = {lab.label: lab for lab in session.scalars(select(ChannelLabel).where(ChannelLabel.channel_id == ch.id))}
     for x in add:
         if x not in have:

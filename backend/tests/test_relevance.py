@@ -1,0 +1,130 @@
+"""Discovery relevance check: deterministic, no API, no AI."""
+from __future__ import annotations
+
+import json
+import os
+
+from sqlalchemy import select
+
+from backend.app.models import Alert, Channel, ChannelLabel, DiscoveryHit, DiscoveryQuery, Video
+from backend.app.services import relevance as R
+from backend.tests.demo_data import make_demo_db, seed
+from backend.tests.subprocess_utf8 import run_cli
+
+
+def test_query_terms_drop_filler_and_fold_plurals():
+    assert R.query_terms("best budget survival knives 2026") == ["budget", "survival", "knif"]
+    assert [R.needed_matches(n) for n in (1, 2, 3, 4, 5)] == [1, 2, 2, 2, 3]
+
+
+def test_partial_match_in_wrong_category_is_off_topic():
+    h = R.check_hit("lever action rifle", "Stock market action today: what happens next", None, "25",
+                    "Daily Markets", "Economy news", {"26", "19"})
+    assert not h.on_topic
+    assert h.matched == ["action"]
+    assert any("1 of the search words" in r for r in h.reasons)
+    assert any("News & Politics" in r for r in h.reasons)
+
+
+def test_one_word_search_needs_the_groups_category():
+    news = R.check_hit("survival", "Can the economy survive? Survival of the high street", None, "25", "", "",
+                       {"26"})
+    own = R.check_hit("survival", "Survival kit build for winter", None, "26", "", "", {"26"})
+    assert not news.on_topic and own.on_topic
+
+
+def test_full_multi_word_match_outweighs_category_and_tags_count():
+    h = R.check_hit("lever action rifle", "Range day", json.dumps(["lever action", "rifle"]), "22", "", "",
+                    {"26"})
+    assert h.on_topic and h.category_ok is False
+
+
+def test_no_category_evidence_falls_back_to_words():
+    assert R.check_hit("budget drone review", "Budget drone tested", None, None, "", "", None).on_topic
+    assert not R.check_hit("budget drone review", "Budget cooking", None, None, "", "", None).on_topic
+
+
+def _add_off_topic(session, out):
+    """A news channel found by the gun search, with a video in News & Politics."""
+    q = session.scalars(select(DiscoveryQuery).where(DiscoveryQuery.query_text == "lever action rifle")).one()
+    ch = Channel(youtube_channel_id="UCnewsdemo000000000000000", title="Demo Market News", is_owned=False,
+                 tracking_status="discovered", classification="unclassified")
+    session.add(ch)
+    session.flush()
+    session.add(DiscoveryHit(query_id=q.id, youtube_video_id="newsvid0001", youtube_channel_id=ch.youtube_channel_id,
+                             video_title="Stock market action: rates and jobs"))
+    session.add(Video(youtube_video_id="newsvid0001", channel_id=ch.id, title="Stock market action: rates and jobs",
+                      category_id="25"))
+    for c in out["owned"].values():  # own uploads give each group its categories
+        for i in range(3):
+            session.add(Video(youtube_video_id=f"own{c.id}{i}", channel_id=c.id, title="own upload",
+                              category_id="26" if c.title != "FuturesTech" else "28"))
+    session.commit()
+    return ch
+
+
+def test_assess_flags_the_news_channel_and_keeps_demo_channels(session):
+    out = seed(session)
+    news = _add_off_topic(session, out)
+    gc = R.group_categories(session)
+    assert {"26"} in gc.values() and {"28"} in gc.values()
+    verdicts = {v.channel.id: v for v in R.assess_channels(session)}
+    assert verdicts[news.id].off_topic
+    for ch in out["emerging"]:
+        assert not verdicts[ch.id].off_topic  # demo hits contain every search word
+    assert all(not v.channel.is_owned for v in verdicts.values())
+
+    assert R.label_off_topic(session, list(verdicts.values())) == 1
+    lab = session.scalars(select(ChannelLabel).where(ChannelLabel.channel_id == news.id)).one()
+    assert lab.label == R.OFF_TOPIC_LABEL and lab.set_by == "system" and "News & Politics" in lab.reason
+    assert R.label_off_topic(session, list(verdicts.values())) == 0  # idempotent
+    # Channel and its evidence are kept.
+    assert session.get(Channel, news.id) is not None
+
+
+def test_owner_cannot_set_the_system_label_by_hand(session):
+    from backend.app.services import groups as G
+    out = seed(session)
+    ch = out["emerging"][0]
+    try:
+        G.set_labels(session, ch, add=[R.OFF_TOPIC_LABEL])
+    except G.GroupError as exc:
+        assert "likely_off_topic" in str(exc)
+    else:
+        raise AssertionError("system label accepted from the owner")
+
+
+def test_overview_hides_off_topic_from_recently_discovered(session):
+    from fastapi.testclient import TestClient
+    from backend.app.main import create_app
+    out = seed(session)
+    news = _add_off_topic(session, out)
+    R.label_off_topic(session, R.assess_channels(session))
+    html = TestClient(create_app()).get("/").text
+    assert "Demo New Hunter" in html
+    assert news.title not in html
+
+
+def test_new_channel_alert_marked_read_for_off_topic(session):
+    from datetime import datetime, timezone
+    from backend.app.services.discovery import _mark_off_topic
+    out = seed(session)
+    news = _add_off_topic(session, out)
+    session.add(Alert(alert_type="new_channel", channel_id=news.id, message="New channel"))
+    session.commit()
+    _mark_off_topic(session, [news.youtube_channel_id], datetime.now(timezone.utc))
+    a = session.scalars(select(Alert).where(Alert.channel_id == news.id)).one()
+    assert a.read_at is not None
+    assert session.scalars(select(ChannelLabel.label).where(ChannelLabel.channel_id == news.id)).all() == [
+        R.OFF_TOPIC_LABEL]
+
+
+def test_cli_relevance_check_is_read_only_by_default(tmp_path):
+    db = make_demo_db(tmp_path / "demo.db")
+    before = db.read_bytes()
+    env = {**os.environ, "YTI_DATABASE_URL": f"sqlite:///{db.as_posix()}"}
+    r = run_cli("relevance-check", "--all", env=env)
+    assert r.returncode == 0, r.stderr
+    assert "read-only" in r.stdout and "likely off topic: 0" in r.stdout
+    assert db.read_bytes() == before
+    assert not list(tmp_path.glob("*.db-wal"))

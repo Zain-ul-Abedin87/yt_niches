@@ -1,0 +1,212 @@
+"""Is a discovered channel on topic for the search that found it?
+
+Deterministic, zero AI. YouTube's search.list matches a query anywhere (title, description, tags,
+captions), so a broad search like "survival" also returns news, economics, wildlife and music
+uploads. A search hit alone is therefore not evidence that a channel belongs to the owner's niche.
+
+A hit counts as on topic when the video's own title or tags, or the channel's title or
+description, contain enough of the search's words, and (when the research group has owned
+channels with stored uploads) the video's YouTube category is one those owned channels publish in.
+Both inputs are raw fields YouTube returned; nothing is scored, ranked or predicted.
+
+A channel whose every hit fails gets the system label 'likely_off_topic' with the reasons. It is
+a review hint the owner can overrule, never a deletion.
+"""
+from __future__ import annotations
+
+import json
+import math
+import re
+from collections import Counter, defaultdict
+from dataclasses import dataclass, field
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from ..models import (Channel, ChannelGroupLink, ChannelLabel, DiscoveryHit, DiscoveryQuery, Video)
+
+OFF_TOPIC_LABEL = "likely_off_topic"
+
+# YouTube's own video category names (videoCategories.list, region US). Used only to explain a reason.
+CATEGORY_NAMES = {
+    "1": "Film & Animation", "2": "Autos & Vehicles", "10": "Music", "15": "Pets & Animals", "17": "Sports",
+    "19": "Travel & Events", "20": "Gaming", "22": "People & Blogs", "23": "Comedy", "24": "Entertainment",
+    "25": "News & Politics", "26": "Howto & Style", "27": "Education", "28": "Science & Technology",
+    "29": "Nonprofits & Activism",
+}
+
+# Words that say nothing about a topic, so they never decide relevance on their own.
+STOPWORDS = {
+    "the", "and", "for", "with", "you", "your", "are", "how", "what", "why", "who", "best", "top", "new",
+    "video", "videos", "vs", "versus", "from", "this", "that", "into", "about", "most", "all", "any",
+    "more", "less", "can", "get", "use", "using", "review", "reviews", "guide", "tips", "2024", "2025",
+    "2026", "2027", "2028", "ever", "today", "now", "free", "cheap", "worth", "buy", "buying", "should",
+}
+
+_WORD = re.compile(r"[a-z0-9]+(?:'[a-z]+)?")
+
+
+def _words(text: str | None) -> list[str]:
+    return _WORD.findall((text or "").lower())
+
+
+def _stem(w: str) -> str:
+    """Tiny plural fold so 'rifle' matches 'rifles' and 'knives' matches 'knife'."""
+    for suf, rep in (("ies", "y"), ("ves", "f"), ("es", ""), ("s", "")):
+        if len(w) > 4 and w.endswith(suf):
+            return w[: -len(suf)] + rep
+    return w
+
+
+def query_terms(query_text: str) -> list[str]:
+    out: list[str] = []
+    for w in _words(query_text):
+        if len(w) >= 3 and w not in STOPWORDS:
+            s = _stem(w)
+            if s not in out:
+                out.append(s)
+    return out
+
+
+def needed_matches(n_terms: int) -> int:
+    """1 term -> 1, 2 -> 2, 3 -> 2, 4 -> 2, 5 -> 3. Up to two words all must match (one word of
+    "survival knife" alone matches wildlife and news); from three words on, at least half."""
+    if n_terms <= 2:
+        return max(1, n_terms)
+    return math.ceil(n_terms / 2)
+
+
+@dataclass
+class HitCheck:
+    query_text: str
+    video_id: str
+    video_title: str
+    terms: list[str]
+    matched: list[str]
+    category_id: str | None
+    category_ok: bool | None  # None: no group category evidence to compare with
+    on_topic: bool
+    reasons: list[str] = field(default_factory=list)
+
+
+def check_hit(query_text: str, video_title: str | None, tags_json: str | None, category_id: str | None,
+              channel_title: str | None, channel_description: str | None,
+              group_categories: set[str] | None) -> HitCheck:
+    terms = query_terms(query_text)
+    try:
+        tags = " ".join(json.loads(tags_json)) if tags_json else ""
+    except (ValueError, TypeError):
+        tags = ""
+    have = {_stem(w) for w in _words(" ".join([video_title or "", tags, channel_title or "",
+                                               channel_description or ""]))}
+    matched = [t for t in terms if t in have]
+    words_ok = not terms or len(matched) >= needed_matches(len(terms))
+    cat_ok: bool | None = None
+    if group_categories and category_id:
+        cat_ok = category_id in group_categories
+    reasons = []
+    if not words_ok:
+        reasons.append(f"title, tags and channel text contain {len(matched)} of the search words "
+                       f"{terms} (needs {needed_matches(len(terms))})")
+    if cat_ok is False:
+        names = ", ".join(sorted(CATEGORY_NAMES.get(c, c) for c in group_categories or ()))
+        reasons.append(f"YouTube category {CATEGORY_NAMES.get(category_id, category_id)} is not one your "
+                       f"own channels in this group publish in ({names})")
+    # A full match of two or more words outweighs an unusual category. A one-word search ("survival")
+    # matches too much (wildlife, economy news) to outweigh it, so there the category decides.
+    on_topic = words_ok and (cat_ok is not False or (len(terms) >= 2 and len(matched) == len(terms)))
+    return HitCheck(query_text, "", video_title or "", terms, matched, category_id, cat_ok, on_topic, reasons)
+
+
+def group_categories(session: Session) -> dict[int, set[str]]:
+    """Per research group: the YouTube categories of uploads stored for the owner's own channels in it."""
+    owned = session.execute(select(ChannelGroupLink.group_id, ChannelGroupLink.channel_id)
+                            .join(Channel, Channel.id == ChannelGroupLink.channel_id)
+                            .where(Channel.is_owned.is_(True))).all()
+    by_ch: dict[int, set[int]] = defaultdict(set)
+    for gid, cid in owned:
+        by_ch[cid].add(gid)
+    out: dict[int, Counter] = defaultdict(Counter)
+    if by_ch:
+        for cid, cat in session.execute(select(Video.channel_id, Video.category_id)
+                                        .where(Video.channel_id.in_(list(by_ch)), Video.category_id.is_not(None))):
+            for gid in by_ch[cid]:
+                out[gid][cat] += 1
+    # Keep categories that cover at least 5% of the group's own uploads, so one odd upload doesn't widen it.
+    res = {}
+    for gid, cnt in out.items():
+        total = sum(cnt.values())
+        res[gid] = {c for c, n in cnt.items() if n / total >= 0.05}
+    return res
+
+
+@dataclass
+class ChannelVerdict:
+    channel: Channel
+    hits: list[HitCheck]
+
+    @property
+    def off_topic(self) -> bool:
+        return bool(self.hits) and not any(h.on_topic for h in self.hits)
+
+    def reason_text(self) -> str:
+        h = self.hits[0]
+        return (f'Search "{h.query_text}" found "{h.video_title[:80]}": ' + "; ".join(h.reasons))[:500]
+
+
+def assess_channels(session: Session, channel_ids: list[int] | None = None) -> list[ChannelVerdict]:
+    """Check every stored hit of the given non-owned channels (default: all discovered/reviewed ones)."""
+    q = select(Channel).where(Channel.is_owned.is_(False))
+    if channel_ids is not None:
+        q = q.where(Channel.id.in_(channel_ids))
+    else:
+        q = q.where(Channel.tracking_status.in_(("discovered", "reviewed")))
+    chans = {c.youtube_channel_id: c for c in session.scalars(q)}
+    if not chans:
+        return []
+    gcats = group_categories(session)
+    rows = session.execute(
+        select(DiscoveryHit, DiscoveryQuery.query_text, DiscoveryQuery.group_id)
+        .join(DiscoveryQuery, DiscoveryQuery.id == DiscoveryHit.query_id)
+        .where(DiscoveryHit.youtube_channel_id.in_(list(chans)))).all()
+    vids = {v.youtube_video_id: v for v in session.scalars(
+        select(Video).where(Video.youtube_video_id.in_({h.youtube_video_id for h, _, _ in rows})))}
+    per: dict[str, list[HitCheck]] = defaultdict(list)
+    seen: set[tuple[str, str]] = set()
+    for hit, qtext, gid in rows:
+        key = (hit.youtube_video_id, qtext)
+        if key in seen:
+            continue
+        seen.add(key)
+        ch = chans[hit.youtube_channel_id]
+        v = vids.get(hit.youtube_video_id)
+        hc = check_hit(qtext, v.title if v else hit.video_title, v.tags if v else None,
+                       v.category_id if v else None, ch.title, ch.description, gcats.get(gid) if gid else None)
+        hc.video_id = hit.youtube_video_id
+        per[hit.youtube_channel_id].append(hc)
+    return [ChannelVerdict(chans[cid], per.get(cid, [])) for cid in chans]
+
+
+def label_off_topic(session: Session, verdicts: list[ChannelVerdict]) -> int:
+    """Add the system label to off-topic verdicts that don't have it yet, and take it off channels that
+    now pass. Never touches a channel the owner already labelled not_relevant or reviewed by hand."""
+    from .groups import log_event
+    have = defaultdict(set)
+    ids = [v.channel.id for v in verdicts]
+    for lab in session.scalars(select(ChannelLabel).where(ChannelLabel.channel_id.in_(ids))):
+        have[lab.channel_id].add(lab.label)
+    changed = 0
+    for v in verdicts:
+        labs = have[v.channel.id]
+        if v.off_topic and OFF_TOPIC_LABEL not in labs:
+            session.add(ChannelLabel(channel_id=v.channel.id, label=OFF_TOPIC_LABEL, set_by="system",
+                                     reason=v.reason_text()))
+            log_event(session, v.channel, "label", None, OFF_TOPIC_LABEL, reason=v.reason_text(), by="system")
+            changed += 1
+        elif not v.off_topic and OFF_TOPIC_LABEL in labs:
+            for lab in session.scalars(select(ChannelLabel).where(ChannelLabel.channel_id == v.channel.id,
+                                                                   ChannelLabel.label == OFF_TOPIC_LABEL)):
+                session.delete(lab)
+            changed += 1
+    session.commit()
+    return changed

@@ -104,7 +104,9 @@ def test_notes_topics_reports_alerts(api, fake):
     assert api.get("/api/reports/999").status_code == 404
 
     fake.add_channel(A, "newgun")
-    fake.add_video(A, "AAAAAAAAAA1", 120, _iso(3))
+    # An on-topic upload: a hit whose title lacks the search words is marked likely off topic and its
+    # new-channel alert is filed as read (test_relevance.py covers that path).
+    fake.add_video(A, "AAAAAAAAAA1", 120, _iso(3), title="Lever action carbine first look")
     fake.search_results["lever action"] = ["AAAAAAAAAA1"]
     q = _query(api)
     api.post("/api/discovery/run", json={"query_ids": [q["id"]]})

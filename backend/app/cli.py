@@ -425,6 +425,12 @@ def _main(argv: list[str] | None) -> int:
     dr = sub.add_parser("doctor", help="Check the local setup and print the fix for each problem. Read-only: "
                                        "no migrations, no API calls. Safe to paste: no key, no API content.")
     dr.add_argument("--json", action="store_true")
+    rc_ = sub.add_parser("relevance-check", help="Why was each discovered channel found? Shows the search, the matched "
+                         "video, its category and the matched words, and flags likely off-topic channels. "
+                         "Read-only by default (database opened mode=ro); --apply only adds/removes the "
+                         "'likely_off_topic' label, after a backup.")
+    rc_.add_argument("--apply", action="store_true", help="store the labels (a database backup is made first)")
+    rc_.add_argument("--all", action="store_true", help="also list on-topic channels (default: off-topic only)")
     lc = sub.add_parser("live-check", help="Check the app against the real YouTube API in a separate database "
                                            "(Day 1, then Day 2 20+ hours later). Prints a paste-safe summary.")
     lc.add_argument("--query", help="a search to test discovery with (default: your first saved query)")
@@ -463,6 +469,9 @@ def _main(argv: list[str] | None) -> int:
     if rc is not None:
         return rc
 
+    if args.cmd == "relevance-check" and not args.apply:  # before upgrade_to_head: only looks
+        return _relevance_check(settings, show_all=args.all)
+
     if args.cmd == "doctor":  # before upgrade_to_head: doctor only looks
         from .services.doctor import checks_json, format_checks, run_doctor
         checks = run_doctor(settings)
@@ -494,6 +503,11 @@ def _main(argv: list[str] | None) -> int:
         if out.summary_path:
             print(f"\nSummary saved to {out.summary_path}")
         return out.exit_code
+    if args.cmd == "relevance-check":  # --apply
+        from .services.backup import create_snapshot
+        snap = create_snapshot(settings.resolved_database_url(), default_backup_dir(), label="before-relevance")
+        print(f"Backup made first: {snap.name}")
+        return _relevance_check(settings, show_all=args.all, apply=True)
     if args.cmd == "init-db":
         print("Database is at the latest migration.")
         return 0
@@ -1251,6 +1265,45 @@ def _register_owned_channel(args, settings, db_path) -> int:
 # --- end phase A backend -----------------------------------------------------------------
 
 
+
+def _relevance_check(settings, *, show_all: bool = False, apply: bool = False) -> int:
+    """Print the evidence behind each discovered channel. Without apply the database is opened read-only."""
+    import sqlite3
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import Session as _S
+    from .services.dbinfo import database_path
+    from .services.relevance import CATEGORY_NAMES, assess_channels, label_off_topic
+    path = database_path(settings.resolved_database_url())
+    if path is None or not path.exists():
+        print("No database file found.", file=sys.stderr)
+        return 1
+    if apply:
+        eng = create_engine(settings.resolved_database_url())
+    else:
+        eng = create_engine("sqlite://", creator=lambda: sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True))
+    with _S(eng) as s:
+        verdicts = assess_channels(s)
+        off = [v for v in verdicts if v.off_topic]
+        nohit = [v for v in verdicts if not v.hits]
+        print(f"Database: {path} ({'read-write, labels only' if apply else 'read-only'})")
+        print(f"Discovered/reviewed channels checked: {len(verdicts)}; likely off topic: {len(off)}; "
+              f"no stored search hit: {len(nohit)}\n")
+        for v in sorted(verdicts, key=lambda v: (not v.off_topic, v.channel.title or "")):
+            if not v.hits or (not v.off_topic and not show_all):
+                continue
+            print(f"[{'OFF TOPIC' if v.off_topic else 'on topic '}] {v.channel.title} ({v.channel.youtube_channel_id})")
+            for h in v.hits[:3]:
+                cat = CATEGORY_NAMES.get(h.category_id or "", h.category_id or "unknown")
+                print(f'    search "{h.query_text}" -> "{(h.video_title or "")[:70]}" | category {cat} | '
+                      f"matched {', '.join(h.matched) or 'none'}" + (f" | {'; '.join(h.reasons)}" if h.reasons else ""))
+        if apply:
+            n = label_off_topic(s, verdicts)
+            print(f"\nLabels changed: {n} (only 'likely_off_topic'; channels and history are kept)")
+    eng.dispose()
+    return 0
+
+
 if __name__ == "__main__":
     sys.exit(main())
+
 

@@ -488,8 +488,8 @@ DISCOVERY_METHODS = ("search", "featured", "suggestion", "manual", "legacy")
 # Competitor and creative-reference status come from group links, and growth status is always
 # "unknown" while derived metrics are off, so those three are shown, not stored.
 REVIEW_LABELS = ("newly_discovered", "pending_review", "small_channel", "established_channel",
-                 "potential_emerging", "not_relevant")
-AUTO_LABELS = ("newly_discovered", "pending_review")
+                 "potential_emerging", "not_relevant", "likely_off_topic")
+AUTO_LABELS = ("newly_discovered", "pending_review", "likely_off_topic")
 
 
 class ResearchGroup(Base):

@@ -19,7 +19,7 @@ def test_defaults_match_the_owner_directive(tmp_path):
     s = _on(tmp_path)
     assert F.model_for(s, "economy") == "claude-haiku-5-5" and F.effort_for(s, "economy") == "low"
     assert F.model_for(s, "standard") == "claude-sonnet-5-5" and F.effort_for(s, "standard") == "medium"
-    assert not s.ai_allow_premium and s.ai_daily_limit_usd == 1.0 and s.ai_monthly_limit_usd == 10.0
+    assert not s.ai_allow_premium and s.ai_daily_limit_usd == 5.0 and s.ai_monthly_limit_usd == 20.0
     assert s.ai_max_concurrent == 1 and s.ai_cache_hours == 72
     sizes = {z: (getattr(s, f"ai_{z}_input_tokens"), getattr(s, f"ai_{z}_output_tokens")) for z in F.SIZES}
     assert sizes == {"simple": (1500, 500), "standard": (3000, 1200), "advanced": (6000, 2500)}
@@ -59,7 +59,7 @@ def test_admin_overrides_are_checked_and_can_only_lower_budgets(tmp_path):
     assert F.model_for(e, "standard") == "claude-haiku-5-5" and F.effort_for(e, "standard") == "low"
     assert F.max_output(e, "brief") == 3500 and e.ai_daily_limit_usd == 0.40 and e.ai_monthly_limit_usd == 4.0
     bad = {"task_brief": "on", "model_standard": "claude-opus-5-5", "effort_economy": "max",
-           "daily_limit_usd": "5", "ai_simple_output_tokens": "999999"}
+           "daily_limit_usd": "9", "ai_simple_output_tokens": "999999"}
     problems = F.save_admin(s, bad)
     assert len(problems) == 4 and any("can't raise it" in p for p in problems)
     assert F.effective(s).ai_daily_limit_usd == 0.40          # nothing from the bad form was stored
@@ -68,7 +68,7 @@ def test_admin_overrides_are_checked_and_can_only_lower_budgets(tmp_path):
         {"model_standard": "claude-opus-5-5", "daily_limit_usd": 50, "ai_advanced_output_tokens": 99999,
          "allow_premium": True}), encoding="utf-8")
     e = F.effective(s)
-    assert F.model_for(e, "standard") == "claude-sonnet-5-5" and e.ai_daily_limit_usd == 1.0
+    assert F.model_for(e, "standard") == "claude-sonnet-5-5" and e.ai_daily_limit_usd == 5.0
     assert F.max_output(e, "brief") == s.ai_max_output_tokens and not e.ai_allow_premium  # no approval stamp
     F.reset_admin(s)
     assert F.effective(s) is s

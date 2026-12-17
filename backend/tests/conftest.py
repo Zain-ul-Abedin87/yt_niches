@@ -141,10 +141,10 @@ class FakeYouTube:
         self.handles[handle.lower()] = cid
         self.playlists.setdefault("UU" + cid[2:], [])
 
-    def add_video(self, cid: str, vid: str, views: int, published: str, duration="PT8M5S"):
+    def add_video(self, cid: str, vid: str, views: int, published: str, duration="PT8M5S", title: str | None = None):
         self.videos[vid] = {
             "id": vid,
-            "snippet": {"channelId": cid, "title": f"Video {vid}", "publishedAt": published,
+            "snippet": {"channelId": cid, "title": title or f"Video {vid}", "publishedAt": published,
                         "tags": ["a", "b"], "categoryId": "28"},
             "statistics": {"viewCount": str(views), "likeCount": "10", "commentCount": "2"},
             "contentDetails": {"duration": duration},

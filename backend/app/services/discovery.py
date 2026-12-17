@@ -270,6 +270,7 @@ def run_discovery(
 
         _record_channels_and_videos(session, client, hit_video_ids, first_source, now, result)
         record_discovery_events(session, encounters, now, result.new_channel_ids)
+        _mark_off_topic(session, result.new_channel_ids, now)
         if failed_queries and not result.queries_run and not quota_stopped:
             result.status = "failed"
         else:
@@ -297,6 +298,24 @@ def run_discovery(
         job.detail_json = json.dumps({k: v for k, v in result.__dict__.items() if k != "errors"})
         session.commit()
     return result
+
+
+def _mark_off_topic(session: Session, new_ids: list[str], now: datetime) -> None:
+    """New channels whose every search hit fails the deterministic relevance check get the system
+    label likely_off_topic, and their 'new channel' alert is marked read so it doesn't count as news.
+    The channel and its evidence stay stored; the owner can still review or track it."""
+    from .relevance import assess_channels, label_off_topic
+    if not new_ids:
+        return
+    ids = list(session.scalars(select(Channel.id).where(Channel.youtube_channel_id.in_(new_ids))))
+    verdicts = [v for v in assess_channels(session, ids) if v.off_topic]
+    if not verdicts:
+        return
+    label_off_topic(session, verdicts)
+    for a in session.scalars(select(Alert).where(Alert.alert_type == "new_channel", Alert.read_at.is_(None),
+                                                 Alert.channel_id.in_([v.channel.id for v in verdicts]))):
+        a.read_at = now
+    session.commit()
 
 
 def record_discovery_events(session: Session, encounters: list[dict], now: datetime,

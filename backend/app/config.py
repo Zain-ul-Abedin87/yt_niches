@@ -135,8 +135,8 @@ class Settings(BaseSettings):
     # Spending limits in US dollars, from token counts the API reports and the prices below.
     # A request that could pass a limit is refused before it is sent. The AI settings page can lower these
     # but never raise them above the values here; nothing raises them automatically.
-    ai_daily_limit_usd: float = Field(default=1.0, ge=0, le=100)
-    ai_monthly_limit_usd: float = Field(default=10.0, ge=0, le=1000)
+    ai_daily_limit_usd: float = Field(default=5.0, ge=0, le=100)
+    ai_monthly_limit_usd: float = Field(default=20.0, ge=0, le=1000)
     # At most this many AI requests at once; a second one waits its turn or uses the rules.
     ai_max_concurrent: int = Field(default=1, ge=1, le=10)
     # A checked AI brief is kept this many hours and reused for the same request (0 = off). The key

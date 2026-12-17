@@ -169,7 +169,7 @@ def page_help(path: str) -> str:
 LABELS = {c: c.replace("_", " ").capitalize() for c in CLASSIFICATIONS}
 G_METHODS = ("search", "featured", "suggestion", "manual", "legacy")
 G_LABELS = ("newly_discovered", "pending_review", "small_channel", "established_channel", "potential_emerging",
-            "not_relevant")
+            "not_relevant", "likely_off_topic")
 
 
 def _report_group(r) -> str | None:
@@ -402,7 +402,8 @@ def overview(request: Request, session: Session = Depends(get_session)):
         comps = G.competitor_channels(session, g)
         comp_sections.append({"heading": heading, "group": g, "total": len(comps), "channels": comps[:4]})
     member = G.research_member(grp) if grp is not None else None
-    disc = select(Channel).where(Channel.tracking_status == "discovered", Channel.is_owned.is_(False))
+    disc = select(Channel).where(Channel.tracking_status == "discovered", Channel.is_owned.is_(False),
+                                 ~Channel.id.in_(_off_topic_ids()))
     if member is not None:
         disc = disc.where(member)
     discovered = session.scalars(disc.order_by(Channel.discovered_at.desc()).limit(6)).all()
@@ -439,6 +440,11 @@ def overview(request: Request, session: Session = Depends(get_session)):
     }, session)
 
 
+def _off_topic_ids():
+    """Channels discovery marked likely off topic (see services/relevance.py); kept, just not shown first."""
+    return select(ChannelLabel.channel_id).where(ChannelLabel.label == "likely_off_topic")
+
+
 def _latest_uploads(session: Session, channel_ids) -> dict[int, Video]:
     """The newest stored upload of each channel (stored API data, so it follows the 30-day rule)."""
     ids = list(channel_ids)
@@ -462,7 +468,7 @@ def _overview_stats(session: Session, grp=None) -> list[dict]:
         count(select(Channel.id).where(Channel.classification.in_(COMPETITOR_GROUPS)))
     qs = select(DiscoveryQuery.id)
     searches = count(qs.where(DiscoveryQuery.group_id == grp.id) if grp is not None else qs)
-    ws = select(Channel.id).where(Channel.tracking_status == "discovered")
+    ws = select(Channel.id).where(Channel.tracking_status == "discovered", ~Channel.id.in_(_off_topic_ids()))
     waiting = count(ws.where(G.research_member(grp)) if grp is not None else ws)
     unread = count(select(Alert.id).where(Alert.read_at.is_(None)))
     new_suggestions = sum(1 for s in all_suggestions(session) if s.state == "new")
