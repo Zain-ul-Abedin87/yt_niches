@@ -121,6 +121,7 @@ class Status:
     cache_gates: list[str] = field(default_factory=list)
     route_note: str = ""
     usage: dict = field(default_factory=dict)
+    budget_alerts: list = field(default_factory=list)
 
     @property
     def claude_ready(self) -> bool:
@@ -214,6 +215,7 @@ def status(settings: Settings, now: datetime | None = None) -> Status:
                      f"{until.strftime('%H:%M')} UTC.")
     st.closed_gates = gates
     st.usage = F.usage_summary(settings, now)
+    st.budget_alerts = F.budget_alerts(settings, now)
     return st
 
 

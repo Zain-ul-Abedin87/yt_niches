@@ -1062,3 +1062,47 @@ def list_unmatched_audience_questions(group: str) -> dict:
 
 
 TOOL_NAMES = TOOL_NAMES + ("compare_research_topics", "list_unmatched_audience_questions")
+
+
+@tool
+def research_from_input(text: str, group: str | None = None) -> dict:
+    """Start research from ONE input: a channel or video link, a @handle, a title, a keyword, a niche or a plain
+    request. Reads stored data only (no YouTube call, no quota, no AI, nothing written). Returns what the input
+    was taken as, niche suggestions with their source (typed by the owner, the owner's label, YouTube's own
+    category, or a suggestion from shared wording that the owner should confirm), matching channels kept inside
+    one research group, phrases two or more other stored channels use (counts of stored videos, NOT search
+    volume), content opportunities against the owner's uploads, and any live lookup with its quota cost (not run).
+    Matches are word-stem bands ("close"/"partial"), never scores. Owned channels are listed apart, never as
+    competitors."""
+    from .services.research_context import build_context
+    with session_scope() as s:
+        grp = _scope(s, group) if group and group != "all" else None
+        ctx = build_context(s, text, scope=grp)
+        ch = lambda r: {"title": r.channel.title, "channel_id": r.channel.youtube_channel_id, "match": r.band,  # noqa: E731
+                        "words": list(r.hits), "groups": r.groups, "marked_off_topic": r.off_topic}
+        return {
+            "input": {"text": ctx.input.raw[:300], "taken_as": ctx.input.kind, "role": ctx.role,
+                      "seed_channel": ctx.seed_channel.title if ctx.seed_channel else None},
+            "group": _context(ctx.group), "group_reason": ctx.group_source,
+            "niches": [{"name": n.name, "source": n.source, "source_label": n.source_label, "detail": n.detail}
+                       for n in ctx.niches],
+            "subniche_phrases": ctx.subniches,
+            "own_channels": [ch(r) for r in ctx.own_channels],
+            "channels": [ch(r) for r in ctx.channels[:15]],
+            "videos": [{"video_id": r.video.youtube_video_id, "title": r.video.title, "match": r.band,
+                        "published_at": _iso(r.video.published_at), "owned": r.owned} for r in ctx.videos[:15]],
+            "phrases": [{"phrase": p.phrase, "stored_videos": p.videos, "channels": p.channels,
+                         "own_uploads": p.own_uploads} for p in ctx.phrases],
+            "opportunities": [{"phrase": o.phrase, "other_channels": o.other_channels, "other_videos": o.other_videos,
+                               "example_video_ids": [v.youtube_video_id for v in o.examples], "status": o.status,
+                               "similar_own_uploads": [{"title": v.title, "match": b} for v, b in o.related_own]}
+                              for o in ctx.opportunities],
+            "live_lookups_not_run": [{"action": lk.action, "quota_units": lk.units, "target": lk.target}
+                                     for lk in ctx.lookups],
+            "notes": ctx.notes + ["Phrase counts are stored videos, not YouTube search volume. "
+                                  "'No match found' in your uploads is not proof the topic is uncovered."],
+            "matching": ctx.backend,
+        }
+
+
+TOOL_NAMES = TOOL_NAMES + ("research_from_input",)

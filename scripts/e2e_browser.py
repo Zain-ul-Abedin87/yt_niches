@@ -11,7 +11,8 @@ What it does, in order:
 3. Drives a real Chromium: every menu page at desktop and phone width, detail pages, every Discover
    Channels filter alone and combined, bad ranges, sorting, paging, Clear, research-group switching and
    isolation, the AI Research Assistant brief in rules mode, a saved keyword list (persistence and a
-   double-click), tester mode (password, look-only, closed pages), and readable primary buttons
+   double-click), the one-input research journeys (keyword, handle, own channel, title, request, Video
+   Lab windows, ideas), tester mode (password, look-only, closed pages), and readable primary buttons
    (text and icon contrast) on every menu page in light and dark themes.
 4. Records console errors, page errors, failed requests, HTTP errors and any request that leaves this
    computer, and takes a screenshot of each step.
@@ -453,6 +454,103 @@ BUTTON_CONTRAST_JS = """() => {
 }"""
 
 
+# One-input research journeys (17 Dec). Each journey types one input the way a creator would and checks
+# what comes back stays inside one research group and never shows invented figures.
+RESEARCH_JOURNEYS = [
+    # (journey, input, must show, must not show)
+    ("A keyword", "lever action rifle", ["Demo Rifle Bench", "You typed this", "not YouTube search volume"],
+     ["Demo Gadget Desk", "Demo Drone Rookie"]),
+    ("B competitor handle", "@demorifle1", ["Demo Rifle Bench 1", "Firearms / Survival"],
+     ["Demo Gadget Desk", "Demo Drone Rookie"]),
+    ("C own channel link (technology)", "https://www.youtube.com/@FuturesTech", ["your channel", "Technology",
+     "Demo Gadget Desk"], ["Demo Rifle Bench", "Demo New Hunter"]),
+    ("C own channel link (firearms)", "https://www.youtube.com/@survivalpulsezone", ["your channel",
+     "Demo Rifle Bench"], ["Demo Gadget Desk", "Demo Drone Rookie"]),
+    ("D video title", "I tested every budget drone review under 300 dollars", ["Demo Gadget Desk"],
+     ["Demo Rifle Bench"]),
+    ("E plain request", "find me channels about budget drone review", ["Demo Drone Rookie", "You typed this"],
+     ["Demo Rifle Bench"]),
+    ("E niche with nothing stored", "chicken curry for students", ["You typed this"],
+     ["Demo Rifle Bench", "Demo Gadget Desk"]),
+]
+BANNED_WORDS = re.compile(r"\b(viral|outlier|rpm|revenue|trending)\b", re.I)
+
+
+def check_research_journeys(run, browser):
+    for mode, width in WIDTHS.items():
+        ctx = browser.new_context(viewport={"width": width, "height": 900})
+        page = ctx.new_page()
+        log = run.watch(page)
+        # The one input starts on the Start page, the way a new user meets it.
+        try:
+            page.goto(run.base + "/start")
+            box = page.locator('form[action="/research"] input[name="q"]').first
+            box.fill("lever action rifle")
+            box.press("Enter")
+            page.wait_for_load_state("load")
+            ok = "/research" in page.url and "Demo Rifle Bench" in page.inner_text("main")
+            run.record("Research", f"Start page box opens research ({mode})", ok and not page_problems(page, log),
+                       page.url, run.shot(page, f"research_from_start_{mode}"))
+        except Exception as exc:
+            run.record("Research", f"Start page box opens research ({mode})", False, str(exc).splitlines()[0])
+        for journey, text, must, must_not in RESEARCH_JOURNEYS:
+            name = f"{journey} ({mode})"
+            try:
+                page.goto(run.base + "/research")
+                box = page.locator('main input[name="q"]').first
+                box.fill(text)
+                box.press("Enter")
+                page.wait_for_load_state("load")
+                body = page.inner_text("main")
+                probs = page_problems(page, log)
+                probs += [f"missing {m!r}" for m in must if m not in body]
+                probs += [f"shows {m!r}" for m in must_not if m in body]
+                if BANNED_WORDS.search(body.replace("not YouTube search volume", "")):
+                    probs.append(f"derived label {BANNED_WORDS.search(body).group(0)!r}")
+                run.record("Research", name, not probs, "; ".join(probs), run.shot(page, f"research_{journey}_{mode}"))
+            except Exception as exc:
+                run.record("Research", name, False, str(exc).splitlines()[0])
+        # F: Video Lab windows, sort and a wrong custom range.
+        try:
+            for win in ("24h", "7d", "14d", "30d"):
+                r = page.goto(f"{run.base}/research/videos?q=lever+action+rifle&window={win}")
+                probs = page_problems(page, log, resp=r)
+                run.record("Video Lab", f"window {win} ({mode})", not probs, "; ".join(probs))
+            page.goto(f"{run.base}/research/videos?q=lever+action+rifle&window=30d")
+            page.select_option('select[name="sort"]', "views")
+            page.locator('main form[action="/research/videos"] button.primary').first.click()
+            page.wait_for_load_state("load")
+            body = page.inner_text("main")
+            imgs = page.locator('main img[loading="lazy"][referrerpolicy="no-referrer"]').count()
+            table = page.inner_text("main table") if page.locator("main table").count() else ""
+            ok = ("Henry lever action rifle" in body and "Demo Gadget Desk" not in body and imgs > 0
+                  and not re.search(r"\b(viral|outlier)\b", table, re.I))  # the intro text says "no viral labels"
+            run.record("Video Lab", f"most views, thumbnails, no derived labels ({mode})",
+                       ok and not page_problems(page, log), f"{imgs} thumbnails", run.shot(page, f"video_lab_{mode}"))
+            page.goto(f"{run.base}/research/videos?q=lever+action+rifle&window=custom&start=2026-12-10&end=2026-12-01")
+            run.record("Video Lab", f"end before start is explained ({mode})",
+                       "on or after the start date" in page.inner_text("main"), "")
+        except Exception as exc:
+            run.record("Video Lab", f"step ({mode})", False, str(exc).splitlines()[0])
+        # G: ideas from a content opportunity, with evidence and no paid call.
+        try:
+            page.goto(f"{run.base}/research?q=lever+action+rifle")
+            page.get_by_role("link", name="Turn into ideas").first.click()
+            page.wait_for_load_state("load")
+            body = page.inner_text("main")
+            probs = page_problems(page, log)
+            for m in ("Hypothesis, not measured", "Evidence", "no paid call"):
+                if m not in body:
+                    probs.append(f"missing {m!r}")
+            if re.search(r"\b(guarantee|will go viral)\b", body, re.I):
+                probs.append("promises results")
+            run.record("Ideas", f"ideas from research, with evidence ({mode})", not probs, "; ".join(probs),
+                       run.shot(page, f"ideas_{mode}"))
+        except Exception as exc:
+            run.record("Ideas", f"ideas from research ({mode})", False, str(exc).splitlines()[0])
+        ctx.close()
+
+
 def check_button_contrast(run, browser, nav):
     """Every visible primary button shows its text (and icon) against its own fill, in both themes."""
     for theme in ("light", "dark"):
@@ -582,6 +680,7 @@ def main() -> int:
                      ("filters", lambda: check_filters(run, browser, db)),
                      ("groups", lambda: check_groups(run, browser, db)),
                      ("assistant", lambda: check_assistant(run, browser)),
+                     ("research journeys", lambda: check_research_journeys(run, browser)),
                      ("saving", lambda: check_saved_and_double_submit(run, browser, db)),
                      ("tester mode", lambda: check_tester_mode(run, browser, db, out))]
             for name, step in steps:

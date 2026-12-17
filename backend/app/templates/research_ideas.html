@@ -1,0 +1,35 @@
+{% extends "base.html" %}{% from "_ui.html" import icon, badge, page_head, panel_head, empty %}
+{% block title %}Next-Level Ideas{% endblock %}{% block body %}
+{% call page_head("Next-Level Ideas", help, ("/research", "Research from one input")) %}{% endcall %}
+<form method="get" action="/research/ideas" class="card row">
+<label class="grow">Research input <input name="q" value="{{ q }}" maxlength="300" required style="width:100%" placeholder="Channel link, video, keyword or niche"></label>
+<button class="primary">{{ icon('bulb') }} Build ideas (stored data, free)</button></form>
+{% if error %}<p class="msg warn">{{ icon('alert') }}<span>{{ error }}</span></p>{% endif %}
+{% if ctx %}
+<p class="muted">{{ ctx.input.label }}{% if ctx.seed_channel %}: {{ ctx.seed_channel.title }}{% endif %}. {% if ctx.group %}Inside {{ ctx.group.name }}.{% else %}All research.{% endif %} Built from stored data with no paid call.</p>
+{% for n in ctx.notes %}<p class="msg">{{ icon('note') }}<span>{{ n }}</span></p>{% endfor %}
+{% if ideas %}
+{% for i in ideas %}
+<section class="panel section-gap idea">{{ panel_head(loop.index ~ ". " ~ i.topic, none, "", none, "bulb") }}
+<div class="panel-b">
+<p><strong>Niche:</strong> {{ i.niche }} · <strong>Sub-niche:</strong> {{ i.subniche }} {% if i.source == "opportunity" %}{{ badge("content opportunity", "ok") }}{% else %}{{ badge("shared phrase", "muted") }}{% endif %}</p>
+<p><strong>Why it fits:</strong> {{ i.fit }}</p>
+<p><strong>Audience:</strong> {{ i.audience_hypothesis }}</p>
+<p><strong>Viewer questions (word for word):</strong>{% if i.audience_interest %}</p><ul>{% for q in i.audience_interest %}<li>“{{ q }}”</li>{% endfor %}</ul>{% else %} none stored for these videos.</p>{% endif %}
+<p><strong>Evidence:</strong></p><ul>{% for e in i.evidence %}<li>{{ e }}</li>{% endfor %}</ul>
+<p><strong>Reference videos:</strong></p><ul>{% for r in i.references %}<li><a href="{{ r.url }}" rel="noopener">{{ r.title }}</a> · {{ r.channel }} · published {{ r.published }} · stored {{ r.collected }}</li>{% endfor %}</ul>
+<p><strong>Possible gap:</strong> {{ i.gap }}</p>
+<p><strong>Angle:</strong> {{ i.angle }}</p>
+<p><strong>Titles, hooks and thumbnail ideas:</strong> <span class="muted">{{ i.creative_note }}</span> <a href="/assistant">AI Research Assistant</a></p>
+<p><strong>Outline:</strong></p><ol>{% for s in i.structure %}<li>{{ s }}</li>{% endfor %}</ol>
+<p><strong>Still to check:</strong></p><ul>{% for s in i.research_needed %}<li>{{ s }}</li>{% endfor %}</ul>
+<p><strong>Limitations:</strong></p><ul class="muted">{% for s in i.limitations %}<li>{{ s }}</li>{% endfor %}</ul>
+<p><strong>Next step:</strong> {{ i.next_action }}</p>
+</div></section>
+{% endfor %}
+<p class="muted">No idea here promises views, growth or virality. Titles of other channels are shown only as references, never as titles to copy.</p>
+{% else %}
+<div class="panel section-gap">{{ empty("No idea can be built from what's stored yet.", "Ideas need a phrase that two or more stored channels use. A saved search finds more channels; it uses YouTube quota and runs only when you start it.", "/keywords", "Open Keyword Research") }}</div>
+{% endif %}
+{% endif %}
+{% endblock %}

@@ -25,6 +25,7 @@ on that before registering the server. The privacy policy page discloses it.
 | `get_channel_discovery_history` | read | Every discovery of one channel and every review change, never overwritten |
 | `get_content_gaps` | read | One group's open topics and whether your uploads in that same group match each search |
 | `get_research_brief` | read | One topic of one research group: searches, top stored videos (raw figures, dates, URLs), pinned items, the group's competitors, audience questions (no names), gap status, limitations. Evidence IDs (S1, V1, P1, C1, Q1, G1) for citing. No quota. |
+| `research_from_input` | read | Start research from one input (channel or video link, @handle, title, keyword, niche or plain request): what it was taken as, niche suggestions with their source, matching channels inside one research group, owned channels apart, shared phrases (stored-video counts, not search volume), content opportunities, live lookups with their quota cost (not run). Word-stem bands, no scores. No quota, nothing written. |
 | `search_public_videos` | read | Searches videos **already stored** locally (no quota) |
 | `get_saved_research_topics` | read | Topics, their group, their search and notes (`group`, `limit`, `offset`) |
 | `list_discovery_queries` | read | Your stored searches, their ids and group (`group`, `limit`, `offset`) |
@@ -98,7 +99,7 @@ and Claude Code is installed.
    ```
 
    Expect `yt-intelligence: ... - √ Connected`. Inside Claude Code, `/mcp` shows the server and
-   its 41 tools.
+   its 42 tools.
 
 5. Optional, write tools: add `YTI_MCP_ALLOW_WRITES=true` to `.env`, then restart Claude Code.
 

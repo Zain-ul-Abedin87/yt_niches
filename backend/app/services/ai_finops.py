@@ -318,6 +318,35 @@ def spent(settings: Settings, now: datetime | None = None) -> tuple[float, float
     return round(d, 6), round(m, 6)
 
 
+@dataclass
+class BudgetAlert:
+    period: str      # day | month
+    level: str       # warn | stop
+    spent: float
+    limit: float
+    text: str
+
+
+def budget_alerts(settings: Settings, now: datetime | None = None) -> list[BudgetAlert]:
+    """Warnings for the AI pages: spend at or past ai_budget_alert_percent of a limit ("warn"), or at the
+    limit ("stop", requests are refused). Reads the usage ledger only; sends nothing anywhere."""
+    d, m = spent(settings, now)
+    pct = settings.ai_budget_alert_percent / 100.0
+    out = []
+    for period, used, limit, name in (("day", d, settings.ai_daily_limit_usd, "today's"),
+                                      ("month", m, settings.ai_monthly_limit_usd, "this month's")):
+        if limit <= 0:
+            out.append(BudgetAlert(period, "stop", used, limit, f"The {'daily' if period == 'day' else 'monthly'} AI limit is $0, "
+                                   "so no paid request can be sent."))
+        elif used >= limit:
+            out.append(BudgetAlert(period, "stop", used, limit, f"${used:.2f} spent, {name} limit of ${limit:.2f} "
+                                   "is used up. Paid requests are refused until it resets."))
+        elif used >= limit * pct:
+            out.append(BudgetAlert(period, "warn", used, limit, f"${used:.2f} of {name} ${limit:.2f} limit spent "
+                                   f"({used / limit:.0%}). Requests stop at the limit."))
+    return out
+
+
 # ---- routing -------------------------------------------------------------------------------
 @dataclass
 class Route:

@@ -75,7 +75,7 @@ NAV_GROUPS = [
                   ("/assistant", "AI Research Assistant"), ("/opportunities", "Video Ideas"),
                   ("/saved", "Saved Research"), ("/reports", "Reports"), ("/automation", "Automation"),
                   ("/settings", "Settings")]),
-    ("More tools", [("/start", "Start here"), ("/suggestions", "Suggestions"), ("/groups", "Research groups"),
+    ("More tools", [("/start", "Start here"), ("/research", "Research from one input"), ("/suggestions", "Suggestions"), ("/groups", "Research groups"),
                     ("/compare", "Compare channels"), ("/briefs", "Saved Briefs"),
                     ("/keyword-lists", "Keyword Lists"), ("/trends", "Trends"),
                     ("/creative", "Creative References"), ("/research-workflow", "Research workflow"),
@@ -87,7 +87,7 @@ NAV_ICONS = {
     "/topics": "hash", "/topics/gaps": "bulb", "/audience": "message", "/reports": "file", "/briefs": "file", "/opportunities": "bulb", "/keyword-evidence": "list", "/keyword-lists": "list", "/research-workflow": "search", "/start": "flag",
     "/suggestions": "sparkle", "/groups": "layers", "/compare": "columns", "/keywords": "list", "/trends": "clock",
     "/saved": "bookmark", "/creative": "palette", "/automation": "play", "/quota": "gauge", "/settings": "settings",
-    "/assistant": "sparkle", "/ai-admin": "sparkle",
+    "/assistant": "sparkle", "/ai-admin": "sparkle", "/research": "search",
 }
 # Changes when the stylesheet or script changes, so browsers fetch the new files.
 def _asset_version() -> str:
@@ -103,6 +103,9 @@ ASSET_VERSION = _asset_version()
 NAV = [item for _, items in NAV_GROUPS for item in items]
 # One plain line at the top of each page: what it shows and what to do there.
 PAGE_HELP = {
+    "/research/ideas": "Ideas built from your research input, each with its evidence: stored reference videos and channels, viewer questions word for word, a possible gap, an angle, an outline and what still needs checking. Titles, hooks and thumbnail ideas are written by Claude only when you ask and turn it on.",
+    "/research/videos": "Stored videos that match your research input, inside a time window you pick (24 hours to 30 days, or your own dates). Raw public counts with the time they were collected; no viral labels, no views-per-day, no predictions.",
+    "/research": "Type one thing: your channel link, a reference channel, a video link or title, a keyword or a niche. The app matches it against everything stored, keeps your research groups apart, and shows channels, videos, phrases and content opportunities. It reads stored data only; a live lookup shows its quota cost and runs only when you press it.",
     "/start": "Your setup checklist. Do the first step that isn't done yet; the rest of the app fills up after that.",
     "/suggestions": "Competitor channels and searches picked for your survival, airgun, crossbow and firearms "
                     "niches. Nothing is added until you press Add.",
@@ -491,6 +494,87 @@ def start_here(request: Request, session: Session = Depends(get_session)):
                                          "path_next": next_step(path),
                                          "done": sum(1 for s in steps if s.done),
                                          "total": sum(1 for s in steps if s.done is not None)}, session)
+
+
+CTX_COOKIE = "yti_ctx"
+
+
+def current_research_input(request: Request) -> str:
+    """The one input the owner last researched (kept in a cookie so other pages can offer it)."""
+    return (request.cookies.get(CTX_COOKIE) or "")[:300]
+
+
+@router.get("/research", response_class=HTMLResponse)
+def research_start(request: Request, q: str = "", session: Session = Depends(get_session)):
+    from .services.research_context import KIND_LABELS, build_context
+    q = (q or "").strip()[:300] or current_research_input(request)
+    ctx, error = None, None
+    if q:
+        try:
+            ctx = build_context(session, q, scope=_scope(request, session))
+        except ValueError as exc:
+            error = str(exc)
+    resp = _page(request, "research.html", {"q": q, "ctx": ctx, "error": error, "kinds": KIND_LABELS}, session)
+    if ctx is not None:
+        resp.set_cookie(CTX_COOKIE, q, max_age=30 * 86400, samesite="lax", httponly=True)
+    return resp
+
+
+@router.get("/research/videos", response_class=HTMLResponse)
+def research_video_lab(request: Request, q: str = "", window: str = "7d", start: str = "", end: str = "",
+                       sort: str = "newest", session: Session = Depends(get_session)):
+    from .services.research_context import build_context
+    from .services.video_lab import SORTS, WINDOWS, WindowError, video_lab
+    q = (q or "").strip()[:300] or current_research_input(request)
+    ctx, rows, error = None, [], None
+    if q:
+        try:
+            ctx = build_context(session, q, scope=_scope(request, session))
+            rows = video_lab(session, ctx, window, start=start, end=end, sort=sort if sort in SORTS else "newest")
+        except (ValueError, WindowError) as exc:
+            error = str(exc)
+    return _page(request, "research_videos.html", {
+        "q": q, "ctx": ctx, "rows": rows, "error": error, "window": window, "start": start, "end": end,
+        "sort": sort, "windows": WINDOWS, "sorts": SORTS}, session)
+
+
+@router.get("/research/ideas", response_class=HTMLResponse)
+def research_ideas(request: Request, q: str = "", session: Session = Depends(get_session)):
+    from .services.idea_blueprint import build_ideas
+    from .services.research_context import build_context
+    q = (q or "").strip()[:300] or current_research_input(request)
+    ctx, ideas, error = None, [], None
+    if q:
+        try:
+            ctx = build_context(session, q, scope=_scope(request, session))
+            ideas = build_ideas(session, ctx)
+        except ValueError as exc:
+            error = str(exc)
+    return _page(request, "research_ideas.html", {"q": q, "ctx": ctx, "ideas": ideas, "error": error}, session)
+
+
+@router.post("/ui/research/lookup")
+def ui_research_lookup(q: str = Form(...), session: Session = Depends(get_session)):
+    """Look up a channel (or a video's channel) the owner typed: 1-2 quota units, run only on this press.
+    Stored as an unclassified, untracked channel so it never joins the daily collection by itself."""
+    from .services.channels import add_external_channel
+    from .services.research_context import classify_input
+    q = q.strip()[:300]
+    try:
+        inp = classify_input(q)
+        if inp.kind not in ("channel", "video"):
+            return _back(f"/research?q={quote(q)}", "Only a channel or video link can be looked up.")
+        ch, created = add_external_channel(session, build_client(), q, classification="unclassified",
+                                           track=False, keep_existing_labels=True)
+        session.commit()
+    except Exception as exc:
+        session.rollback()
+        return _back(f"/research?q={quote(q)}", f"Could not look it up: {exc}")
+    target = q if inp.kind == "channel" else f"https://www.youtube.com/channel/{ch.youtube_channel_id}"
+    note = "" if inp.kind == "channel" else " The video itself isn't stored, so this shows its channel."
+    return _back(f"/research?q={quote(target)}",
+                 f"{'Added' if created else 'Found'} {ch.title}. Its uploads aren't collected yet; open the "
+                 f"channel page to collect them (shows the quota cost first).{note}")
 
 
 @router.get("/suggestions", response_class=HTMLResponse)

@@ -1,5 +1,7 @@
 {% extends "base.html" %}{% from "_ui.html" import icon, badge, page_head %}{% block title %}AI Research Assistant{% endblock %}{% block body %}
 {% call page_head("AI Research Assistant", help) %}{% endcall %}
+{% for a in st.budget_alerts %}<p class="msg {{ 'warn' if a.level == 'warn' else 'bad' }}" data-budget-alert="{{ a.period }}-{{ a.level }}">{{ a.text }}</p>{% endfor %}
+
 
 <div class="panel"><div class="panel-b">
 <h2 style="margin-top:0">Who writes the brief</h2>

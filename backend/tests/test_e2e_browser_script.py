@@ -117,3 +117,17 @@ def test_theme_link_colour_never_outranks_button_colours():
             sel = sel.strip()
             if "data-theme" in sel and re.search(r"(^|\s)a(:[\w-]+)*$", sel):
                 assert sel.startswith(":where("), f"theme link rule outranks button colours: {sel}"
+
+
+def test_suite_runs_the_research_journeys_against_names_the_demo_database_has(tmp_path):
+    """The browser run includes the one-input research journeys, and every channel name they look for
+    or rule out exists in the demo database (so a journey can't pass by matching nothing)."""
+    mod = _load()
+    assert "check_research_journeys" in inspect.getsource(mod.main)
+    db = tmp_path / "demo.db"
+    make_demo_db(db)
+    titles = {t for (t,) in mod.db_rows(db, "SELECT title FROM channels")}
+    names = {n for _, _, must, must_not in mod.RESEARCH_JOURNEYS for n in must + must_not if n.startswith("Demo")}
+    assert names and all(any(t.startswith(n) for t in titles) for n in names), names
+    journeys = {j.split()[0] for j, *_ in mod.RESEARCH_JOURNEYS}
+    assert journeys >= {"A", "B", "C", "D", "E"}

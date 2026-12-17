@@ -1,0 +1,67 @@
+{% extends "base.html" %}{% from "_macros.html" import dt %}{% from "_ui.html" import icon, avatar, badge, page_head, panel_head, empty %}
+{% block title %}Research from one input{% endblock %}{% block body %}
+{% call page_head("Research from one input", help) %}{% endcall %}
+<div class="card hero">
+<form method="get" action="/research" class="row" role="search">
+<label class="grow">Your channel, a reference channel, a video link or title, a keyword or a niche
+<input name="q" value="{{ q }}" maxlength="300" required style="width:100%" placeholder="e.g. https://www.youtube.com/@yourchannel, budget phone review, or easy chicken curry for students"></label>
+<button class="primary">{{ icon('search') }} Research (stored data, free)</button></form>
+<p class="muted">Reads what this app already stored. Nothing is sent to YouTube or to an AI model from this box.</p>
+</div>
+{% if error %}<p class="msg warn">{{ icon('alert') }}<span>{{ error }}</span></p>{% endif %}
+{% if ctx %}{% set c = ctx %}
+<section class="panel section-gap">{{ panel_head("What you typed", icon_name="flag") }}<div class="panel-b">
+<p><strong>{{ c.input.label }}</strong>{% if c.seed_channel %}: <a href="/channels/{{ c.seed_channel.id }}">{{ c.seed_channel.title }}</a>
+{% if c.role == "owned" %}{{ badge("your channel", "ok") }}{% elif c.role == "reference" %}{{ badge("a channel you marked as competitor or reference") }}{% else %}{{ badge("stored, not yet classified", "muted") }}{% endif %}{% endif %}
+{% if c.seed_video %}<br>Video: <a href="https://www.youtube.com/watch?v={{ c.seed_video.youtube_video_id }}" rel="noopener">{{ c.seed_video.title }}</a>{% endif %}</p>
+{% if c.terms %}<p>Words matched on: {% for t in c.terms %}<code>{{ t }}</code> {% endfor %}{% if c.queries|length > 1 %}<br><span class="muted">Recurring phrases from the channel's own titles:</span> {% for t in c.queries %}<code>{{ t }}</code> {% endfor %}{% endif %}</p>{% endif %}
+<p class="muted">{% if c.group %}Kept inside the research group <strong>{{ c.group.name }}</strong> ({{ c.group_source }}). Channels linked only to another group are left out.{% else %}All research: no group chosen. Pick a group at the top of the page to keep results inside it.{% endif %}</p>
+{% for n in c.notes %}<p class="msg">{{ icon('alert') }}<span>{{ n }}</span></p>{% endfor %}
+{% for l in c.lookups %}{% if loop.first and c.input.kind in ("channel", "video") and not c.seed_channel %}
+<form method="post" action="/ui/research/lookup" class="row"><input type="hidden" name="q" value="{{ c.input.raw }}">
+<button>{{ icon('search') }} {{ l.action }}: {{ l.units }} quota unit{{ '' if l.units == 1 else 's' }}</button></form>
+{% elif l.units >= 100 %}<p class="muted">A live YouTube search for "{{ l.target }}" would cost {{ l.units }} quota units. Save it on <a href="/keywords?phrase={{ l.target|urlencode }}">Keyword Research</a> to run it; nothing runs from this page.</p>{% endif %}{% endfor %}
+</div></section>
+
+{% if c.niches or c.subniches %}<section class="panel section-gap">{{ panel_head("Niche suggestions", icon_name="layers") }}<div class="panel-b">
+<p class="muted">Each line says where it came from. Nothing here is a classification; confirm a niche by putting channels in a research group yourself.</p>
+<ul>{% for n in c.niches %}<li><strong>{{ n.name }}</strong> {{ badge(n.source_label, "ok" if n.source in ("user_provided", "user_label") else "muted") }} <span class="muted">{{ n.detail }}</span>{% if n.group_slug and not (c.group and c.group.id == n.group_id) %} <a href="/research?q={{ c.input.raw|urlencode }}&group={{ n.group_slug }}">Use this group</a>{% endif %}</li>{% endfor %}</ul>
+{% if c.subniches %}<p>Possible sub-niches {{ badge("Suggestion from shared wording", "muted") }}: {% for s in c.subniches %}<a href="/research?q={{ s|urlencode }}">{{ s }}</a>{% if not loop.last %}, {% endif %}{% endfor %}<br><span class="muted">Phrases two or more stored channels use in their titles. Not a classification and not a demand figure.</span></p>{% endif %}
+</div></section>{% endif %}
+
+<div class="grid-2 section-gap">
+<section class="panel">{{ panel_head("Channels to research", none, "", c.channels|length, "target") }}
+{% if c.channels %}<ul class="rows">{% for r in c.channels %}<li>{{ avatar(r.channel, 'sm') }}<div class="grow"><a class="title" href="/channels/{{ r.channel.id }}">{{ r.channel.title }}</a>
+<span class="sub">{{ r.band }} wording · words found: {{ r.hits|join(", ") }}{% if r.groups %} · {{ r.groups|join(", ") }}{% endif %}</span></div>
+{% if r.off_topic %}{{ badge("marked likely off topic", "warn") }}{% endif %}</li>{% endfor %}</ul>
+{% else %}<div class="panel-b">{{ empty("No stored channel uses these words.", "A saved search finds new channels. It uses YouTube quota and runs only when you start it.", "/keywords", "Open Keyword Research") }}</div>{% endif %}
+{% if c.own_channels %}<p class="panel-b muted">Your own channels that use these words (never listed as competitors): {% for r in c.own_channels %}<a href="/channels/{{ r.channel.id }}">{{ r.channel.title }}</a>{% if not loop.last %}, {% endif %}{% endfor %}</p>{% endif %}
+</section>
+<section class="panel">{{ panel_head("Stored videos with this wording", "/research/videos?q=" ~ (c.input.raw|urlencode), "Open Video Lab", c.videos|length, "globe") }}
+{% if c.videos %}<ul class="rows">{% for r in c.videos %}<li><div class="grow"><a class="title" href="https://www.youtube.com/watch?v={{ r.video.youtube_video_id }}" rel="noopener">{{ r.video.title }}</a>
+<span class="sub">{{ r.video.channel.title }} · {{ dt(r.video.published_at) }} · {{ r.band }} wording</span></div>{% if r.owned %}{{ badge("yours", "ok") }}{% endif %}</li>{% endfor %}</ul>
+{% else %}<div class="panel-b muted">None stored.</div>{% endif %}
+</section></div>
+
+<section class="panel section-gap">{{ panel_head("Phrases other channels use", icon_name="list") }}
+{% if c.phrases %}<div class="tbl"><table class="stack"><tr class="head"><th>Phrase</th><th>Stored videos using it</th><th>Channels</th><th>Your uploads</th></tr>
+{% for p in c.phrases %}<tr><td data-label="Phrase"><a href="/research?q={{ p.phrase|urlencode }}">{{ p.phrase }}</a></td><td data-label="Videos">{{ p.videos }}</td><td data-label="Channels">{{ p.channels }}</td><td data-label="Yours">{{ p.own_uploads }}</td></tr>{% endfor %}</table></div>
+<p class="muted panel-b">Counts of videos stored in this app, not YouTube search volume. YouTube doesn't publish search volume.</p>
+{% else %}<p class="muted panel-b">No phrase is used by two or more stored channels yet.</p>{% endif %}
+{% if c.saved_searches %}<p class="panel-b">Your saved searches with this wording: {% for s in c.saved_searches %}<a href="/keywords/{{ s.id }}">{{ s.query_text }}</a>{% if not loop.last %}, {% endif %}{% endfor %}</p>{% endif %}
+</section>
+
+<section class="panel section-gap">{{ panel_head("Content opportunities", "/research/ideas?q=" ~ (c.input.raw|urlencode), "Turn into ideas", c.opportunities|length, "bulb") }}
+{% if c.opportunities %}<div class="tbl"><table class="stack"><tr class="head"><th>Phrase</th><th>Other channels</th><th>Examples</th><th>Your uploads</th></tr>
+{% for o in c.opportunities %}<tr><td data-label="Phrase"><a href="/research?q={{ o.phrase|urlencode }}">{{ o.phrase }}</a></td><td data-label="Channels">{{ o.other_channels }} channels, {{ o.other_videos }} videos</td>
+<td data-label="Examples">{% for v in o.examples %}<a href="https://www.youtube.com/watch?v={{ v.youtube_video_id }}" rel="noopener">{{ v.title }}</a>{% if not loop.last %}<br>{% endif %}{% endfor %}</td>
+<td data-label="Yours">{% if o.related_own %}{% for v, b in o.related_own %}{{ v.title }} {{ badge(b ~ " wording", "muted") }}{% if not loop.last %}<br>{% endif %}{% endfor %}{% else %}{{ badge("no match found", "warn") }}{% endif %}</td></tr>{% endfor %}</table></div>
+<p class="muted panel-b">A phrase two or more other stored channels use where none of your uploads{% if c.group %} in {{ c.group.name }}{% endif %} have those words. "No match found" doesn't prove the topic is uncovered: an upload may say it in other words. There is no demand or search-volume figure.</p>
+{% else %}<p class="muted panel-b">None found.</p>{% endif %}
+</section>
+<p class="muted">Matching: {{ c.backend }} (word stems and close wording, computed now; nothing stored, no embeddings, no scores).</p>
+{% elif not error %}
+<section class="panel section-gap">{{ panel_head("Examples", icon_name="list") }}<ul class="panel-b">
+{% for k, label in kinds.items() %}<li><strong>{{ label }}</strong></li>{% endfor %}</ul></section>
+{% endif %}
+{% endblock %}

@@ -5,6 +5,7 @@
 <div class="panel"><div class="panel-b">
 <h2 style="margin-top:0">Where things stand</h2>
 <p>{% if st.claude_ready %}{{ badge("Claude is on", "ok") }}{% else %}{{ badge("Rules only, no AI calls", "warn") }} {{ st.closed_gates|join(" ") }}{% endif %}</p>
+{% for a in st.budget_alerts %}<p class="msg {{ 'warn' if a.level == 'warn' else 'bad' }}" data-budget-alert="{{ a.period }}-{{ a.level }}">{{ a.text }}</p>{% endfor %}
 <p class="muted">The API key, turning AI on, and the highest budgets live in your .env file. This page can switch tasks off, pick among the approved models, set effort and token limits, and lower budgets. It can't raise a budget above .env, and it never shows the key.</p>
 <p class="muted">Searches, filters, statistics, competitor discovery, collection and reports never call AI. Model choice is fixed per task, not picked by a model.</p>
 </div></div>

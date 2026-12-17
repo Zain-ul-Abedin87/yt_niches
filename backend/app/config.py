@@ -137,6 +137,8 @@ class Settings(BaseSettings):
     # but never raise them above the values here; nothing raises them automatically.
     ai_daily_limit_usd: float = Field(default=5.0, ge=0, le=100)
     ai_monthly_limit_usd: float = Field(default=20.0, ge=0, le=1000)
+    # Show a warning on the AI pages once today's or this month's spend reaches this share of its limit.
+    ai_budget_alert_percent: int = Field(default=80, ge=1, le=100)
     # At most this many AI requests at once; a second one waits its turn or uses the rules.
     ai_max_concurrent: int = Field(default=1, ge=1, le=10)
     # A checked AI brief is kept this many hours and reused for the same request (0 = off). The key

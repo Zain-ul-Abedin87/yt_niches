@@ -1,5 +1,8 @@
 {% extends "base.html" %}{% from "_ui.html" import icon, badge, page_head, panel_head %}{% block title %}Start here{% endblock %}{% block body %}
 {% call page_head("Start here", help) %}{% endcall %}
+<div class="card hero"><form method="get" action="/research" class="row" role="search"><label class="grow"><strong>Start from one thing:</strong> your channel link, a reference channel, a video link or title, a keyword or a niche
+<input name="q" maxlength="300" required style="width:100%" placeholder="e.g. https://www.youtube.com/@yourchannel or easy chicken curry"></label><button class="primary">Research it</button></form>
+<p class="muted">Uses stored data only and costs nothing. The app shows matching channels, videos, phrases and content opportunities.</p></div>
 <div class="card hero">
 <div class="row" style="justify-content:space-between"><strong style="font-size:1.05rem">Setup: {{ done }} of {{ total }} done</strong>{% if total %}<span class="muted">{{ total - done }} left</span>{% endif %}</div>
 <div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="{{ total }}" aria-valuenow="{{ done }}"><span style="width:{{ (100 * done / total)|round|int if total else 0 }}%"></span></div>

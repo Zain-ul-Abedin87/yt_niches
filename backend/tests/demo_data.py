@@ -101,6 +101,21 @@ def seed(session, now: datetime | None = None) -> dict:
         session.flush()
         session.add(VideoSnapshot(video_id=v.id, collected_at=now, view_count=1000 * (i + 1), like_count=50,
                                   comment_count=7))
+    # Topic videos for the one-input research pages: wording two or more channels share inside each group,
+    # plus the owner's own uploads, so the Video Lab, phrases, content opportunities and ideas have evidence.
+    topic = [(owned["spz"], "Lever action rifle for beginners"), (owned["spz"], "Survival knife sharpening"),
+             (owned["ft"], "Budget drone review for beginners"),
+             (gun_rivals[0], "Henry lever action rifle suppressor height"),
+             (gun_rivals[1], "Lever action rifle suppressor height test"),
+             (emerging[0], "Lever action rifle scope mount guide"), (gun_rivals[0], "Lever action rifle scope mount"),
+             (tech_rivals[0], "Budget drone review night flight test"), (emerging[2], "Budget drone night flight test")]
+    for i, (ch, title) in enumerate(topic):
+        v = Video(youtube_video_id=f"demotopic{i:03d}", channel_id=ch.id, title=title,
+                  published_at=now - timedelta(days=i + 1, hours=2), duration_seconds=480 + 30 * i)
+        session.add(v)
+        session.flush()
+        session.add(VideoSnapshot(video_id=v.id, collected_at=now, view_count=1500 * (i + 2), like_count=40,
+                                  comment_count=5))
     session.add_all([ResearchTopic(title="72-hour kit", query_id=q_gun.id, group_id=gun_g.id),
                      ResearchTopic(title="Drone under $300", query_id=q_tech.id, group_id=tech_g.id)])
     for d in range(4):

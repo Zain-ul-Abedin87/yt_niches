@@ -1,6 +1,7 @@
 {% extends "base.html" %}{% from "_macros.html" import dt %}{% from "_ui.html" import icon, avatar, badge, status_badge, page_head, panel_head, empty, channel_card, video_row, job_badge %}
 {% block title %}Overview{% endblock %}{% block body %}
 {% call page_head("Overview", help) %}<a class="btn" href="/emerging">{{ icon('sprout') }} Review channels</a><a class="btn primary" href="/keywords">{{ icon('plus') }} New search</a>{% endcall %}
+<form method="get" action="/research" class="row card" role="search"><label class="grow">Research from one input <input name="q" maxlength="300" required style="width:100%" placeholder="Channel link, video link or title, keyword or niche"></label><button>Research (free)</button></form>
 {% if not has_key or not owned %}<div class="card hero"><strong>New here?</strong> Setup isn't finished yet. <a class="btn" href="/start">Open Start here</a> <span class="muted">It shows the next step in plain words.</span></div>{% endif %}
 
 <div class="stats">{% for t in stats %}<a class="stat" href="{{ t.href }}"><div class="k">{{ t.label }}</div><div class="v">{{ "{:,}".format(t.value) }}</div><div class="s">{{ t.note }}</div></a>{% endfor %}</div>
