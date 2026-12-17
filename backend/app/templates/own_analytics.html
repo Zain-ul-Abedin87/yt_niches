@@ -1,6 +1,6 @@
 {% extends "base.html" %}{% from "_ui.html" import page_head, badge %}
 {% block title %}My channels — private{% endblock %}{% block body %}
-{% call page_head("My channels — private", help, ("/my-channels", "Owned Channels")) %}{{ badge("PRIVATE", "warn", "Your own analytics. Not public data.") }}{% endcall %}
+{% call page_head("My channels — private", help, ("/my-channels", "My Channels")) %}{{ badge("PRIVATE", "warn", "Your own analytics. Not public data.") }}{% endcall %}
 <p class="msg warn">Private YouTube Analytics data for your own channels, fetched with your Google authorization. It is shown only on this page and is never compared with competitors, never used in reports and never exported. Values are YouTube's own figures as returned; "not available" means YouTube returned nothing for it, which is not the same as 0. No growth rates or other derived figures are calculated.</p>
 {% if not enabled %}
 <div class="empty"><strong>Own-channel analytics is disabled</strong><span>{{ disabled_message }}</span></div>

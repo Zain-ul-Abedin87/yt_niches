@@ -95,7 +95,7 @@ def test_emerging_title_is_plain_text(tc, session):
     _setup(tc, session)
     page = tc.get("/emerging?page=2").text
     title = page.split("<title>")[1].split("</title>")[0]
-    assert "<" not in title and "Emerging Channels" in title
+    assert "<" not in title and "Discover Channels" in title
 
 
 def test_no_invented_scores_on_redesigned_pages(tc, session):

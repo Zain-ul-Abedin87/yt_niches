@@ -105,7 +105,7 @@
 
 <section id="t-featured" role="tabpanel" aria-labelledby="tab-t-featured">
 <h2>Featured channels</h2>
-<p class="muted">Channels this channel's owner chose to show in a "featured channels" section of the channel page, as the YouTube Data API returns them (channelSections.list). It's the owner's choice, not a similarity measure, and the tool doesn't score or rank it. New channels are added to Emerging Channels as discovered. Lists older than 30 days are deleted.</p>
+<p class="muted">Channels this channel's owner chose to show in a "featured channels" section of the channel page, as the YouTube Data API returns them (channelSections.list). It's the owner's choice, not a similarity measure, and the tool doesn't score or rank it. New channels are added to Discover Channels as discovered. Lists older than 30 days are deleted.</p>
 <form method="post" action="/ui/channels/{{ ch.id }}/featured" class="row"><button>Check featured channels (1 unit, plus 1 per 50 new channels)</button>
 <label><input type="checkbox" name="force" value="1"> check again even if checked in the last 20 h</label></form>
 {% if featured_check %}<p class="muted">Checked {{ dt(featured_check.checked_at) }} UTC.</p>

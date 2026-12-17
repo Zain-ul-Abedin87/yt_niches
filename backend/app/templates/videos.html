@@ -1,5 +1,5 @@
-{% extends "base.html" %}{% from "_macros.html" import dt, dur, n, review_buttons %}{% from "_ui.html" import icon, badge, page_head, panel_head, empty %}{% block title %}Global Discovery{% endblock %}{% block body %}
-{% call page_head("Global Discovery", help) %}<a class="btn" href="/keywords">{{ icon('list') }} Saved searches</a>{% endcall %}
+{% extends "base.html" %}{% from "_macros.html" import dt, dur, n, review_buttons %}{% from "_ui.html" import icon, badge, page_head, panel_head, empty %}{% block title %}Video Research{% endblock %}{% block body %}
+{% call page_head("Video Research", help) %}<a class="btn" href="/keywords">{{ icon('list') }} Saved searches</a>{% endcall %}
 
 <section class="panel">{{ panel_head("Search YouTube now", icon_name="search") }}
 <form method="post" action="/ui/videos/search" class="panel-b">

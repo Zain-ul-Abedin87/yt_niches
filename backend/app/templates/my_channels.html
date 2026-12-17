@@ -1,6 +1,6 @@
 {% extends "base.html" %}{% from "_macros.html" import dt %}{% from "_ui.html" import icon, badge, page_head, empty, channel_card, avatar, job_badge %}
-{% block title %}Owned Channels{% endblock %}{% block body %}
-{% call page_head("Owned Channels", help) %}<form method="post" action="/ui/collect" class="inline" data-confirm="This collects every tracked channel now and uses part of today's YouTube API quota." data-confirm-ok="Run collection"><button class="primary">{{ icon('refresh') }} Run collection now</button></form>{% endcall %}
+{% block title %}My Channels{% endblock %}{% block body %}
+{% call page_head("My Channels", help) %}<form method="post" action="/ui/collect" class="inline" data-confirm="This collects every tracked channel now and uses part of today's YouTube API quota." data-confirm-ok="Run collection"><button class="primary">{{ icon('refresh') }} Run collection now</button></form>{% endcall %}
 <p class="muted"><a href="/my-channels/private">My channels — private analytics</a> (YouTube Analytics with your Google authorization; separate from all public research).</p>
 
 <details class="filters"{% if not channels %} open{% endif %}><summary>{{ icon('plus') }} Add or refresh one of your registered channels</summary>

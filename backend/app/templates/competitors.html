@@ -1,6 +1,6 @@
 {% extends "base.html" %}{% from "_macros.html" import snap, ytc %}{% from "_ui.html" import icon, badge, page_head, empty, channel_card, avatar, class_badge %}
-{% block title %}Competitor Intelligence{% endblock %}{% block body %}
-{% call page_head("Competitor Intelligence", help) %}<a class="btn" href="/compare">{{ icon('columns') }} Compare channels</a>{% endcall %}
+{% block title %}Competitors{% endblock %}{% block body %}
+{% call page_head("Competitors", help) %}<a class="btn" href="/compare">{{ icon('columns') }} Compare channels</a>{% endcall %}
 <p class="muted">Channels you classified yourself, listed per research group. A channel shows in a group only after you link it there; nothing is labelled a competitor automatically, and your own channels never appear here. Raw public figures only, each with its collection time; no ranking or score. Tick 2 to 5 channels in one group to compare them side by side.</p>
 
 <details class="filters"><summary>{{ icon('plus') }} Add a competitor</summary>

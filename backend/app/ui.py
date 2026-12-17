@@ -66,23 +66,28 @@ from .services.audience import (
 templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
 templates.env.tests["weburl"] = is_web_url  # {% if url is weburl %}: only http(s) becomes a link
 
+# The 15 main sections, in this order (owner's spec, 17 Dec). "More tools" keeps every other page reachable.
 NAV_GROUPS = [
-    ("Research", [("/", "Overview"), ("/my-channels", "Owned Channels"), ("/competitors", "Competitor Intelligence"),
-                  ("/videos", "Global Discovery"), ("/emerging", "Emerging Channels"), ("/topics", "Topic Research"),
-                  ("/topics/gaps", "Content Opportunities"), ("/audience", "Audience Intelligence"),
-                  ("/reports", "Research Reports"), ("/briefs", "Saved Briefs"),
-                  ("/opportunities", "Opportunities"), ("/research-workflow", "Research workflow")]),
-    ("Workspace", [("/start", "Start here"), ("/suggestions", "Suggestions"), ("/groups", "Research groups"),
-                   ("/compare", "Compare channels"), ("/keywords", "Keyword Research"),
-                   ("/keyword-lists", "Keyword Lists"), ("/trends", "Trends"),
-                   ("/saved", "Saved Research"), ("/creative", "Creative References")]),
-    ("System", [("/automation", "Automation"), ("/quota", "API Quota"), ("/settings", "Settings")]),
+    ("Research", [("/", "Overview"), ("/my-channels", "My Channels"), ("/competitors", "Competitors"),
+                  ("/emerging", "Discover Channels"), ("/videos", "Video Research"),
+                  ("/keywords", "Keyword Research"), ("/topics", "Topic Research"),
+                  ("/audience", "Audience Research"), ("/topics/gaps", "Content Opportunities"),
+                  ("/assistant", "AI Research Assistant"), ("/opportunities", "Video Ideas"),
+                  ("/saved", "Saved Research"), ("/reports", "Reports"), ("/automation", "Automation"),
+                  ("/settings", "Settings")]),
+    ("More tools", [("/start", "Start here"), ("/suggestions", "Suggestions"), ("/groups", "Research groups"),
+                    ("/compare", "Compare channels"), ("/briefs", "Saved Briefs"),
+                    ("/keyword-lists", "Keyword Lists"), ("/trends", "Trends"),
+                    ("/creative", "Creative References"), ("/research-workflow", "Research workflow"),
+                    ("/quota", "API Quota")]),
 ]
+MAIN_SECTIONS = [label for _, label in NAV_GROUPS[0][1]]
 NAV_ICONS = {
     "/": "home", "/my-channels": "user", "/competitors": "target", "/videos": "globe", "/emerging": "sprout",
     "/topics": "hash", "/topics/gaps": "bulb", "/audience": "message", "/reports": "file", "/briefs": "file", "/opportunities": "bulb", "/keyword-evidence": "list", "/keyword-lists": "list", "/research-workflow": "search", "/start": "flag",
     "/suggestions": "sparkle", "/groups": "layers", "/compare": "columns", "/keywords": "list", "/trends": "clock",
     "/saved": "bookmark", "/creative": "palette", "/automation": "play", "/quota": "gauge", "/settings": "settings",
+    "/assistant": "sparkle",
 }
 # Changes when the stylesheet or script changes, so browsers fetch the new files.
 ASSET_VERSION = "p3-3"
@@ -126,6 +131,9 @@ PAGE_HELP = {
     "/automation": "The daily run: what it does, when it last ran, and a button to run it now.",
     "/quota": "How much of your daily YouTube API allowance has been used.",
     "/settings": "The current settings, read from your .env file.",
+    "/assistant": "Pick a research group and a topic to get a creator brief: audience, evidence, angles, seven "
+                  "original titles, hooks and thumbnail ideas. It uses Claude only when you have turned it on in "
+                  ".env; otherwise fixed templates make the brief, and the page says so.",
     "/channels/": "One channel: its public numbers over time, its videos, and your notes on it.",
     "/": "A quick look at alerts, your channels and recent runs.",
 }
@@ -459,8 +467,11 @@ def _overview_stats(session: Session, grp=None) -> list[dict]:
 
 @router.get("/start", response_class=HTMLResponse)
 def start_here(request: Request, session: Session = Depends(get_session)):
+    from .services.setup_status import onboarding_steps
     steps = setup_steps(session, get_settings())
-    return _page(request, "start.html", {"steps": steps, "next": next_step(steps),
+    path = onboarding_steps(session)
+    return _page(request, "start.html", {"steps": steps, "next": next_step(steps), "path": path,
+                                         "path_next": next_step(path),
                                          "done": sum(1 for s in steps if s.done),
                                          "total": sum(1 for s in steps if s.done is not None)}, session)
 
@@ -874,6 +885,51 @@ def brief_page(request: Request, brief_id: int, session: Session = Depends(get_s
     except ValueError:
         return _back("/briefs", "Brief not found")
     return _page(request, "brief.html", {"b": b, "statuses": SAVED_BRIEF_STATUSES}, session)
+
+
+def _assistant_ctx(request: Request, session: Session) -> dict:
+    from .models import ResearchGroup, ResearchTopic
+    from .services import ai_assistant as AI
+    settings = get_settings()
+    groups = list(session.scalars(select(ResearchGroup).order_by(ResearchGroup.name)))
+    grp = _scope(request, session)
+    topics = {g.slug: [t.title for t in session.scalars(select(ResearchTopic).where(ResearchTopic.group_id == g.id)
+                                                         .order_by(ResearchTopic.title))] for g in groups}
+    return {"st": AI.status(settings), "groups": groups, "topics": topics,
+            "group_slug": grp.slug if grp is not None else (groups[0].slug if groups else ""),
+            "section_labels": AI.SECTION_LABELS, "section_order": AI.SECTION_ORDER,
+            "kind_labels": AI.EVIDENCE_KIND_LABELS, "result": None, "error": None, "form": {}}
+
+
+@router.get("/assistant", response_class=HTMLResponse)
+def assistant_page(request: Request, session: Session = Depends(get_session)):
+    return _page(request, "assistant.html", _assistant_ctx(request, session), session)
+
+
+@router.post("/ui/assistant/brief", response_class=HTMLResponse)
+def ui_assistant_brief(request: Request, group: str = Form(""), topic: str = Form(""), audience: str = Form(""),
+                       preferences: str = Form(""), use_ai: str = Form(""),
+                       session: Session = Depends(get_session)):
+    from .services import ai_assistant as AI
+    ctx = _assistant_ctx(request, session)
+    ctx["form"] = {"group": group, "topic": topic, "audience": audience, "preferences": preferences}
+    ctx["group_slug"] = group or ctx["group_slug"]
+    try:
+        ctx["result"] = AI.generate_brief(session, get_settings(), group, topic, audience_note=audience[:1000],
+                                          preferences=preferences[:1000], use_ai=use_ai == "yes")
+    except (AI.AssistantError, ValueError) as exc:
+        session.rollback()
+        ctx["error"] = str(exc)
+    ctx["st"] = AI.status(get_settings())
+    return _page(request, "assistant.html", ctx, session)
+
+
+@router.post("/ui/assistant/pause")
+def ui_assistant_pause(paused: str = Form("yes")):
+    from .services import ai_assistant as AI
+    AI.set_paused(get_settings(), paused == "yes")
+    return _back("/assistant", "AI paused: no request goes to Claude until you resume." if paused == "yes"
+                 else "AI resumed. It still needs every other setting on the list to be ready.")
 
 
 @router.get("/opportunities", response_class=HTMLResponse)
@@ -1735,7 +1791,7 @@ def ui_channel_featured(channel_id: int, force: str = Form(""), session: Session
         return _back(back, "This channel doesn't feature any channels on its page.")
     n = len(r.new_channel_ids)
     return _back(back, f"It features {r.found} channel{'s' if r.found != 1 else ''}; "
-                       f"{n} {'is' if n == 1 else 'are'} new and now on Emerging Channels as discovered.")
+                       f"{n} {'is' if n == 1 else 'are'} new and now on Discover Channels as discovered.")
 
 
 @router.post("/ui/channels/{channel_id}/questions")

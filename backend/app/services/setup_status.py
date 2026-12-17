@@ -88,3 +88,47 @@ def setup_steps(session: Session, settings: Settings, *, platform: str = sys.pla
 
 def next_step(steps: list[Step]) -> Step | None:
     return next((s for s in steps if s.done is False), None)
+
+
+def onboarding_steps(session: Session) -> list[Step]:
+    """The creator path, in order: your channel, proof it's yours, niche, audience, competitors, research,
+    recommendations. Each step is read from what is already stored; nothing is guessed or scored."""
+    from ..models import ChannelGroupLink, ChannelProfile, Opportunity, ResearchTopic, SavedBrief
+    owned = list(session.scalars(select(Channel).where(Channel.is_owned.is_(True))))
+    ids = [c.id for c in owned]
+    linked = bool(ids) and session.scalar(select(func.count()).select_from(ChannelGroupLink).where(
+        ChannelGroupLink.channel_id.in_(ids), ChannelGroupLink.role == "owned")) > 0
+    niche = any(c.niche_label or c.candidate_niche or c.candidate_subniche for c in owned)
+    audience = any(c.target_markets for c in owned) or bool(ids) and session.scalar(
+        select(func.count()).select_from(ChannelProfile).where(
+            ChannelProfile.channel_id.in_(ids), ChannelProfile.target_audience.is_not(None),
+            ChannelProfile.target_audience != "")) > 0
+    rivals = session.scalar(select(func.count()).select_from(ChannelGroupLink)
+                            .where(ChannelGroupLink.role == "competitor")) or 0
+    topics = session.scalar(select(func.count()).select_from(ResearchTopic)) or 0
+    recs = (session.scalar(select(func.count()).select_from(Opportunity)) or 0) + (
+        session.scalar(select(func.count()).select_from(SavedBrief)) or 0)
+    return [
+        Step("Add or select your channel", bool(owned),
+             f"{len(owned)} of your channels added." if owned else "None added yet.",
+             "Add your channel by its link or @handle.", "/my-channels"),
+        Step("Confirm the channel is yours", bool(linked),
+             "Your channel is in a research group as yours." if linked else
+             "Not linked to a research group as yours yet. Signing in with Google is optional and stays off.",
+             "Link your channel to its research group as an owned channel.", "/groups"),
+        Step("Choose your niche and sub-niche", niche,
+             "Niche written down." if niche else "No niche or sub-niche written on your channels yet.",
+             "Open your channel and write its niche and sub-niche.", "/my-channels"),
+        Step("Describe your audience and markets", bool(audience),
+             "Audience or markets written down." if audience else "No audience or market written yet.",
+             "Write who your videos are for and which countries you aim at.", "/my-channels"),
+        Step("Find competitors", rivals > 0,
+             f"{rivals} competitor links saved." if rivals else "No competitors saved yet.",
+             "Pick channels to watch from Suggestions or Discover Channels.", "/suggestions"),
+        Step("Start research", topics > 0,
+             f"{topics} research topics." if topics else "No research topic yet.",
+             "Create a topic and give it a saved search.", "/topics"),
+        Step("Get recommendations", recs > 0,
+             "You have video ideas or saved briefs." if recs else "No video idea or brief yet.",
+             "Make a creator brief for a topic on the AI Research Assistant.", "/assistant"),
+    ]

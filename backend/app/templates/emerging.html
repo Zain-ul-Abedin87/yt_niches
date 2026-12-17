@@ -1,6 +1,6 @@
 {% extends "base.html" %}{% from "_macros.html" import snap, dt, ytc, review_buttons %}{% from "_ui.html" import icon, badge, page_head, empty, avatar, status_badge, class_badge, snap_metrics %}
-{% block title %}Emerging Channels{% endblock %}{% block body %}
-{% call page_head("Emerging Channels", help) %}<a class="btn" href="/keywords">{{ icon('search') }} New search</a>{% endcall %}
+{% block title %}Discover Channels{% endblock %}{% block body %}
+{% call page_head("Discover Channels", help) %}<a class="btn" href="/keywords">{{ icon('search') }} New search</a>{% endcall %}
 <p class="muted">Channels found by your own searches (Keyword Research / Topic Research). Each shows where it came from and its raw dated observations. Growth is not calculated: rates, differences and scores stay off until Google approves derived metrics. History is kept for at most 30 days (YouTube API policy).</p>
 
 {% set active = f.values()|select|list|length %}

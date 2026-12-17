@@ -1,0 +1,508 @@
+"""AI Research Assistant: a creator brief for one topic of one research group, from the dashboard.
+
+Two providers behind one interface:
+- "rules": no AI. Fixed templates built from the topic you typed, plus the evidence stored in the
+  app. Always available, costs nothing, never leaves this computer.
+- "anthropic": the Claude API (official `anthropic` SDK, optional: requirements-ai.txt). Used only
+  when every gate below is open; otherwise the page says which gate is closed and uses "rules".
+
+Gates for the Claude API, all checked on every request:
+1. YTI_AI_ASSISTANT_ENABLED=true and YTI_AI_PROVIDER=anthropic (off by default);
+2. YTI_ANTHROPIC_API_KEY set in .env (read on the server only, never shown or logged);
+3. the `anthropic` package installed;
+4. not paused from the dashboard;
+5. the daily and monthly dollar limits leave room for the largest possible cost of this request.
+
+Data policy: while YTI_AI_SHARE_YOUTUBE_DATA is False (the default), only the owner's own words
+go to the API: the topic, the group's name and description, niche labels, audience notes and
+markets they typed. Stored YouTube data (titles, channel names, statistics, comments) stays here.
+The evidence section of the brief is always filled by the app from its own records, never by the
+model, and every item says what kind of evidence it is.
+
+Every brief, from either provider, passes the same checks: all sections present, exactly seven
+titles, no promise of views, virality or money, and no title copied from a stored competitor video.
+"""
+from __future__ import annotations
+
+import json
+import re
+import time
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from pathlib import Path
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from ..config import REPO_ROOT, Settings
+
+PROVIDERS = ("rules", "anthropic")
+EVIDENCE_KINDS = ("verified_fact", "observed_evidence", "hypothesis", "suggestion")
+EVIDENCE_KIND_LABELS = {
+    "verified_fact": "Verified fact (your note with a primary source)",
+    "observed_evidence": "Observed evidence (stored YouTube record or what you saw)",
+    "hypothesis": "Hypothesis (not proven)",
+    "suggestion": "Suggestion (an idea to test)",
+}
+TITLE_COUNT = 7
+# The sections the model writes. "evidence" is added by the app, never by the model.
+MODEL_SECTIONS = ("topic_summary", "audience", "problem", "coverage", "angles", "titles", "hooks",
+                  "thumbnail_concepts", "limitations", "next_actions")
+SECTION_LABELS = {
+    "topic_summary": "Topic summary", "audience": "Audience", "problem": "Audience problem or interest",
+    "evidence": "Evidence", "coverage": "What already covers it", "angles": "Angles", "titles": "Seven titles",
+    "hooks": "Hooks", "thumbnail_concepts": "Thumbnail concepts", "limitations": "Limitations",
+    "next_actions": "Next actions",
+}
+SECTION_ORDER = ("topic_summary", "audience", "problem", "evidence", "coverage", "angles", "titles", "hooks",
+                 "thumbnail_concepts", "limitations", "next_actions")
+
+_LIST = {"type": "array", "items": {"type": "string"}}
+BRIEF_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "topic_summary": {"type": "string"}, "audience": {"type": "string"}, "problem": {"type": "string"},
+        "coverage": {"type": "string"}, "angles": _LIST, "titles": _LIST, "hooks": _LIST,
+        "thumbnail_concepts": _LIST, "limitations": _LIST, "next_actions": _LIST,
+    },
+    "required": list(MODEL_SECTIONS),
+    "additionalProperties": False,
+}
+
+SYSTEM_PROMPT = """You help one YouTube creator plan a video. You write a creator brief as JSON.
+
+Rules:
+- Use only the context you are given. If it is thin, say so in "limitations"; never invent figures,
+  search volume, revenue, RPM, demographics, growth or rankings.
+- Write exactly seven distinct, original titles and one hook for each title, in the same order.
+- Never promise views, subscribers, virality, money or monetization.
+- Never reuse a title you know from another channel; write new wording.
+- "problem" and "audience" describe what the creator told you; mark anything else as a guess.
+- "coverage" says what the context shows about existing coverage, or that it shows nothing.
+- Plain, everyday English. No hype words.
+"""
+
+# Words of a title that carry no meaning for the copy check.
+_STOP = frozenset("a an the and or of to in on for with how what why is are your my i you it this that".split())
+
+
+class AssistantError(ValueError):
+    """A problem the owner can fix: shown on the page in plain words."""
+
+
+@dataclass
+class Status:
+    provider_setting: str
+    enabled_setting: bool
+    key_present: bool
+    sdk_installed: bool
+    paused: bool
+    share_youtube_data: bool
+    model: str
+    spent_today_usd: float
+    spent_month_usd: float
+    daily_limit_usd: float
+    monthly_limit_usd: float
+    closed_gates: list[str] = field(default_factory=list)
+
+    @property
+    def claude_ready(self) -> bool:
+        return not self.closed_gates
+
+    @property
+    def active_provider(self) -> str:
+        return "anthropic" if self.claude_ready else "rules"
+
+
+@dataclass
+class BriefResult:
+    brief: dict
+    provider: str                 # who wrote it: "anthropic" or "rules"
+    model: str | None = None
+    note: str = ""                # why "rules" was used, or what went wrong, in plain words
+    input_tokens: int = 0
+    output_tokens: int = 0
+    cost_usd: float = 0.0
+    warnings: list[str] = field(default_factory=list)
+
+
+# ---- state: usage ledger and pause switch (files, not the database) -------------------------
+def state_dir(settings: Settings) -> Path:
+    p = Path(settings.ai_state_dir)
+    return p if p.is_absolute() else REPO_ROOT / p
+
+
+def _ledger(settings: Settings) -> Path:
+    return state_dir(settings) / "usage.jsonl"
+
+
+def _pause_file(settings: Settings) -> Path:
+    return state_dir(settings) / "paused"
+
+
+def is_paused(settings: Settings) -> bool:
+    return _pause_file(settings).exists()
+
+
+def set_paused(settings: Settings, paused: bool) -> None:
+    f = _pause_file(settings)
+    if paused:
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(datetime.now(timezone.utc).isoformat(), encoding="utf-8")
+    elif f.exists():
+        f.unlink()
+
+
+def usage_rows(settings: Settings) -> list[dict]:
+    f = _ledger(settings)
+    if not f.exists():
+        return []
+    rows = []
+    for line in f.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if line:
+            try:
+                rows.append(json.loads(line))
+            except ValueError:
+                rows.append({"at": "", "cost_usd": 0.0, "status": "unreadable line"})
+    return rows
+
+
+def record_usage(settings: Settings, row: dict) -> None:
+    f = _ledger(settings)
+    f.parent.mkdir(parents=True, exist_ok=True)
+    with f.open("a", encoding="utf-8") as fh:
+        fh.write(json.dumps(row, ensure_ascii=False) + "\n")
+
+
+def spent(settings: Settings, now: datetime | None = None) -> tuple[float, float]:
+    """Dollars recorded today and this calendar month (UTC)."""
+    now = now or datetime.now(timezone.utc)
+    day, month = now.strftime("%Y-%m-%d"), now.strftime("%Y-%m")
+    d = m = 0.0
+    for r in usage_rows(settings):
+        at = str(r.get("at", ""))
+        cost = float(r.get("cost_usd") or 0.0)
+        if at.startswith(month):
+            m += cost
+            if at.startswith(day):
+                d += cost
+    return round(d, 6), round(m, 6)
+
+
+def cost_usd(settings: Settings, input_tokens: int, output_tokens: int) -> float:
+    return round(input_tokens / 1e6 * settings.ai_price_input_per_mtok
+                 + output_tokens / 1e6 * settings.ai_price_output_per_mtok, 6)
+
+
+def sdk_installed() -> bool:
+    import importlib.util
+    return importlib.util.find_spec("anthropic") is not None
+
+
+def status(settings: Settings, now: datetime | None = None) -> Status:
+    d, m = spent(settings, now)
+    st = Status(provider_setting=settings.ai_provider, enabled_setting=settings.ai_assistant_enabled,
+                key_present=bool(settings.anthropic_api_key.strip()), sdk_installed=sdk_installed(),
+                paused=is_paused(settings), share_youtube_data=settings.ai_share_youtube_data,
+                model=settings.ai_model, spent_today_usd=d, spent_month_usd=m,
+                daily_limit_usd=settings.ai_daily_limit_usd, monthly_limit_usd=settings.ai_monthly_limit_usd)
+    gates = []
+    if not settings.ai_assistant_enabled:
+        gates.append("The AI assistant is off (YTI_AI_ASSISTANT_ENABLED is not true in .env).")
+    if settings.ai_provider != "anthropic":
+        gates.append("The provider is set to rules (YTI_AI_PROVIDER is not anthropic).")
+    if not st.key_present:
+        gates.append("No Anthropic API key in .env (YTI_ANTHROPIC_API_KEY).")
+    if not st.sdk_installed:
+        gates.append("The anthropic package isn't installed (pip install -r requirements-ai.txt).")
+    if st.paused:
+        gates.append("Paused from this page.")
+    if d >= settings.ai_daily_limit_usd:
+        gates.append(f"Today's limit of ${settings.ai_daily_limit_usd:.2f} is used up.")
+    if m >= settings.ai_monthly_limit_usd:
+        gates.append(f"This month's limit of ${settings.ai_monthly_limit_usd:.2f} is used up.")
+    st.closed_gates = gates
+    return st
+
+
+# ---- context -------------------------------------------------------------------------------
+def build_context(session: Session, settings: Settings, group_ref, topic_ref, *, audience_note: str = "",
+                  preferences: str = "") -> tuple[dict, dict]:
+    """(context sent to a provider, local research brief). The local brief never leaves the app
+    unless ai_share_youtube_data is on; then only titles and raw figures of its videos go too."""
+    from . import groups as G
+    from .research_brief import BriefError, build_research_brief
+
+    try:
+        local = build_research_brief(session, group_ref, topic_ref, questions_enabled=False,
+                                     share_question_text=False)
+    except BriefError as exc:
+        raise AssistantError(str(exc)) from exc
+    grp = G.get_group(session, group_ref)
+    owned = G.owned_channels(session, grp)
+    from ..models import ChannelProfile, Niche, ResearchTopic
+    topic = session.get(ResearchTopic, local["topic"]["id"])
+    niche = session.get(Niche, topic.niche_id) if topic is not None and topic.niche_id else None
+    profiles = [session.get(ChannelProfile, c.id) for c in owned]
+    audience_typed = [p.target_audience for p in profiles if p is not None and p.target_audience]
+    markets = sorted({m.strip() for c in owned for m in (c.target_markets or "").split(",") if m.strip()})
+    ctx = {
+        "research_group": {"name": grp.name, "description": grp.description or ""},
+        "topic": {"title": local["topic"]["title"], "description": local["topic"]["description"] or ""},
+        "niche": niche.name if niche is not None else "",
+        "sub_niches": sorted({c.candidate_subniche for c in owned if c.candidate_subniche}),
+        "audience_notes_from_owner": audience_typed + ([audience_note] if audience_note.strip() else []),
+        "audience_problems_from_owner": [p["problem"] for p in local["audience_problems"]],
+        "markets": markets,
+        "owner_preferences": preferences.strip(),
+        "evidence_summary": {k: v for k, v in local["evidence_inventory"].items()}
+        if isinstance(local.get("evidence_inventory"), dict) else {},
+        "youtube_data_shared": bool(settings.ai_share_youtube_data),
+    }
+    if settings.ai_share_youtube_data:
+        ctx["stored_videos"] = [{"title": v.get("title"), "channel": v.get("channel_title"),
+                                 "collected_at": v.get("collected_at")} for v in local["videos"][:20]]
+    return ctx, local
+
+
+def evidence_items(local: dict) -> list[dict]:
+    """The evidence section, built here from stored records. Each item names its kind."""
+    out = []
+    for s in local.get("searches", [])[:5]:
+        out.append({"kind": "observed_evidence", "ref": s["id"],
+                    "text": f"Saved search {s['query']!r}" + ("" if s.get("collected_at") else " (not run yet)"),
+                    "source_url": s.get("source_url"), "date": s.get("collected_at")})
+    for v in local.get("videos", [])[:5]:
+        out.append({"kind": "observed_evidence", "ref": v.get("id"),
+                    "text": f"Stored video from a search: {v.get('title') or v.get('youtube_video_id')}",
+                    "source_url": v.get("url") or v.get("source_url"), "date": v.get("collected_at")})
+    for c in local.get("competitors", [])[:5]:
+        out.append({"kind": "observed_evidence", "ref": c.get("id"),
+                    "text": f"Channel tracked in this group: {c.get('title') or c.get('youtube_channel_id')}",
+                    "source_url": c.get("source_url"), "date": c.get("collected_at")})
+    for n in local.get("owner_notes", []):
+        kind = {"fact": "verified_fact", "observation": "observed_evidence", "hypothesis": "hypothesis",
+                "recommendation": "suggestion", "question": "hypothesis"}.get(n.get("kind"), "observed_evidence")
+        if kind == "verified_fact" and not n.get("source_url"):
+            kind = "observed_evidence"  # a fact needs a primary source
+        out.append({"kind": kind, "ref": n["id"], "text": n["text"], "source_url": n.get("source_url"),
+                    "date": n.get("collected_at")})
+    for a in local.get("audience_problems", []):
+        out.append({"kind": "observed_evidence" if a.get("source_url") else "hypothesis", "ref": a["id"],
+                    "text": f"Audience problem you recorded: {a['problem']} (word check: {a.get('coverage')}; "
+                            "a word match is not proof the topic is covered or wanted)",
+                    "source_url": a.get("source_url"), "date": a.get("collected_at")})
+    return out
+
+
+# ---- rules provider ------------------------------------------------------------------------
+def rules_brief(ctx: dict, local: dict) -> dict:
+    t = ctx["topic"]["title"].strip()
+    aud = "; ".join(ctx["audience_notes_from_owner"]) or "Not written yet. Add who it is for on My Channels."
+    probs = ctx["audience_problems_from_owner"]
+    inv = ctx.get("evidence_summary") or {}
+    have = ", ".join(f"{k}: {v}" for k, v in inv.items()) if inv else "no evidence summary"
+    titles = [f"{t}: what to check first", f"{t} explained step by step", f"The {t} mistakes I'd avoid",
+              f"{t} for beginners: the honest basics", f"Is {t} worth it? What I found",
+              f"{t}: three things nobody told me", f"Before you try {t}, watch this"]
+    hooks = [f"Here is the first thing to check about {t}, and why it matters.",
+             f"Let's go through {t} one step at a time.",
+             f"These are the {t} mistakes that cost the most time.",
+             f"If you're new to {t}, start with these basics.",
+             f"I looked at what {t} really involves. Here's what I found.",
+             f"Three parts of {t} that guides usually skip.",
+             f"Before you spend time or money on {t}, know this."]
+    return {
+        "topic_summary": f"{t}. {ctx['topic']['description']}".strip(),
+        "audience": aud,
+        "problem": "; ".join(probs) if probs else "No audience problem recorded for this topic yet (a hypothesis "
+                   "until you add one with a source).",
+        "coverage": f"Stored evidence for this topic: {have}. Coverage is a word match on stored records only.",
+        "angles": [f"Practical walkthrough of {t}", f"Common mistakes with {t}", f"Honest first look at {t}"],
+        "titles": titles, "hooks": hooks,
+        "thumbnail_concepts": [f"One clear object for {t} with a 2-3 word label",
+                               "Before and after split, no fake reactions",
+                               "Close-up of the key detail with a simple arrow"],
+        "limitations": ["Made by fixed templates, not by AI. Rewrite the titles and hooks in your own voice.",
+                        "No search volume, growth or score: none is available or calculated."]
+        + list(local.get("limitations", []))[:3],
+        "next_actions": list(local.get("next_research_steps", []))[:5]
+        or ["Run the saved searches for this topic, then open the brief again."],
+    }
+
+
+# ---- checks --------------------------------------------------------------------------------
+def _norm_words(text: str) -> list[str]:
+    return [w for w in re.findall(r"[a-z0-9]+", (text or "").lower()) if w not in _STOP]
+
+
+def copied_titles(titles: list[str], stored_titles: list[str]) -> list[str]:
+    """Titles equal to, or nearly the same words as, a stored video title (80%+ word overlap)."""
+    stored = [set(_norm_words(s)) for s in stored_titles if s]
+    bad = []
+    for t in titles:
+        w = set(_norm_words(t))
+        if not w:
+            continue
+        for s in stored:
+            if s and len(w & s) / len(w | s) >= 0.8:
+                bad.append(t)
+                break
+    return bad
+
+
+def check_brief(brief: dict, stored_titles: list[str]) -> list[str]:
+    """Problems that make a brief unusable. Empty list = fine."""
+    from .research_workflow import promises
+    problems = []
+    for k in MODEL_SECTIONS:
+        v = brief.get(k)
+        if v is None or (isinstance(v, str) and not v.strip()) or (isinstance(v, list) and not v):
+            problems.append(f"missing section: {SECTION_LABELS[k]}")
+    titles = [str(x).strip() for x in brief.get("titles") or []]
+    if len(titles) != TITLE_COUNT:
+        problems.append(f"needs exactly {TITLE_COUNT} titles, got {len(titles)}")
+    if len({x.lower() for x in titles}) != len(titles):
+        problems.append("two titles are the same")
+    if len(brief.get("hooks") or []) != len(titles):
+        problems.append("needs one hook per title")
+    text = "\n".join(str(v) if isinstance(v, str) else "\n".join(map(str, v))
+                     for k, v in brief.items() if k in MODEL_SECTIONS and v)
+    for p in promises(text):
+        problems.append(f"makes a promise research can't back: {p!r}")
+    for t in copied_titles(titles, stored_titles):
+        problems.append(f"title copies a stored video title: {t!r}")
+    return problems
+
+
+def _stored_titles(session: Session) -> list[str]:
+    from ..models import Video
+    return [t for t in session.scalars(select(Video.title)) if t]
+
+
+# ---- Claude API provider -------------------------------------------------------------------
+def make_client(settings: Settings):
+    import anthropic
+    return anthropic.Anthropic(api_key=settings.anthropic_api_key, timeout=settings.ai_timeout_seconds,
+                               max_retries=settings.ai_max_retries)
+
+
+def _user_message(ctx: dict) -> str:
+    return ("Write the creator brief for this context. It is everything you get.\n\n"
+            + json.dumps(ctx, ensure_ascii=False, indent=2))
+
+
+def max_cost_estimate(settings: Settings, ctx: dict) -> float:
+    est_in = (len(SYSTEM_PROMPT) + len(_user_message(ctx)) + len(json.dumps(BRIEF_SCHEMA))) // 3 + 500
+    return cost_usd(settings, est_in, settings.ai_max_output_tokens)
+
+
+def _error_text(exc: Exception) -> str:
+    try:
+        import anthropic
+    except ImportError:  # pragma: no cover - only reached with a fake client
+        anthropic = None
+    if anthropic is not None:
+        if isinstance(exc, anthropic.AuthenticationError):
+            return "The API key was refused. Check YTI_ANTHROPIC_API_KEY in .env."
+        if isinstance(exc, anthropic.PermissionDeniedError):
+            return "The API key isn't allowed to use this model."
+        if isinstance(exc, anthropic.RateLimitError):
+            return "Too many requests right now. Try again in a minute."
+        if isinstance(exc, anthropic.APITimeoutError):
+            return "The request took too long and was stopped."
+        if isinstance(exc, anthropic.APIConnectionError):
+            return "Couldn't reach the Anthropic API. Check the internet connection."
+        if isinstance(exc, anthropic.APIStatusError):
+            return f"The Anthropic API returned an error (HTTP {exc.status_code})."
+    if isinstance(exc, TimeoutError):
+        return "The request took too long and was stopped."
+    return f"Unexpected error from the AI provider ({type(exc).__name__})."
+
+
+def _call_claude(client, settings: Settings, ctx: dict):
+    return client.beta.messages.create(
+        model=settings.ai_model,
+        max_tokens=settings.ai_max_output_tokens,
+        betas=["server-side-fallback-2026-07-01"],
+        fallbacks="default",  # if this model declines, the API retries on a fallback model
+        system=SYSTEM_PROMPT,
+        output_config={"effort": settings.ai_effort,
+                       "format": {"type": "json_schema", "schema": BRIEF_SCHEMA}},
+        messages=[{"role": "user", "content": _user_message(ctx)}],
+    )
+
+
+def claude_brief(settings: Settings, ctx: dict, client=None, now: datetime | None = None) -> BriefResult:
+    now = now or datetime.now(timezone.utc)
+    d, m = spent(settings, now)
+    worst = max_cost_estimate(settings, ctx)
+    if d + worst > settings.ai_daily_limit_usd or m + worst > settings.ai_monthly_limit_usd:
+        raise AssistantError(f"This request could cost up to ${worst:.2f}, which would pass a spending limit "
+                             f"(today ${d:.2f} of ${settings.ai_daily_limit_usd:.2f}, this month "
+                             f"${m:.2f} of ${settings.ai_monthly_limit_usd:.2f}). Nothing was sent.")
+    client = client or make_client(settings)
+    started = time.monotonic()
+    row = {"at": now.isoformat(), "provider": "anthropic", "model": settings.ai_model, "input_tokens": 0,
+           "output_tokens": 0, "cost_usd": 0.0, "status": "", "youtube_data_shared": ctx["youtube_data_shared"]}
+    try:
+        resp = _call_claude(client, settings, ctx)
+    except Exception as exc:  # noqa: BLE001 - every provider error becomes a plain message
+        row["status"] = f"error: {type(exc).__name__}"
+        record_usage(settings, row)
+        raise AssistantError(_error_text(exc)) from exc
+    usage = getattr(resp, "usage", None)
+    tin, tout = int(getattr(usage, "input_tokens", 0) or 0), int(getattr(usage, "output_tokens", 0) or 0)
+    row.update(input_tokens=tin, output_tokens=tout, cost_usd=cost_usd(settings, tin, tout),
+               seconds=round(time.monotonic() - started, 1), served_by=getattr(resp, "model", None))
+    stop = getattr(resp, "stop_reason", None)
+    if stop == "refusal":
+        row["status"] = "refused"
+        record_usage(settings, row)
+        raise AssistantError("The model declined this request. The brief below was made by the rules instead.")
+    if stop == "max_tokens":
+        row["status"] = "cut off"
+        record_usage(settings, row)
+        raise AssistantError("The answer was cut off by the output limit (YTI_AI_MAX_OUTPUT_TOKENS).")
+    text = next((b.text for b in resp.content if getattr(b, "type", "") == "text"), "")
+    try:
+        brief = json.loads(text)
+    except ValueError as exc:
+        row["status"] = "bad json"
+        record_usage(settings, row)
+        raise AssistantError("The answer wasn't valid JSON.") from exc
+    row["status"] = "ok"
+    record_usage(settings, row)
+    return BriefResult(brief=brief, provider="anthropic", model=getattr(resp, "model", settings.ai_model),
+                       input_tokens=tin, output_tokens=tout, cost_usd=row["cost_usd"])
+
+
+# ---- entry point ---------------------------------------------------------------------------
+def generate_brief(session: Session, settings: Settings, group_ref, topic_ref, *, audience_note: str = "",
+                   preferences: str = "", use_ai: bool = True, client=None,
+                   now: datetime | None = None) -> BriefResult:
+    ctx, local = build_context(session, settings, group_ref, topic_ref, audience_note=audience_note,
+                               preferences=preferences)
+    stored = _stored_titles(session)
+    st = status(settings, now)
+    result = None
+    note = ""
+    if use_ai and st.claude_ready:
+        try:
+            result = claude_brief(settings, ctx, client=client, now=now)
+            problems = check_brief(result.brief, stored)
+            if problems:
+                note = "The AI brief failed the checks (" + "; ".join(problems[:3]) + "), so the rules made this one."
+                result = None
+        except AssistantError as exc:
+            note = str(exc)
+    elif use_ai:
+        note = "Made by the rules, not AI: " + " ".join(st.closed_gates)
+    if result is None:
+        result = BriefResult(brief=rules_brief(ctx, local), provider="rules", note=note)
+        problems = check_brief(result.brief, stored)
+        result.warnings.extend(problems)  # templates never promise; a copy hit is shown, not hidden
+    result.brief["evidence"] = evidence_items(local)
+    result.brief["context_sent"] = ctx if result.provider == "anthropic" else None
+    return result

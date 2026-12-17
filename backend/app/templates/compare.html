@@ -1,6 +1,6 @@
 {% extends "base.html" %}{% from "_macros.html" import dt, dur, n, ytc %}{% from "_ui.html" import icon, page_head, avatar, empty %}
 {% block title %}Compare channels{% endblock %}{% block body %}
-{% call page_head("Compare channels side by side", help, ("/competitors", "Competitor Intelligence")) %}{% endcall %}
+{% call page_head("Compare channels side by side", help, ("/competitors", "Competitors")) %}{% endcall %}
 <p class="muted">Pick 2 to 5 channels from the same research group. Each column shows that channel's raw public figures with the time they were collected, and its latest stored uploads. Nothing is subtracted, divided, averaged or ranked, and the columns stay in the order you picked.</p>
 {% if error %}<p class="msg bad">{{ icon('alert') }} <strong>{{ error }}</strong></p>{% endif %}
 <form method="get" action="/compare" class="form-card">
@@ -36,6 +36,6 @@
 </table></div>
 <p class="muted panel-b">Uploads are listed newest first by publish date, only those this tool has stored. A channel whose uploads aren't collected (not tracked) may show none; press Track and "Collect uploads now" on its page. Stored data older than 30 days is deleted, so older uploads may be missing.</p></section>{% endif %}
 {% elif not error and picked|length < 2 %}
-{{ empty("Pick at least two channels.", "Choose 2 to 5 channels from one research group above, or tick them on the Competitor Intelligence page.") }}
+{{ empty("Pick at least two channels.", "Choose 2 to 5 channels from one research group above, or tick them on the Competitors page.") }}
 {% endif %}
 {% endblock %}

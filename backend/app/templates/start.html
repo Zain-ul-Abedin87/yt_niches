@@ -7,8 +7,17 @@
 <p style="margin:.2rem 0 .6rem">{{ next.action }}</p>
 {% if next.link %}<p><a class="btn" href="{{ next.link }}">Go to that page</a></p>{% endif %}
 {% if next.command %}<p class="muted">Or run this in PowerShell in the project folder:</p><pre><code>{{ next.command }}</code></pre>{% endif %}
-{% else %}<p style="margin:.7rem 0 .3rem"><strong>Setup is done.</strong> The daily run keeps your data fresh. Look at <a href="/trends">Trends</a> for new uploads and <a href="/emerging">Emerging Channels</a> for new channels your searches found.</p>{% endif %}
+{% else %}<p style="margin:.7rem 0 .3rem"><strong>Setup is done.</strong> The daily run keeps your data fresh. Look at <a href="/trends">Trends</a> for new uploads and <a href="/emerging">Discover Channels</a> for new channels your searches found.</p>{% endif %}
 </div>
+<section class="panel section-gap">{{ panel_head("Your path: channel to recommendations", icon_name="flag") }}<div class="panel-b">
+<p class="muted">Seven steps from your channel to video recommendations. Each one is checked from what you already saved.</p>
+<ol class="steps">
+{% for s in path %}<li class="{{ 'done' if s.done else '' }}{{ ' next' if path_next and s is sameas path_next else '' }}"><span class="n">{{ loop.index }}</span><div>
+{% if s.done %}<span class="pill-ok">Done</span>{% else %}<span class="pill-todo">To do</span>{% endif %}
+<strong>{{ s.title }}</strong>. <span class="muted">{{ s.detail }}</span>
+{% if not s.done %}<br>{{ s.action }} <a href="{{ s.link }}">Go there</a>{% endif %}
+</div></li>{% endfor %}
+</ol></div></section>
 <section class="panel section-gap">{{ panel_head("Setup checklist", icon_name="flag") }}<div class="panel-b">
 <ol class="steps">
 {% for s in steps %}<li class="{{ 'done' if s.done else '' }}{{ ' next' if next and s is sameas next else '' }}"><span class="n">{{ loop.index }}</span><div>

@@ -1,0 +1,56 @@
+{% extends "base.html" %}{% from "_ui.html" import icon, badge, page_head %}{% block title %}AI Research Assistant{% endblock %}{% block body %}
+{% call page_head("AI Research Assistant", help) %}{% endcall %}
+
+<div class="panel"><div class="panel-b">
+<h2 style="margin-top:0">Who writes the brief</h2>
+{% if st.claude_ready %}
+<p>{{ badge("Claude is on", "ok") }} Model {{ st.model }}. Spent today ${{ "%.2f"|format(st.spent_today_usd) }} of ${{ "%.2f"|format(st.daily_limit_usd) }}, this month ${{ "%.2f"|format(st.spent_month_usd) }} of ${{ "%.2f"|format(st.monthly_limit_usd) }}. A request is refused before it is sent if it could pass either limit.</p>
+{% else %}
+<p>{{ badge("Rules only", "warn") }} Briefs are made by fixed templates on this computer, not by AI. They cost nothing. To use Claude, all of these must change:</p>
+<ul>{% for g in st.closed_gates %}<li>{{ g }}</li>{% endfor %}</ul>
+<p class="muted">Turning Claude on is done in your .env file (see docs/AI_ASSISTANT.md). This page never shows or stores the key.</p>
+{% endif %}
+<p class="muted">{% if st.share_youtube_data %}YouTube data sharing is ON: titles of stored videos also go to the API.{% else %}Only your own words go to the API (topic, group, niche, audience notes, markets). Stored YouTube titles, channel names, numbers and comments stay on this computer.{% endif %}</p>
+<form method="post" action="/ui/assistant/pause" class="inline">
+{% if st.paused %}<input type="hidden" name="paused" value="no"><button>{{ icon('play') }} Resume AI</button>
+{% else %}<input type="hidden" name="paused" value="yes"><button title="Stops every request to Claude until you resume. Rules still work.">Pause AI</button>{% endif %}
+</form>
+</div></div>
+
+<div class="panel"><div class="panel-b">
+<h2 style="margin-top:0">Make a creator brief</h2>
+{% if not groups %}<p>No research groups yet. Add one on <a href="/groups">Research groups</a>.</p>{% else %}
+<form method="post" action="/ui/assistant/brief">
+<p><label>Research group <select name="group">{% for g in groups %}<option value="{{ g.slug }}"{% if g.slug == (form.group or group_slug) %} selected{% endif %}>{{ g.name }}</option>{% endfor %}</select></label></p>
+<p><label>Topic <select name="topic">{% for g in groups %}{% if topics[g.slug] %}<optgroup label="{{ g.name }}">{% for t in topics[g.slug] %}<option value="{{ t }}"{% if t == form.topic %} selected{% endif %}>{{ t }}</option>{% endfor %}</optgroup>{% endif %}{% endfor %}</select></label>
+{% if not topics.values()|select|list %}<span class="muted">No topics yet. Add one on <a href="/topics">Topic Research</a>.</span>{% endif %}</p>
+<p class="muted">The topic must belong to the group you pick. Groups are never mixed.</p>
+<p><label>Who it is for (optional, your words)<br><input name="audience" maxlength="1000" size="70" value="{{ form.audience or '' }}"></label></p>
+<p><label>Anything to keep in mind (optional)<br><input name="preferences" maxlength="1000" size="70" value="{{ form.preferences or '' }}"></label></p>
+<p><label><input type="checkbox" name="use_ai" value="yes"{% if st.claude_ready %} checked{% else %} disabled{% endif %}> Use Claude for this brief{% if not st.claude_ready %} (off: see the list above){% endif %}</label></p>
+<button class="primary">{{ icon('sparkle') }} Make the brief</button>
+</form>{% endif %}
+</div></div>
+
+{% if error %}<div class="panel"><div class="panel-b"><p><strong>Couldn't make the brief:</strong> {{ error }}</p></div></div>{% endif %}
+
+{% if result %}
+<div class="panel"><div class="panel-b">
+<h2 style="margin-top:0">Creator brief: {{ form.topic }}</h2>
+<p>{% if result.provider == "anthropic" %}{{ badge("Written by Claude", "ok") }} {{ result.model }}, {{ result.input_tokens }} input and {{ result.output_tokens }} output tokens, about ${{ "%.4f"|format(result.cost_usd) }}.{% else %}{{ badge("Made by rules, not AI", "warn") }}{% endif %}</p>
+{% if result.note %}<p class="muted">{{ result.note }}</p>{% endif %}
+{% for w in result.warnings %}<p><strong>Check:</strong> {{ w }}</p>{% endfor %}
+<p class="muted">Every claim below is a suggestion unless the Evidence section backs it. Nothing here guarantees views or growth. This brief isn't saved; copy what you want to keep.</p>
+{% for k in section_order %}{% set v = result.brief.get(k) %}
+<h3>{{ section_labels[k] }}</h3>
+{% if k == "evidence" %}
+{% if v %}<ul>{% for e in v %}<li>{{ badge(kind_labels[e.kind], "") }} {{ e.text }}{% if e.source_url is weburl %} <a href="{{ e.source_url }}" rel="noopener noreferrer" target="_blank">source</a>{% endif %}{% if e.date %} <span class="muted">({{ e.date[:10] }})</span>{% endif %}</li>{% endfor %}</ul>
+{% else %}<p class="muted">No stored evidence for this topic yet. Run its saved searches on Topic Research first.</p>{% endif %}
+{% elif v is string %}<p>{{ v }}</p>
+{% elif k == "titles" %}<ol>{% for t in v %}<li>{{ t }}{% if result.brief.hooks and loop.index0 < result.brief.hooks|length %}<br><span class="muted">Hook: {{ result.brief.hooks[loop.index0] }}</span>{% endif %}</li>{% endfor %}</ol>
+{% elif k == "hooks" %}<p class="muted">Shown under each title above.</p>
+{% else %}<ul>{% for x in v %}<li>{{ x }}</li>{% endfor %}</ul>{% endif %}
+{% endfor %}
+</div></div>
+{% endif %}
+{% endblock %}

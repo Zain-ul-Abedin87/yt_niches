@@ -689,7 +689,7 @@ def search_stored_videos(session: Session, text: str, limit: int = 100) -> list[
 # channelSections.list (1 unit, no OAuth for public channels) returns a channel's page sections.
 # A "multipleChannels" section lists up to 100 channel IDs that the channel's owner chose to
 # feature. That is the owner's own choice, published on their page: it is not a similarity
-# score, and the tool doesn't rank or score it. New IDs are added to Emerging Channels as
+# score, and the tool doesn't rank or score it. New IDs are added to Discover Channels as
 # "discovered", exactly like channels found by a search you typed.
 
 FEATURED_JOB = "featured"

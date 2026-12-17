@@ -84,6 +84,35 @@ class Settings(BaseSettings):
     own_analytics_retention_videos: int = Field(default=5, ge=0, le=20)  # one API call each
     own_analytics_auth_timeout_seconds: int = Field(default=300, ge=30, le=1800)
 
+    # ---- AI Research Assistant (dashboard page /assistant; docs/AI_ASSISTANT.md) ---------------
+    # Off by default. While False nothing is sent to any AI provider; the page builds briefs with
+    # fixed rules from your own stored data instead. Separate from llm_enabled (the local Qwen model,
+    # which stays off and untouched).
+    ai_assistant_enabled: bool = False
+    # "anthropic" (Claude API) or "rules" (no AI: fixed templates and your stored evidence).
+    ai_provider: str = "rules"
+    # Your Anthropic API key. Put it in .env yourself as YTI_ANTHROPIC_API_KEY=...; never in chat,
+    # code or Git. Read on the server only; never shown on a page, in a log or in an export.
+    anthropic_api_key: str = Field(default="", repr=False)
+    ai_model: str = "claude-opus-5-5"
+    ai_effort: str = "medium"  # low | medium | high
+    ai_max_output_tokens: int = Field(default=6000, ge=1000, le=32000)
+    ai_timeout_seconds: float = Field(default=120.0, ge=10, le=600)
+    ai_max_retries: int = Field(default=2, ge=0, le=5)
+    # Spending limits in US dollars, from token counts the API reports and the prices below.
+    # A request that could pass a limit is refused before it is sent.
+    ai_daily_limit_usd: float = Field(default=1.0, ge=0, le=100)
+    ai_monthly_limit_usd: float = Field(default=10.0, ge=0, le=1000)
+    ai_price_input_per_mtok: float = Field(default=4.0, ge=0)    # Claude Opus 5.5 list price, Dec 2026
+    ai_price_output_per_mtok: float = Field(default=20.0, ge=0)
+    # YouTube API Services policy: stored YouTube data (titles, channel names, statistics,
+    # comments) is NOT sent to an outside AI while this is False. Only your own words go: the
+    # topic, group, niche, audience notes and markets you typed. Evidence stays in the app and is
+    # attached to the brief locally. Switch on only after you have checked the policy allows it.
+    ai_share_youtube_data: bool = False
+    # Usage ledger and the pause switch live here (git-ignored, outside the database).
+    ai_state_dir: str = "data/ai"
+
     # ---- Hardware profile: HP Victus 15-fa1xxx -------------------------------
     # i5-13420H (8 cores / 12 threads), 32 GB RAM, RTX 3050 Laptop 6 GB VRAM.
     # See docs/LOCAL_AI_SETUP.md. Nothing here downloads models.

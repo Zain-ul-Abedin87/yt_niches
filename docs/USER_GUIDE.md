@@ -9,14 +9,14 @@ and technology (FuturesTech). Your own channels are never competitors.
 ## Research
 
 - **Overview** (`/`): A quick look at alerts, your channels and recent runs.
-- **Owned Channels** (`/my-channels`): Your own YouTube channels. Add them here so the tool can track them next to your competitors.
-- **Competitor Intelligence** (`/competitors`): Channels you chose to watch. The daily run saves their public numbers so you can see changes over time.
-- **Global Discovery** (`/videos`): Search YouTube for videos on any topic and see which channels show up.
-- **Emerging Channels** (`/emerging`): New channels that your saved searches found. Open one and decide: track it or ignore it.
+- **My Channels** (`/my-channels`): Your own YouTube channels. Add them here so the tool can track them next to your competitors.
+- **Competitors** (`/competitors`): Channels you chose to watch. The daily run saves their public numbers so you can see changes over time.
+- **Video Research** (`/videos`): Search YouTube for videos on any topic and see which channels show up.
+- **Discover Channels** (`/emerging`): New channels that your saved searches found. Open one and decide: track it or ignore it.
 - **Topic Research** (`/topics`): Group searches under one video idea to see which videos and channels already cover it.
 - **Content Opportunities** (`/topics/gaps`): Topics your searches cover and which of your own channels have a stored video on them. Coverage counts your own records only; no demand or opportunity score.
-- **Audience Intelligence** (`/audience`): Questions viewers asked in comments on videos you collected, kept apart by research group, channel and video. No names, no counts.
-- **Research Reports** (`/reports`): Written summaries the tool makes from stored data. Reports older than 30 days are deleted.
+- **Audience Research** (`/audience`): Questions viewers asked in comments on videos you collected, kept apart by research group, channel and video. No names, no counts.
+- **Reports** (`/reports`): Written summaries the tool makes from stored data. Reports older than 30 days are deleted.
 - **Saved Briefs** (`/briefs`): Research briefs Claude saved for you: the report, seven title ideas and the evidence each one rests on. Mark each one reviewed, used or rejected.
 - **Opportunities** (`/opportunities`): Video opportunities you or Claude proposed: the audience problem, the evidence behind it, what competitors and your channels already cover, and the idea. Approve or reject each one.
 - **Research workflow** (`/research-workflow`): Research any phrase or niche without an owned channel: what your searches found automatically, what you recorded by hand, what's missing and what to do next.
@@ -43,7 +43,7 @@ Also: **Keyword evidence** (`/keyword-evidence`): What a named source showed for
 
 ## Common workflows
 
-1. **Watch a competitor:** Suggestions or Emerging Channels, press Add. Tag it on Competitor
+1. **Watch a competitor:** Suggestions or Discover Channels, press Add. Tag it on Competitor
    Intelligence (tags stay inside its group). The daily run records its public numbers.
 2. **Research a video idea without your channel:** Research workflow, type the phrase. It shows
    what your saved searches found, what you recorded and what's missing.

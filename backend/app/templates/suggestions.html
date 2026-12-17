@@ -25,7 +25,7 @@
 {% else %}{{ empty("No channel suggestions.") }}{% endfor %}
 
 <h2>Searches to watch</h2>
-<p class="muted">Add saves the search on Keyword Research: {{ search_defaults.region_code }}, English, videos from the past year, re-run every week by the daily job. Each run costs 100 API units. The channels it finds go to Emerging Channels for you to review.</p>
+<p class="muted">Add saves the search on Keyword Research: {{ search_defaults.region_code }}, English, videos from the past year, re-run every week by the daily job. Each run costs 100 API units. The channels it finds go to Discover Channels for you to review.</p>
 {% for group, items in search_groups %}
 <div class="card"><div class="row"><h3 style="margin:0;flex:1">{{ group }}</h3>
 {% set waiting = items|selectattr('state', 'equalto', 'new')|list %}

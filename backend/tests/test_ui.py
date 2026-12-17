@@ -515,7 +515,7 @@ def test_featured_channels_discovery(tc, fake, session):
     ]
     fake.calls.clear()
     page = tc.post(f"/ui/channels/{ch.id}/featured", follow_redirects=True).text
-    assert "It features 4 channels; 2 are new and now on Emerging Channels as discovered." in page
+    assert "It features 4 channels; 2 are new and now on Discover Channels as discovered." in page
     sections = [p for r, p in fake.calls if r == "channelSections"]
     assert sections == [{"part": "snippet,contentDetails", "channelId": A}]
     # OWN is already stored and observed today, so only the unknown IDs are fetched (one call).

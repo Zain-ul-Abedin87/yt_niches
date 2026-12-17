@@ -59,14 +59,14 @@ desktop (1280 px or wider), and in light and dark (moon/sun button, top right).
 | Page | Loads | 375 | 768 | 1280 | Light | Dark | Notes |
 |---|---|---|---|---|---|---|---|
 | Overview `/` | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | |
-| Owned Channels | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | three cards: Survival Pulse Zone, The Survival Legacy, FuturesTech |
-| Competitor Intelligence | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | none of your three channels listed |
-| Global Discovery `/videos` | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | |
-| Emerging Channels | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | |
+| My Channels | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | three cards: Survival Pulse Zone, The Survival Legacy, FuturesTech |
+| Competitors | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | none of your three channels listed |
+| Video Research `/videos` | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | |
+| Discover Channels | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | |
 | Topic Research | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | |
 | Content Opportunities | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | |
-| Audience Intelligence | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | |
-| Research Reports | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | |
+| Audience Research | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | |
+| Reports | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | |
 | Start here | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | |
 | Suggestions | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | |
 | Research groups | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | |
@@ -84,7 +84,7 @@ inside their own box), text is readable in dark mode, and there's no error in De
 
 ### Research groups stay apart
 
-- ☐ Pick **Technology** in the top bar. Overview, Owned Channels, Competitors, Emerging, Topics,
+- ☐ Pick **Technology** in the top bar. Overview, My Channels, Competitors, Emerging, Topics,
   Trends and Saved Research show FuturesTech and technology channels only. No Survival Pulse Zone,
   The Survival Legacy or firearms competitor anywhere.
 - ☐ Pick **Firearms / Survival**: the reverse. FuturesTech appears nowhere.
@@ -94,14 +94,14 @@ inside their own box), text is readable in dark mode, and there's no error in De
 
 ### Date range (top bar, second row)
 
-- ☐ Shown only on Emerging, Global Discovery, Trends, Saved Research, Research Reports,
+- ☐ Shown only on Emerging, Video Research, Trends, Saved Research, Reports,
   Automation and API Quota.
 - ☐ "Last 7 days" and "Last 30 days" fill the dates and filter the list; a blue line says which dates apply.
 - ☐ Type From after To: a red message says no date filter was applied.
 - ☐ With a date range set, switch research group: the dates (and any other filters) stay.
 - ☐ "Any date" clears it.
 
-### Emerging Channels filters (A6)
+### Discover Channels filters (A6)
 
 - ☐ Open Filters. Subscribers from 1000 to 20000: only channels in that raw range.
 - ☐ "Hidden counts" = include: Demo Hidden Prepper also shows, with "hidden" (never 0).
@@ -118,7 +118,7 @@ inside their own box), text is readable in dark mode, and there's no error in De
 - ☐ Automation: "Run the daily job now" asks for confirmation first (Cancel does nothing).
   **With the demo database and no API key, press Cancel.**
 - ☐ Empty states: Reports, Trends, API Quota and Automation with From = 2099-01-01 each show an
-  empty box with a "Show any date" button; Audience Intelligence (the demo has no comments) shows
+  empty box with a "Show any date" button; Audience Research (the demo has no comments) shows
   an empty box with a next step.
 
 ### Phone layout (375 px)
