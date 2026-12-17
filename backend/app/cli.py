@@ -1272,7 +1272,9 @@ def _relevance_check(settings, *, show_all: bool = False, apply: bool = False) -
     from sqlalchemy import create_engine
     from sqlalchemy.orm import Session as _S
     from .services.dbinfo import database_path
-    from .services.relevance import CATEGORY_NAMES, assess_channels, label_off_topic
+    from collections import defaultdict as _dd
+    from .models import ResearchGroup
+    from .services.relevance import CATEGORY_NAMES, assess_channels, group_vocab, label_off_topic
     path = database_path(settings.resolved_database_url())
     if path is None or not path.exists():
         print("No database file found.", file=sys.stderr)
@@ -1288,6 +1290,21 @@ def _relevance_check(settings, *, show_all: bool = False, apply: bool = False) -
         print(f"Database: {path} ({'read-write, labels only' if apply else 'read-only'})")
         print(f"Discovered/reviewed channels checked: {len(verdicts)}; likely off topic: {len(off)}; "
               f"no stored search hit: {len(nohit)}\n")
+        names = {g.id: g.name for g in s.query(ResearchGroup)}
+        for gid, vocab in sorted(group_vocab(s).items()):
+            print(f"Group {names.get(gid, gid)}: {len(vocab)} niche words from your own uploads, e.g. "
+                  f"{', '.join(sorted(vocab)[:20]) or 'none'}")
+        # A search whose words appear in none of its results is likely misspelled (YouTube corrects it).
+        per_q: dict[str, list[int]] = _dd(lambda: [0, 0])
+        for v in verdicts:
+            for h in v.hits:
+                per_q[h.query_text][0] += 1
+                per_q[h.query_text][1] += bool(h.matched)
+        for q, (n, m) in sorted(per_q.items()):
+            if n >= 3 and m == 0:
+                print(f'Note: search "{q}" brought {n} results and none contain its words. '
+                      "Check its spelling; YouTube may have searched for something else.")
+        print()
         for v in sorted(verdicts, key=lambda v: (not v.off_topic, v.channel.title or "")):
             if not v.hits or (not v.off_topic and not show_all):
                 continue
@@ -1295,7 +1312,9 @@ def _relevance_check(settings, *, show_all: bool = False, apply: bool = False) -
             for h in v.hits[:3]:
                 cat = CATEGORY_NAMES.get(h.category_id or "", h.category_id or "unknown")
                 print(f'    search "{h.query_text}" -> "{(h.video_title or "")[:70]}" | category {cat} | '
-                      f"matched {', '.join(h.matched) or 'none'}" + (f" | {'; '.join(h.reasons)}" if h.reasons else ""))
+                      f"matched {', '.join(h.matched) or 'none'}"
+                      + (f" | shared {', '.join(h.shared[:6])}" if h.shared else "")
+                      + (f" | {'; '.join(h.reasons)}" if h.reasons else ""))
         if apply:
             n = label_off_topic(s, verdicts)
             print(f"\nLabels changed: {n} (only 'likely_off_topic'; channels and history are kept)")

@@ -128,3 +128,58 @@ def test_cli_relevance_check_is_read_only_by_default(tmp_path):
     assert "read-only" in r.stdout and "likely off topic: 0" in r.stdout
     assert db.read_bytes() == before
     assert not list(tmp_path.glob("*.db-wal"))
+
+
+# Cases taken from the owner's real read-only run (titles paraphrased, no stored data copied).
+GUN_VOCAB = {"pistol", "handgun", "ammo", "rifle", "gun", "holster", "survival", "prepper", "carry"}
+GUN_CATS = {"28", "17"}
+
+
+def test_letters_and_digits_split():
+    assert R._words("GLOCK17 vs Glock 19X") == ["glock", "17", "vs", "glock", "19", "x"]
+    h = R.check_hit("glock", "GLOCK17 range test", json.dumps(["pistol", "handgun"]), "28", "", "", GUN_CATS,
+                    GUN_VOCAB)
+    assert h.matched == ["glock"] and h.on_topic
+
+
+def test_gun_channel_in_autos_is_on_topic_through_shared_words():
+    h = R.check_hit("glock", "Glock 19 Gen 6 review", json.dumps(["handgun", "pistol", "ccw"]), "2",
+                    "Firearm Insider", "Gun reviews", GUN_CATS, GUN_VOCAB)
+    assert h.on_topic and h.category_ok is False
+    assert {"handgun", "pistol", "gun"} <= set(h.shared)
+
+
+def test_rap_and_gaming_hits_need_shared_words():
+    rap = R.check_hit("glock", "Key Glock - new single (official audio)", json.dumps(["rap", "memphis"]), "10",
+                      "Rap Music", "", GUN_CATS, GUN_VOCAB)
+    game = R.check_hit("glock", "CS2 Glock skin opening", json.dumps(["cs2", "skins", "case"]), "20",
+                       "Beastwz", "", GUN_CATS, GUN_VOCAB)
+    assert not rap.on_topic and not game.on_topic
+    assert any("rarely fits" in r for r in rap.reasons)
+    # Even a full multi-word match does not rescue Music without shared niche words.
+    song = R.check_hit("glock pistol", "Glock pistol (music video)", None, "10", "", "", GUN_CATS, GUN_VOCAB)
+    assert not song.on_topic
+
+
+def test_one_word_entertainment_hit_without_shared_words_is_off_topic():
+    news = R.check_hit("amazon", "Amazon earnings: what it means", None, "24", "Bloomberg", "Markets",
+                       {"28"}, {"laptop", "phone", "gadget", "review", "unboxing"})
+    assert not news.on_topic
+    assert any("shares 0 word" in r for r in news.reasons)
+
+
+def test_group_vocab_from_own_uploads(session):
+    out = seed(session)
+    for c in out["owned"].values():
+        words = ("Pistol ammo test", "Handgun holster pistol", "Ammo storage prepper") if c.title != "FuturesTech" \
+            else ("Laptop review", "Phone gadget review", "Laptop battery test")
+        for i, t in enumerate(words):
+            session.add(Video(youtube_video_id=f"voc{c.id}{i}", channel_id=c.id, title=t, category_id="28"))
+    session.commit()
+    vocab = R.group_vocab(session)
+    assert any({"pistol", "ammo"} <= v for v in vocab.values())
+    assert any("laptop" in v for v in vocab.values())
+    assert all("test" not in v or len(v) > 0 for v in vocab.values())
+    # Groups stay separate: gun words never appear in the technology group's vocabulary.
+    tech = [v for v in vocab.values() if "laptop" in v][0]
+    assert "pistol" not in tech and "ammo" not in tech

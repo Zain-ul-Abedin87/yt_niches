@@ -43,7 +43,22 @@ STOPWORDS = {
     "2026", "2027", "2028", "ever", "today", "now", "free", "cheap", "worth", "buy", "buying", "should",
 }
 
-_WORD = re.compile(r"[a-z0-9]+(?:'[a-z]+)?")
+# Letters and digits are separate words, so "GLOCK17" and "glock 17" both give "glock".
+_WORD = re.compile(r"[a-z]+(?:'[a-z]+)?|[0-9]+")
+
+# Categories where a bare name match is weak evidence (a rapper called Glock, a game skin, a sketch),
+# unless the group's own channels publish there. Such a hit needs words shared with the owner's uploads.
+STRICT_CATEGORIES = {"10", "20", "23"}  # Music, Gaming, Comedy
+
+# Common words that say nothing about a niche even when they recur in the owner's own titles.
+GENERIC = {
+    "part", "day", "days", "one", "two", "first", "time", "way", "life", "world", "people", "full", "real",
+    "out", "will", "just", "like", "make", "made", "know", "need", "when", "where", "which", "they", "them",
+    "their", "his", "her", "our", "was", "were", "has", "have", "had", "not", "but", "only", "than", "then",
+    "here", "there", "very", "really", "every", "never", "always", "still", "back", "over", "under", "after",
+    "before", "year", "years", "month", "week", "things", "thing", "stuff", "big", "small", "good", "bad",
+    "great", "amazing", "watch", "channel", "subscribe", "shorts", "short", "official", "episode", "live",
+}
 
 
 def _words(text: str | None) -> list[str]:
@@ -87,11 +102,12 @@ class HitCheck:
     category_ok: bool | None  # None: no group category evidence to compare with
     on_topic: bool
     reasons: list[str] = field(default_factory=list)
+    shared: list[str] = field(default_factory=list)  # words also found in the owner's own uploads
 
 
 def check_hit(query_text: str, video_title: str | None, tags_json: str | None, category_id: str | None,
               channel_title: str | None, channel_description: str | None,
-              group_categories: set[str] | None) -> HitCheck:
+              group_categories: set[str] | None, group_vocab: set[str] | None = None) -> HitCheck:
     terms = query_terms(query_text)
     try:
         tags = " ".join(json.loads(tags_json)) if tags_json else ""
@@ -104,18 +120,38 @@ def check_hit(query_text: str, video_title: str | None, tags_json: str | None, c
     cat_ok: bool | None = None
     if group_categories and category_id:
         cat_ok = category_id in group_categories
+    shared: list[str] = sorted((have & group_vocab) - set(terms)) if group_vocab else []
+    vocab_ok: bool | None = (len(shared) >= 2) if group_vocab else None
+    strict = category_id in STRICT_CATEGORIES and cat_ok is not True
+    full = len(terms) >= 2 and len(matched) == len(terms)
     reasons = []
     if not words_ok:
         reasons.append(f"title, tags and channel text contain {len(matched)} of the search words "
                        f"{terms} (needs {needed_matches(len(terms))})")
-    if cat_ok is False:
-        names = ", ".join(sorted(CATEGORY_NAMES.get(c, c) for c in group_categories or ()))
-        reasons.append(f"YouTube category {CATEGORY_NAMES.get(category_id, category_id)} is not one your "
-                       f"own channels in this group publish in ({names})")
-    # A full match of two or more words outweighs an unusual category. A one-word search ("survival")
-    # matches too much (wildlife, economy news) to outweigh it, so there the category decides.
-    on_topic = words_ok and (cat_ok is not False or (len(terms) >= 2 and len(matched) == len(terms)))
-    return HitCheck(query_text, "", video_title or "", terms, matched, category_id, cat_ok, on_topic, reasons)
+    if strict:
+        # Music, Gaming or Comedy outside the group's own categories: only shared niche words count.
+        support = vocab_ok is True or (vocab_ok is None and cat_ok is None)
+    elif cat_ok is False:
+        # A category the owner doesn't publish in: words shared with the owner's own uploads, or a full
+        # match of a multi-word search, still show the topic (gun channels often file under Autos or
+        # Entertainment). A one-word search ("survival") matches too much to stand alone.
+        support = vocab_ok is True or full
+    else:
+        support = True
+    if not support:
+        cat_name = CATEGORY_NAMES.get(category_id, category_id)
+        if strict:
+            reasons.append(f"YouTube category {cat_name} rarely fits this group")
+        elif cat_ok is False:
+            names = ", ".join(sorted(CATEGORY_NAMES.get(c, c) for c in group_categories or ()))
+            reasons.append(f"YouTube category {cat_name} is not one your own channels in this group "
+                           f"publish in ({names})")
+        if vocab_ok is False:
+            reasons.append(f"shares {len(shared)} word(s) with your own uploads in this group"
+                           + (f" ({', '.join(shared)})" if shared else "") + " (needs 2)")
+    on_topic = words_ok and support
+    return HitCheck(query_text, "", video_title or "", terms, matched, category_id, cat_ok, on_topic, reasons,
+                    shared)
 
 
 def group_categories(session: Session) -> dict[int, set[str]]:
@@ -138,6 +174,42 @@ def group_categories(session: Session) -> dict[int, set[str]]:
         total = sum(cnt.values())
         res[gid] = {c for c, n in cnt.items() if n / total >= 0.05}
     return res
+
+
+def _owned_by_group(session: Session) -> dict[int, set[int]]:
+    rows = session.execute(select(ChannelGroupLink.group_id, ChannelGroupLink.channel_id)
+                           .join(Channel, Channel.id == ChannelGroupLink.channel_id)
+                           .where(Channel.is_owned.is_(True))).all()
+    by_ch: dict[int, set[int]] = defaultdict(set)
+    for gid, cid in rows:
+        by_ch[cid].add(gid)
+    return by_ch
+
+
+def group_vocab(session: Session) -> dict[int, set[str]]:
+    """Per research group: words that recur in the titles and tags of the owner's own stored uploads.
+
+    A word counts when it appears in at least 2 different uploads (1 when the group has fewer than 5),
+    is 3+ letters, and is not a filler or generic word. Raw text YouTube returned; nothing is inferred."""
+    by_ch = _owned_by_group(session)
+    docs: dict[int, list[set[str]]] = defaultdict(list)
+    if by_ch:
+        for cid, title, tags_json in session.execute(
+                select(Video.channel_id, Video.title, Video.tags).where(Video.channel_id.in_(list(by_ch)))):
+            try:
+                tags = " ".join(json.loads(tags_json)) if tags_json else ""
+            except (ValueError, TypeError):
+                tags = ""
+            words = {_stem(w) for w in _words(f"{title or ''} {tags}")
+                     if len(w) >= 3 and not w.isdigit() and w not in STOPWORDS and w not in GENERIC}
+            for gid in by_ch[cid]:
+                docs[gid].append(words)
+    out: dict[int, set[str]] = {}
+    for gid, sets in docs.items():
+        need = 2 if len(sets) >= 5 else 1
+        cnt = Counter(w for ws in sets for w in ws)
+        out[gid] = {w for w, n in cnt.items() if n >= need}
+    return out
 
 
 @dataclass
@@ -165,6 +237,7 @@ def assess_channels(session: Session, channel_ids: list[int] | None = None) -> l
     if not chans:
         return []
     gcats = group_categories(session)
+    gvocab = group_vocab(session)
     rows = session.execute(
         select(DiscoveryHit, DiscoveryQuery.query_text, DiscoveryQuery.group_id)
         .join(DiscoveryQuery, DiscoveryQuery.id == DiscoveryHit.query_id)
@@ -181,7 +254,8 @@ def assess_channels(session: Session, channel_ids: list[int] | None = None) -> l
         ch = chans[hit.youtube_channel_id]
         v = vids.get(hit.youtube_video_id)
         hc = check_hit(qtext, v.title if v else hit.video_title, v.tags if v else None,
-                       v.category_id if v else None, ch.title, ch.description, gcats.get(gid) if gid else None)
+                       v.category_id if v else None, ch.title, ch.description, gcats.get(gid) if gid else None,
+                       gvocab.get(gid) if gid else None)
         hc.video_id = hit.youtube_video_id
         per[hit.youtube_channel_id].append(hc)
     return [ChannelVerdict(chans[cid], per.get(cid, [])) for cid in chans]
