@@ -26,7 +26,7 @@ None of that is re-counted for this release. The new commit needs its own `valid
 | Core feature completion (built) | **80%** | Section 2: 14 built + 4 partial (half) of 20 features |
 | Advanced filter completion | **75%** | Section 3: 10 done + 4 partial (half) of 16 filters |
 | Live API validation on your data | **25%** | 5 of 20 features seen working on your PC (055fc2a) |
-| Actual browser E2E validation | **0%** | Suite written; it hasn't run in a real browser yet |
+| Actual browser E2E validation | **110 of 115 checks on dcbeb90** | First real Chromium run on your PC, 17 Dec 16:49 PKT, demo database. The 5 failures were the suite's own bugs (see below); the fixed suite needs one more run before this counts as passed |
 | Multi-user readiness | **0%** | Single owner. Only a password-protected, look-only demo exists |
 | External approval blockers | **7 open** | Section 7 |
 
@@ -129,6 +129,15 @@ step 4).
 - Claude stays off until three things are all true: `YTI_AI_ASSISTANT_ENABLED=true`, `YTI_AI_PROVIDER=anthropic`
   and a key in `.env`. There are $1/day and $10/month caps, checked before sending.
 - No new paid provider was added. There were no benchmark calls and no vidIQ spend.
+
+## 5b. First real browser run (your PC, dcbeb90, 17 Dec 16:49 PKT)
+
+110 passed, 5 failed, in Chromium 160 on Windows, on a new demo database; no request left the computer.
+
+- **Research groups, /competitors (2 failures):** the suite picked a group and opened the next page at once, which cut off the group choice before the app saved it. The app itself was checked over HTTP with each group saved: technology shows only Demo Gadget Desk; firearms-survival shows only the firearms channels. The suite now waits for the choice to be saved and checks it.
+- **AI assistant briefs (3 failures):** the suite's selector `select[name=group]` matched the page-wide group picker in the top bar, which reloads the page when changed. It now picks the assistant form's own field inside the page content.
+
+Neither is an app bug, but that is only shown once the fixed suite passes on your PC.
 
 ## 6. Your PC: start, check, browser E2E
 

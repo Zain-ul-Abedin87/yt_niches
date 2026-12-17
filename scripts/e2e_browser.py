@@ -310,6 +310,22 @@ def _dupes_are_same_row(page) -> bool:
     return len(rows) == len(set(rows))
 
 
+# The page-wide group picker (#group-select) also has name="group" and submits itself on change,
+# so the assistant's own form field is picked inside #content only.
+ASSISTANT_GROUP = "#content select[name=group]"
+
+
+def pick_group(page, slug):
+    """Choose a research group in the page-wide picker and wait for its form post and redirect to finish.
+    Without the wait, the next page.goto can cut the post off before the choice is saved."""
+    with page.expect_navigation():
+        page.select_option("#group-select", slug)
+    page.wait_for_load_state()
+    picked = page.eval_on_selector("#group-select", "s => s.value")
+    if picked != slug:
+        raise RuntimeError(f"group picker shows {picked!r} after choosing {slug!r}")
+
+
 def check_groups(run, browser, db):
     ctx = browser.new_context(viewport={"width": 1280, "height": 900})
     page = ctx.new_page()
@@ -321,8 +337,7 @@ def check_groups(run, browser, db):
     only_gun, only_tech = gun - tech, tech - gun
     for slug, other in (("technology", only_gun), ("firearms-survival", only_tech)):
         page.goto(run.base + "/competitors")
-        page.select_option("#group-select", slug)
-        page.wait_for_load_state()
+        pick_group(page, slug)
         for href in ("/competitors", "/emerging", "/topics", "/reports"):
             page.goto(run.base + href)
             text = page.inner_text("#content")
@@ -332,8 +347,7 @@ def check_groups(run, browser, db):
                        not leaked and not probs, ("leaked: " + ", ".join(leaked[:3])) if leaked else "; ".join(probs),
                        run.shot(page, f"group_{slug}_{href}"))
     page.goto(run.base + "/competitors")
-    page.select_option("#group-select", "all")
-    page.wait_for_load_state()
+    pick_group(page, "all")
     ctx.close()
 
 
@@ -348,7 +362,7 @@ def check_assistant(run, browser):
     for group in ("firearms-survival", "technology"):
         try:
             page.goto(run.base + "/assistant")
-            page.select_option("select[name=group]", group)
+            page.select_option(ASSISTANT_GROUP, group)
             opts = page.eval_on_selector_all(
                 f"select[name=topic] optgroup", "gs => gs.map(g => [g.label, [...g.querySelectorAll('option')].map(o => o.value)])")
             label = {"firearms-survival": "Firearms", "technology": "Technology"}[group]
@@ -373,7 +387,7 @@ def check_assistant(run, browser):
             run.record("AI assistant", f"rules brief for {group}", False, str(exc).splitlines()[0])
     try:
         page.goto(run.base + "/assistant")
-        page.select_option("select[name=group]", "technology")
+        page.select_option(ASSISTANT_GROUP, "technology")
         opts = page.eval_on_selector_all(
             "select[name=topic] optgroup", "gs => gs.map(g => [g.label, [...g.querySelectorAll('option')].map(o => o.value)])")
         gun_topic = next((o[0] for lab, o in opts if lab.startswith("Firearms") and o), None)

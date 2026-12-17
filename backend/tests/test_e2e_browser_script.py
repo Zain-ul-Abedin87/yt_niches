@@ -86,3 +86,15 @@ def test_every_menu_page_is_in_the_suite():
     assert "check_pages(run, browser, NAV)" in src
     assert len(ui.NAV) >= 25
     assert mod.WIDTHS == {"desktop": 1280, "phone": 375}
+
+
+def test_group_picks_wait_and_never_hit_the_page_wide_picker():
+    """First real browser run (owner's PC, dcbeb90): a bare select[name=group] matched the page-wide
+    picker, whose change submits a form; and a goto right after picking a group cut that post off."""
+    import re as _re
+    src = SCRIPT.read_text(encoding="utf-8")
+    assert not _re.search(r'select_option\(\s*"select\[name=group\]"', src)
+    assert 'ASSISTANT_GROUP = "#content select[name=group]"' in src
+    body = src.split("def pick_group", 1)[1].split("\ndef ", 1)[0]
+    assert "expect_navigation" in body
+    assert src.count('select_option("#group-select"') == 1  # only inside pick_group
