@@ -1,5 +1,7 @@
 # Master execution tracker
 
+Requirement-by-requirement status, with file, commit and evidence for each: `docs/TRACEABILITY_MATRIX.md` (17 Dec review, section 6).
+
 Source: `docs/MASTER_EXECUTION_PROMPT_2026-12-16.md` (your 16 Dec prompt, saved word for word).
 Branch `claude/phase-a`. Updated after each milestone. The capability matrix in `REQUIREMENTS_MATRIX.md`
 and the owner steps in `REMAINING_WORK_PLAN.md` are kept; this file is the requirement inventory.
@@ -72,7 +74,7 @@ Every row below counts once. No weights, no estimates.
 | 44 | Audience questions no upload of yours answers yet (P5) | `/audience?unmatched=1`, MCP `list_unmatched_audience_questions`; word match only, labelled so | BUILT | your look on real comments |
 | 45 | Provider-independent connector boundary for Trends and Keyword Planner (external connectors section) | `services/connectors.py`: validation, source labels, refusal of "YouTube search volume" labels; both connectors off, no endpoint calls | BUILT | access from Google, then a real connector |
 | 46 | Briefs never promise views, virality or income; all 10 report headings checked (P7, section 7) | save refuses promise sentences; missing headings listed on the brief | BUILT | — |
-| 47 | Outside testers through ngrok without owner rights (17 Dec release prompt, section 8) | tester mode: password (12+ characters), look-only, admin pages and API closed, own privacy acceptance, no database path shown, lockout after 10 wrong passwords; off unless `.env` turns it on; `docs/TESTER_ACCESS.md` | BUILT | not yet tried through a real tunnel; needs your approval to open one |
+| 47 | Outside testers through ngrok without owner rights (17 Dec release prompt, section 8) | tester mode: password (12+ characters), look-only, admin pages and API closed, own privacy acceptance, no database path shown, lockout after 10 wrong passwords; refuses to switch on while the dashboard uses your own `data/yti.db` (a separate tester database is needed); off unless `.env` turns it on; `docs/TESTER_ACCESS.md` | BUILT | not yet tried through a real tunnel; needs your approval to open one |
 | 48 | Database safety in validation (17 Dec release prompt, section 4) | `validate.py`: SHA-256 of the database (+ -wal, -journal) before and after the read-only stages, read-only legacy niche check, 30-day rule preview on a throwaway copy, backup clean-up preview from file names only | VERIFIED on your PC | 055fc2a, 17 Dec 13:50: SHA-256 same before and after, legacy check read 4 niches from a copy, 30-day preview found nothing expired, backup preview: 0 to delete, 8 to clean |
 | 49 | Dashboard menu with exactly 15 sections (17 Dec platform prompt) | Overview, My Channels, Competitors, Discover Channels, Video Research, Keyword Research, Topic Research, Audience Research, Content Opportunities, AI Research Assistant, Video Ideas, Saved Research, Reports, Automation, Settings; every other page under "More tools"; page titles renamed to match | BUILT | your look in a browser |
 | 50 | Onboarding path: channel, proof it's yours, niche, audience and markets, competitors, research, recommendations | 7 steps on Start here, each read from stored data and linked to its page; Google sign-in stays optional and off | BUILT | your look in a browser |

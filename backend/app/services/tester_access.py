@@ -18,6 +18,7 @@ import binascii
 import secrets
 import threading
 import time
+from pathlib import Path
 
 MIN_PASSWORD = 12
 REALM = 'Basic realm="yt_niches test copy", charset="UTF-8"'
@@ -43,8 +44,23 @@ def tester_hosts(settings) -> set[str]:
     return {h.strip().lower() for h in (settings.tester_hosts or "").split(",") if h.strip()}
 
 
+def personal_database(settings) -> bool:
+    """True when the dashboard runs on the owner's own database (the default data/yti.db). Testers are never
+    shown it; tester access needs a separate database file (docs/TESTER_ACCESS.md)."""
+    import os
+    from ..config import REPO_ROOT, Settings
+    prefix = "sqlite:///"
+    url, default = settings.database_url, Settings.model_fields["database_url"].default
+    if not url.startswith(prefix) or url[len(prefix):] in ("", ":memory:"):
+        return False
+    raw = Path(url[len(prefix):])
+    mine = raw if raw.is_absolute() else REPO_ROOT / raw
+    personal = REPO_ROOT / default[len(prefix):]
+    return os.path.normcase(os.path.abspath(mine)) == os.path.normcase(os.path.abspath(personal))
+
+
 def enabled(settings) -> bool:
-    return len(settings.tester_password or "") >= MIN_PASSWORD
+    return len(settings.tester_password or "") >= MIN_PASSWORD and not personal_database(settings)
 
 
 def forwarded(headers) -> bool:

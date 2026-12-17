@@ -164,3 +164,18 @@ def test_tester_password_is_never_in_pages_or_settings_repr(session, client, mon
     assert PW not in repr(get_settings())
     tc = _client(client, monkeypatch, "testserver")
     assert PW not in tc.get("/settings").text
+
+
+def test_tester_access_stays_off_on_the_owners_own_database(session, client, monkeypatch, tester_env):
+    """17 Dec review, section 2: the owner's personal database is never shown to outside testers."""
+    from backend.app.services import tester_access as T
+    monkeypatch.setenv("YTI_DATABASE_URL", "sqlite:///data/yti.db")
+    get_settings.cache_clear()
+    s = get_settings()
+    assert T.personal_database(s) and not T.enabled(s)
+    assert T.classify(TUNNEL, {}, s, {"127.0.0.1"}) == "off"
+    monkeypatch.setenv("YTI_DATABASE_URL", "sqlite:///data/tester.db")
+    get_settings.cache_clear()
+    s2 = get_settings()
+    assert not T.personal_database(s2) and T.enabled(s2)
+    get_settings.cache_clear()

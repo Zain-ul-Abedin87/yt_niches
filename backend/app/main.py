@@ -83,8 +83,12 @@ def create_app(run_migrations: bool = True) -> FastAPI:
         if kind == "unknown_host":
             return PlainTextResponse("Host not allowed. See YTI_ALLOWED_HOSTS.", status_code=400)
         if kind == "off":
-            return HTMLResponse(T.page("Not available", "Testing from outside this computer is off. "
-                                       "The owner can switch it on; see docs/TESTER_ACCESS.md."), status_code=403)
+            why = ("Testing from outside this computer is off: this dashboard runs on the owner's own database, "
+                   "which is never shown to testers. The owner can start a separate copy; see "
+                   "docs/TESTER_ACCESS.md." if T.personal_database(settings) and settings.tester_password else
+                   "Testing from outside this computer is off. The owner can switch it on; see "
+                   "docs/TESTER_ACCESS.md.")
+            return HTMLResponse(T.page("Not available", why), status_code=403)
         request.state.tester = kind == "tester"
         if kind == "tester":
             key = T.client_key(request)

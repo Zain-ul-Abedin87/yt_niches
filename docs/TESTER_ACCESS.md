@@ -19,8 +19,10 @@ A request that reaches the app through a proxy (ngrok adds `X-Forwarded-For`) is
 even if the proxy rewrites the host name to `localhost`.
 
 ## What testers do see
-Everything you have researched: your competitors, saved searches, briefs, opportunities and reports for
-both groups. If you don't want that, show them a copy instead (below).
+Only the database the second dashboard runs on. Tester access refuses to switch on while the dashboard uses
+your own database (`data/yti.db`): testers get "Testing from outside this computer is off". It works only on a
+separate file, started as below. That file is what they see, so put in it only research you're happy to show.
+This is a read-only demo of one owner's research for user testing. It is not a multi-user platform.
 
 ## Turn it on (your PC, PowerShell, when you decide)
 1. Pick a password of 12+ characters. Add to `.env` (don't replace the file, add two lines):
@@ -29,17 +31,23 @@ both groups. If you don't want that, show them a copy instead (below).
    YTI_TESTER_HOSTS=your-name.ngrok-free.app
    ```
    `YTI_TESTER_HOSTS` is the host name ngrok shows you (without `https://`).
-2. Start the dashboard as usual: `.\.venv\Scripts\python.exe -m backend.app.cli serve`
-3. In a second window: `ngrok http 8000`
+2. Start the separate tester dashboard (next section), not your usual one.
+3. In a second window: `ngrok http 8001`
 4. Send testers the https address and the password, in separate messages.
 5. When testing ends: stop ngrok (Ctrl+C) and remove the two lines from `.env`.
 
 Without the password line, the tunnel address only gets "Testing from outside this computer is off."
 
-## Showing a copy instead of your real data
-Make a backup (`backup`), copy that file to e.g. `data\tester.db`, and start a second dashboard on another
-port with `YTI_DATABASE_URL=sqlite:///data/tester.db` set in that PowerShell window only
-(`$env:YTI_DATABASE_URL="sqlite:///data/tester.db"`), run `.\.venv\Scripts\python.exe -m backend.app.cli serve --port 8001`, then `ngrok http 8001`.
+## Starting the separate tester dashboard (needed)
+Use a new, empty database, not a copy of `data\yti.db`: a copy still holds your personal research. In a new
+PowerShell window (the setting lasts only for that window):
+```
+$env:YTI_DATABASE_URL="sqlite:///data/tester.db"
+.\.venv\Scripts\python.exe -m backend.app.cli init-db
+.\.venv\Scripts\python.exe -m backend.app.cli serve --port 8001
+```
+Add to it only what you're happy to show (a saved search or two run there costs quota as usual). Your usual
+dashboard on port 8000 keeps using `data\yti.db` and is never reachable through the tunnel's tester mode.
 
 ## Checked by
 `backend/tests/test_tester_access.py` (mocked; uses the Host header ngrok sends). Not yet tried through a
