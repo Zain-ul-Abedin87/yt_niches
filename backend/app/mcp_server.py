@@ -15,6 +15,7 @@ Run:  python -m backend.app.cli mcp     (stdio transport; see docs/MCP_SETUP.md)
 from __future__ import annotations
 
 import functools
+import inspect
 import json
 import time
 from collections import deque
@@ -48,8 +49,10 @@ INSTRUCTIONS = (
 server = MCPServer(name="yt-intelligence", instructions=INSTRUCTIONS, version="0.2.0")
 
 
-# Every answer is measured; one over MAX_RESPONSE_BYTES is refused with a plain message asking for a
-# smaller page, so a single call can't fill the client's context. 120 KB is roughly 30-40K tokens.
+# Every answer is measured against a byte budget: YTI_MCP_MAX_RESPONSE_BYTES (32 KB by default, roughly 8-11K
+# tokens), or a per-tool figure from YTI_MCP_TOOL_BYTE_LIMITS, never above the hard cap MAX_RESPONSE_BYTES
+# (120 KB, roughly 30-40K tokens). A paged answer that is too big is cut to the items that fit, with
+# paging.next_offset pointing at the rest; any other answer that is too big is refused with a plain message.
 MAX_RESPONSE_BYTES = 120_000
 RESPONSE_LOG: deque = deque(maxlen=500)  # (tool, bytes, milliseconds) of recent calls in this process
 
@@ -71,22 +74,86 @@ def size_report() -> dict:
                 "avg_ms": round(v["total_ms"] / v["calls"], 1)} for k, v in sorted(out.items())}
 
 
+def byte_limit(name: str) -> int:
+    s = get_settings()
+    want = s.mcp_tool_byte_limits.get(name, s.mcp_max_response_bytes)
+    return min(max(4_000, int(want)), MAX_RESPONSE_BYTES)
+
+
+def _pick_fields(result: dict, fields: str) -> dict:
+    wanted = [f.strip() for f in fields.split(",") if f.strip()]
+    items = result.get("items") or []
+    have = sorted({k for it in items if isinstance(it, dict) for k in it})
+    unknown = [f for f in wanted if items and f not in have]
+    if unknown:
+        raise ToolError(f"Unknown field(s) {', '.join(unknown)}. Fields here: {', '.join(have)}.")
+    result = dict(result)
+    result["items"] = [{k: it[k] for k in wanted if k in it} if isinstance(it, dict) else it for it in items]
+    result["paging"] = {**result["paging"], "fields": wanted}
+    return result
+
+
+def _cut_to_fit(result: dict, limit: int) -> dict | None:
+    """The longest leading run of items that keeps the answer under `limit` bytes, or None if not one item fits."""
+    items, paging = result["items"], result["paging"]
+
+    def build(k):
+        r = dict(result)
+        r["items"] = items[:k]
+        off, total = paging.get("offset", 0), paging.get("total", len(items))
+        r["paging"] = {**paging, "returned": k, "cut_to_fit": True,
+                       "next_offset": off + k if off + k < total else None}
+        r["limitations"] = list(result.get("limitations", [])) + [
+            f"Cut to {k} of {len(items)} items to stay under {limit:,} bytes; ask again with offset="
+            f"{off + k}, a smaller limit or fields=... for the rest."]
+        return r
+    lo, hi, best = 1, len(items) - 1, None
+    while lo <= hi:
+        mid = (lo + hi) // 2
+        r = build(mid)
+        if response_bytes(r) <= limit:
+            best, lo = r, mid + 1
+        else:
+            hi = mid - 1
+    return best
+
+
 def tool(fn):
     """Register a tool; anticipated errors (bad input, not found, writes off) reach Claude as readable
-    ToolErrors instead of the SDK's generic 'Error executing tool'. Answers are size-checked."""
+    ToolErrors instead of the SDK's generic 'Error executing tool'. Answers are size-checked. Paged tools
+    (those with an offset) also take `fields`, a comma-separated list of item fields to keep."""
+    sig = inspect.signature(fn, eval_str=True)
+    paged = "offset" in sig.parameters
+
     @functools.wraps(fn)
     def wrapper(*args, **kwargs):
+        fields = kwargs.pop("fields", None) if paged else None
         started = time.perf_counter()
         try:
             result = fn(*args, **kwargs)
         except (ValueError, LookupError, PermissionError, MissingApiKey, JobAlreadyRunning) as exc:
             raise ToolError(str(exc)) from exc
+        envelope = isinstance(result, dict) and isinstance(result.get("items"), list) and "paging" in result
+        if fields and envelope:
+            result = _pick_fields(result, fields)
+        limit = byte_limit(fn.__name__)
         size = response_bytes(result)
+        if size > limit and envelope and len(result["items"]) > 1:
+            cut = _cut_to_fit(result, limit)
+            if cut is not None:
+                result, size = cut, response_bytes(cut)
         RESPONSE_LOG.append((fn.__name__, size, (time.perf_counter() - started) * 1000))
-        if size > MAX_RESPONSE_BYTES:
-            raise ToolError(f"The answer would be {size:,} bytes, over the {MAX_RESPONSE_BYTES:,}-byte limit. "
+        if size > limit:
+            raise ToolError(f"The answer would be {size:,} bytes, over the {limit:,}-byte limit. "
+                            "Ask again with a smaller limit, an offset, fields=..., or a narrower filter."
+                            if paged else
+                            f"The answer would be {size:,} bytes, over the {limit:,}-byte limit. "
                             "Ask again with a smaller limit, an offset, or a narrower filter.")
         return result
+    if paged:
+        extra = inspect.Parameter("fields", inspect.Parameter.KEYWORD_ONLY, default=None, annotation=str | None)
+        params = [p for p in sig.parameters.values() if p.kind != inspect.Parameter.VAR_KEYWORD] + [extra]
+        wrapper.__signature__ = sig.replace(parameters=params)
     return server.tool()(wrapper)
 
 
@@ -141,7 +208,8 @@ def _video_dict(session, v: Video) -> dict:
             "views_collected_at": _iso(s.collected_at) if s else None}
 
 
-MAX_PAGE = 200
+MAX_PAGE = 100
+DEFAULT_PAGE = 20
 BASE_LIMITATIONS = (
     "Raw YouTube Data API values with their collection time; no growth, RPM, engagement or ranking is calculated.",
     "Stored YouTube data is kept for at most 30 days.",
@@ -172,7 +240,7 @@ def _envelope(grp, items: list, total: int, limit: int, offset: int, sources: li
 
 
 def _page(limit: int, offset: int) -> tuple[int, int]:
-    return max(1, min(int(limit or 50), MAX_PAGE)), max(0, int(offset or 0))
+    return max(1, min(int(limit or DEFAULT_PAGE), MAX_PAGE)), max(0, int(offset or 0))
 
 
 def _groups_of(links) -> list[dict]:
@@ -202,7 +270,7 @@ def list_research_groups() -> dict:
 
 @tool
 def list_tracked_channels(classification: str | None = None, group: str | None = "all",
-                          limit: int = 50, offset: int = 0) -> dict:
+                          limit: int = 20, offset: int = 0) -> dict:
     """List stored channels (owned, competitors, references, discovered) with their latest raw observation
     and their research groups. group: a research group slug (see list_research_groups) to list only channels
     the owner linked to it, or 'all'. classification: optional filter, e.g. owned, direct_competitor,
@@ -303,7 +371,7 @@ def get_channel_observations(channel: str) -> list[dict]:
 @tool
 def list_emerging_channels(niche: str | None = None, status: str | None = None, group: str | None = "all",
                            label: str | None = None, method: str | None = None, region: str | None = None,
-                           limit: int = 50, offset: int = 0, language: str | None = None,
+                           limit: int = 20, offset: int = 0, language: str | None = None,
                            created_on_or_after: str | None = None, created_on_or_before: str | None = None,
                            subscribers_min: int | None = None, subscribers_max: int | None = None,
                            videos_min: int | None = None, videos_max: int | None = None,
@@ -452,7 +520,7 @@ def search_public_videos(text: str, limit: int = 50) -> list[dict]:
 
 
 @tool
-def get_saved_research_topics(group: str | None = "all", limit: int = 50, offset: int = 0) -> dict:
+def get_saved_research_topics(group: str | None = "all", limit: int = 20, offset: int = 0) -> dict:
     """Saved topics with their search, research group, and the notes on each (kind: fact, observation,
     hypothesis, ...). group: a research group slug or 'all'."""
     from .services.research import notes_for
