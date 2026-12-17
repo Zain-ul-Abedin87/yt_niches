@@ -82,7 +82,16 @@ Usage on the page comes from the ledger: cost, calls, reused answers and tokens 
 
 Step 1 is free: Anthropic's Models API is asked whether each configured model exists for the key. Step 2 makes
 one paid brief through the app's own path, only with `--paid`, and refuses to start if the largest possible
-cost is over `--max-usd` (at most $0.25, the owner's cap). Not run: it needs the owner's key and yes.
+cost is over `--max-usd` (at most $0.25, the owner's cap).
+
+Result on the owner's PC, 17 Dec 2026 18:38 PKT, commit 4e3fdab, approved by the owner ("Approve $0.25 test"),
+Claude enabled only in that PowerShell window (his .env unchanged):
+
+- Step 1: claude-haiku-5-5, claude-sonnet-5-5 and claude-opus-5-5 all available for his key.
+- Step 2: one brief on Sonnet 5.5, input 918 tokens, output 1222 tokens (under the 2500 cap, not cut off),
+  7 titles, cost $0.014056 by the app's price table (918 x $2 + 1222 x $10 per million), worst-case hold $0.0268.
+- Not yet checked: the same figure on the Anthropic Console usage page (the owner's step). One brief on a
+  made-up topic is a working-path check, not a quality benchmark; Haiku vs Sonnet quality is still untested.
 
 ## 3. Bounded context
 
