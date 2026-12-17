@@ -13,6 +13,11 @@ import sys
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
+# A plain grey 16:9 picture stored inline, so demo thumbnails show in the browser without any request
+# leaving the computer (the browser suite's privacy check counts outside requests).
+DEMO_THUMBNAIL = ("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='320' height='180'%3E"
+                  "%3Crect width='320' height='180' fill='%23888'/%3E%3C/svg%3E")
+
 
 def _fake_id(n: int) -> str:
     return "UCdemo" + str(n).rjust(16, "0")
@@ -111,7 +116,8 @@ def seed(session, now: datetime | None = None) -> dict:
              (tech_rivals[0], "Budget drone review night flight test"), (emerging[2], "Budget drone night flight test")]
     for i, (ch, title) in enumerate(topic):
         v = Video(youtube_video_id=f"demotopic{i:03d}", channel_id=ch.id, title=title,
-                  published_at=now - timedelta(days=i + 1, hours=2), duration_seconds=480 + 30 * i)
+                  published_at=now - timedelta(days=i + 1, hours=2), duration_seconds=480 + 30 * i,
+                  thumbnail_url=DEMO_THUMBNAIL)
         session.add(v)
         session.flush()
         session.add(VideoSnapshot(video_id=v.id, collected_at=now, view_count=1500 * (i + 2), like_count=40,

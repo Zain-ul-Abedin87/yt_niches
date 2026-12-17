@@ -444,6 +444,8 @@ BUTTON_CONTRAST_JS = """() => {
   const out = [];
   for (const el of document.querySelectorAll(".btn.primary, button.primary")) {
     if (!el.offsetParent) continue;                       // hidden (closed menu, other tab)
+    const shut = el.closest("details:not([open])");      // inside a folded <details> section: not on screen
+    if (shut && !el.closest("summary")) continue;
     const s = getComputedStyle(el), fg = rgb(s.color), bg = rgb(s.backgroundColor);
     const text = (el.innerText || "").trim();
     const icon = el.querySelector("svg.i");

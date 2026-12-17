@@ -2,6 +2,9 @@ from __future__ import annotations
 
 import os
 
+# Tests never read the owner's .env: an AI switch or budget there changed what /assistant showed
+# (two failures on his Windows PC, 17 Dec). Must be set before backend.app.config is imported.
+os.environ["YTI_ENV_FILE"] = ""
 os.environ.setdefault("YTI_YOUTUBE_API_KEY", "test-key")
 os.environ["YTI_DATABASE_URL"] = "sqlite:///:memory:"
 os.environ.setdefault("YTI_REQUIRE_PRIVACY_ACCEPTANCE", "false")  # tested explicitly in test_privacy.py

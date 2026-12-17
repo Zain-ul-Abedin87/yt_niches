@@ -1,6 +1,7 @@
 """Environment-based configuration. Secrets come from env vars / .env only."""
 from __future__ import annotations
 
+import os
 from functools import lru_cache
 from pathlib import Path
 
@@ -10,9 +11,18 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
+def _env_file() -> Path | None:
+    """The .env file to read. YTI_ENV_FILE picks another file; set it to an empty value to read none.
+    The test suite sets it empty so the owner's own .env (AI switches, budgets) can't change what a test sees."""
+    override = os.environ.get("YTI_ENV_FILE")
+    if override is None:
+        return REPO_ROOT / ".env"
+    return Path(override) if override.strip() else None
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
-        env_prefix="YTI_", env_file=REPO_ROOT / ".env", extra="ignore"
+        env_prefix="YTI_", env_file=_env_file(), extra="ignore"
     )
 
     youtube_api_key: str = Field(default="", repr=False)

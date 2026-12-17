@@ -258,13 +258,15 @@ def locked(settings: Settings, wait: float = 10.0):
         try:
             fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
             break
-        except FileExistsError:
+        except (FileExistsError, PermissionError):
+            # Windows raises PermissionError (Errno 13) instead of FileExistsError while another thread is
+            # creating or deleting the same lock file, so both mean "someone else holds it, wait".
             try:
                 if time.time() - lock.stat().st_mtime > 30:
                     lock.unlink(missing_ok=True)
                     continue
-            except FileNotFoundError:
-                continue
+            except (FileNotFoundError, PermissionError):
+                pass
             if time.monotonic() > deadline:
                 raise Busy("The AI usage files are busy. Try again in a moment. Nothing was sent.")
             time.sleep(0.05)
