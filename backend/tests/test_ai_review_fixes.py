@@ -181,15 +181,13 @@ def test_waiter_gives_up_cleanly_when_the_other_request_fails(tmp_path, sdk, mon
     assert AI._wait_for_cache(s, key, NOW) is None
 
 
-# ---- finding 7: fallback inside the reserved worst case --------------------------------------
-def test_worst_case_covers_a_billed_decline_plus_the_fallback_attempt():
-    sonnet = F.cost("claude-sonnet-5-5", 3000, 6000)
-    ceiling = F._cost_at(F.FALLBACK_CEILING, 3000, 6000)
-    assert F.worst_case("claude-sonnet-5-5", 3000, 6000) == pytest.approx(sonnet + ceiling)
-    assert F.worst_case("claude-opus-5-5", 3000, 6000) == pytest.approx(F.cost("claude-opus-5-5", 3000, 6000)
-                                                                       + ceiling)
-    # Haiku 5.5 has no server-side fallback: one attempt only
-    assert F.worst_case("claude-haiku-5-5", 3000, 6000) == pytest.approx(F.cost("claude-haiku-5-5", 3000, 6000))
+# ---- finding 7 (revised 17 Dec): no automatic fallback, so one attempt is the worst case ----------
+def test_worst_case_is_one_attempt_because_no_fallback_is_requested():
+    # The owner prohibited expensive automatic model fallbacks, so no request asks for one and the reserved
+    # worst case is a single attempt on the routed model.
+    for m in ("claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"):
+        assert F.worst_case(m, 3000, 6000) == pytest.approx(F.cost(m, 3000, 6000))
+    # an unexpected served model is still priced, at no less than the dearest documented fallback target
     # the ceiling is the dearest documented fallback target (Opus 5 / Opus 4.8, $5 / $25)
     assert (F.FALLBACK_CEILING.input, F.FALLBACK_CEILING.output) == (5.0, 25.0)
 
@@ -339,10 +337,13 @@ def test_counting_can_be_switched_off(tmp_path, sdk):
 # ---- finding 3: output limit per task --------------------------------------------------------
 def test_output_limit_is_per_task_and_capped_by_the_setting(tmp_path, sdk):
     s = _on(tmp_path)
-    assert F.max_output(s, "brief") == 6000 and F.max_output(s, "brief_repair") == 3000
+    # advanced 2500, standard 1200, simple 500 (owner's 17 Dec limits; thinking counts toward them)
+    assert F.max_output(s, "brief") == 2500 and F.max_output(s, "brief_repair") == 1200
+    assert F.max_output(s, "anything_else") == 500 and F.input_limit(s, "anything_else") == 1500
+    assert F.input_limit(s, "brief") == 6000 and F.input_limit(s, "brief_repair") == 3000
     fc = FakeClient()
     AI.claude_brief(s, _ctx(), client=fc, now=NOW)
-    assert fc.calls[0]["max_tokens"] == 6000
+    assert fc.calls[0]["max_tokens"] == 2500
     low = _on(tmp_path / "low", ai_max_output_tokens=2000)
     fc2 = FakeClient()
     AI.claude_brief(low, _ctx(), client=fc2, now=NOW)
@@ -359,7 +360,8 @@ def test_task_tier_override_picks_the_model(tmp_path, sdk):
     assert F.task_tier(bad, "brief") == "standard"
     # premium named in the override still needs YTI_AI_ALLOW_PREMIUM
     p = _on(tmp_path / "p", ai_task_tiers={"brief": "premium"})
-    assert F.route(p, "brief", 1000, NOW).model == "claude-sonnet-5-5"
+    with pytest.raises(F.BudgetError, match="premium model .Opus. is off"):
+        F.route(p, "brief", 1000, NOW)
 
 
 # ---- finding 10: what makes a stored answer unreachable --------------------------------------
@@ -372,8 +374,8 @@ def test_cache_expires(tmp_path, sdk):
     assert not r.cached and len(fc.calls) == 1
 
 
-@pytest.mark.parametrize("change", [dict(ai_share_youtube_data=True), dict(ai_effort="high"),
-                                    dict(ai_max_output_tokens=3000)])
+@pytest.mark.parametrize("change", [dict(ai_share_youtube_data=True), dict(ai_effort_standard="high"),
+                                    dict(ai_advanced_output_tokens=3000)])
 def test_policy_and_setting_changes_miss_the_cache(tmp_path, sdk, change):
     s = _on(tmp_path)
     AI.claude_brief(s, _ctx(), client=FakeClient(), now=NOW)

@@ -108,7 +108,7 @@ def estimate_brief(session, settings, group: str, topic: str) -> dict:
     est_in = AI.est_input_tokens(ctx)
     rules = AI.rules_brief(ctx, local)
     out_low = F.est_tokens(json.dumps(rules, ensure_ascii=False))
-    out_high = settings.ai_max_output_tokens
+    out_high = F.max_output(settings, "brief")
     per_model = {}
     for tier in F.TIERS:
         m = F.model_for(settings, tier)

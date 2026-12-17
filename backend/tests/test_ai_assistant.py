@@ -104,9 +104,11 @@ def test_success_with_fake_client_records_usage_and_attaches_local_evidence(sess
     r = AI.generate_brief(session, s, "firearms-survival", "Lever guns", client=fc, now=NOW)
     assert r.provider == "anthropic" and r.brief["titles"][0] == "Original title number one"
     call = fc.calls[0]
-    # the brief is a standard-tier task: Claude Sonnet 5.5, never the premium model by default
-    assert call["model"] == "claude-sonnet-5-5" and call["fallbacks"] == "default"
-    assert call["betas"] == ["server-side-fallback-2026-07-01"]
+    # the brief is advanced research on the standard tier: Claude Sonnet 5.5 at medium effort, no automatic
+    # fallback to another model (owner's 17 Dec routing directive), and the advanced output cap
+    assert call["model"] == "claude-sonnet-5-5"
+    assert "fallbacks" not in call and "betas" not in call
+    assert call["output_config"]["effort"] == "medium" and call["max_tokens"] == 2500
     assert call["output_config"]["format"]["type"] == "json_schema"
     assert call["output_config"]["format"]["schema"]["additionalProperties"] is False
     assert "thinking" not in call and "temperature" not in call
@@ -114,6 +116,7 @@ def test_success_with_fake_client_records_usage_and_attaches_local_evidence(sess
     assert rows[-1]["status"] == "ok" and rows[-1]["input_tokens"] == 1000 and rows[-1]["output_tokens"] == 2000
     assert rows[-1]["cost_usd"] == pytest.approx(1000 / 1e6 * 2 + 2000 / 1e6 * 10)  # Sonnet 5.5 $2 / $10
     assert rows[-1]["tier"] == "standard" and rows[-1]["pricing_version"] == F.PRICING_VERSION
+    assert rows[-1]["user"] == "owner" and rows[-1]["effort"] == "medium" and rows[-1]["max_output_tokens"] == 2500
     assert AI.spent(s, NOW)[0] == pytest.approx(0.022)
     assert KEY not in (tmp_path / "ai" / "usage.jsonl").read_text(encoding="utf-8")
     assert r.brief["evidence"]  # filled by the app, not the model
@@ -135,18 +138,19 @@ def test_no_youtube_data_sent_unless_allowed(session, client, fake, tmp_path, sd
 
 def test_spend_cap_refuses_before_sending(session, client, fake, tmp_path, sdk):
     _setup(session, client, fake)
-    # Sonnet's worst case is ~$0.06 (6000 output tokens); Haiku's ~$0.003. A $0.05 day steps down to Haiku
-    s = _on(tmp_path, ai_daily_limit_usd=0.05)
+    # Sonnet's worst case is ~$0.027 (about 1100 tokens in, 2500 out). A $0.02 day can't cover it. The brief
+    # is next-level research, so it does NOT step down to Haiku to save money: nothing is sent and the
+    # rules make the brief, saying why.
+    s = _on(tmp_path, ai_daily_limit_usd=0.02)
     fc = FakeClient()
     r = AI.generate_brief(session, s, "firearms-survival", "Lever guns", client=fc, now=NOW)
-    assert [c["model"] for c in fc.calls] == ["claude-haiku-5-5"] and r.tier == "economy"
-    assert "more than the budget left" in r.route_note
-    assert "fallbacks" not in fc.calls[0] and "betas" not in fc.calls[0]  # Haiku 5.5 has no server fallback
-    # a limit below even Haiku's worst case refuses before sending
-    s0 = _on(tmp_path / "z", ai_daily_limit_usd=0.001)
-    fc0 = FakeClient()
-    r = AI.generate_brief(session, s0, "firearms-survival", "Lever guns", client=fc0, now=NOW)
-    assert fc0.calls == [] and r.provider == "rules" and "Nothing was sent" in r.note
+    assert fc.calls == [] and r.provider == "rules"
+    assert "claude-sonnet-5-5 could cost" in r.note and "Nothing was sent" in r.note
+    # a day that covers it sends to Sonnet
+    fc1 = FakeClient()
+    r = AI.generate_brief(session, _on(tmp_path / "ok", ai_daily_limit_usd=0.05), "firearms-survival",
+                          "Lever guns", client=fc1, now=NOW)
+    assert [c["model"] for c in fc1.calls] == ["claude-sonnet-5-5"] and r.tier == "standard"
     # a used-up month closes the gate outright
     s2 = _on(tmp_path / "m", ai_monthly_limit_usd=1.0)
     AI.record_usage(s2, {"at": NOW.isoformat(), "cost_usd": 1.0, "status": "ok"})
@@ -305,16 +309,19 @@ def test_prices_match_the_pricing_page_of_2026_12_17():
 
 def test_premium_never_without_the_switch_and_budget(tmp_path):
     s = _on(tmp_path)
-    r = F.route(s, "brief_deep", 3000, NOW)
-    assert r.model == "claude-sonnet-5-5" and "premium model is off" in r.reason
+    with pytest.raises(F.BudgetError, match="premium model .Opus. is off"):
+        F.route(s, "brief_deep", 3000, NOW)
     s2 = _on(tmp_path / "p", ai_allow_premium=True)
     assert F.route(s2, "brief_deep", 3000, NOW).model == "claude-opus-5-5"
-    # worst cases now include a possible fallback attempt: Opus ~$0.30, Sonnet ~$0.23 for 3000 in / 6000 out
-    s3 = _on(tmp_path / "q", ai_allow_premium=True, ai_daily_limit_usd=0.25)
-    r3 = F.route(s3, "brief_deep", 3000, NOW)
-    assert r3.model == "claude-sonnet-5-5" and "claude-opus-5-5 could cost" in r3.reason
+    # Opus worst case for 3000 in / 2500 out is $0.062. A $0.05 day refuses; it doesn't quietly swap models
+    s3 = _on(tmp_path / "q", ai_allow_premium=True, ai_daily_limit_usd=0.05)
+    with pytest.raises(F.BudgetError, match="claude-opus-5-5 could cost up to .0.062"):
+        F.route(s3, "brief_deep", 3000, NOW)
     # a standard task never steps up, whatever the switch says
     assert F.route(s2, "brief", 3000, NOW).model == "claude-sonnet-5-5"
+    # Opus can't be set on any tier but premium, and premium accepts only Opus
+    with pytest.raises(F.BudgetError):
+        F.route(_on(tmp_path / "x", ai_model_standard="claude-opus-5-5"), "brief", 3000, NOW)
 
 
 def test_reservations_are_atomic_and_count_against_the_budget(tmp_path):
@@ -396,7 +403,7 @@ def test_cache_key_separates_groups_models_sharing_and_prompt_version(tmp_path):
                                    {**base, "research_group": {"name": "technology"}})
     assert k != AI.brief_cache_key(s, "claude-haiku-5-5", "economy", base)
     assert k != AI.brief_cache_key(s, "claude-sonnet-5-5", "standard", {**base, "youtube_data_shared": True})
-    assert k != AI.brief_cache_key(_on(tmp_path, ai_effort="low"), "claude-sonnet-5-5", "standard", base)
+    assert k != AI.brief_cache_key(_on(tmp_path, ai_effort_standard="low"), "claude-sonnet-5-5", "standard", base)
     assert k == AI.brief_cache_key(s, "claude-sonnet-5-5", "standard", dict(base))
 
 
@@ -433,7 +440,7 @@ def test_breaker_opens_after_repeated_errors(session, client, fake, tmp_path, sd
 
 def test_input_limit_trims_shared_videos_then_refuses(session, client, fake, tmp_path, sdk):
     _setup(session, client, fake)
-    s = _on(tmp_path, ai_max_input_tokens=1000)
+    s = _on(tmp_path, ai_advanced_input_tokens=1000)
     ctx = {"research_group": {"name": "g", "description": ""}, "topic": {"title": "t", "description": ""},
            "stored_videos": [{"title": "x" * 200}] * 40, "markets": [], "youtube_data_shared": True}
     cut = AI.fit_context(s, ctx)

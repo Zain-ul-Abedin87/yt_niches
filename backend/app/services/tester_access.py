@@ -26,7 +26,7 @@ PRIVACY_COOKIE = "yti_tester_privacy"
 FORWARD_HEADERS = ("x-forwarded-for", "x-forwarded-host", "x-forwarded-proto", "forwarded", "x-real-ip",
                    "ngrok-skip-browser-warning")
 CLOSED_PREFIXES = ("/api", "/docs", "/redoc", "/openapi.json", "/settings", "/automation",
-                   "/my-channels/private")
+                   "/my-channels/private", "/ai-admin")
 OPEN_POSTS = ("/ui/group", "/ui/privacy/accept")
 MAX_FAILURES = 10
 LOCKOUT_SECONDS = 600

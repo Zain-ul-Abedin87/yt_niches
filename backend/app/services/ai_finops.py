@@ -41,16 +41,12 @@ PRICES: dict[str, Price] = {
     "claude-sonnet-5-5": Price(2.0, 10.0, 2.50, 0.10),
     "claude-opus-5-5": Price(4.0, 20.0, 5.0, 0.20),
 }
-# Models the API can re-run on a fallback model when they decline (server-side fallback beta).
-# Claude Haiku 5.5 has no server-side fallback.
-SERVER_FALLBACK_MODELS = frozenset({"claude-sonnet-5-5", "claude-opus-5-5"})
-# With fallbacks="default" Anthropic picks the fallback model and doesn't publish the routing. The documented
-# targets are Claude Opus 5 and Claude Opus 4.8 ($5 / $25 per million tokens) and, for Sonnet 5.5, Claude
-# Sonnet 5 ($2 / $10). Any fallback attempt, and any served model with no price here, is therefore costed at
-# the highest of these. Input and output prices are from Anthropic's model table (cached 2026-11-03); the
-# cache-token prices use the usual 1.25x write / 0.1x read ratio and are an assumption (no cache is used).
+# No automatic model fallback (owner's 17 Dec directive: "expensive automatic model fallbacks prohibited").
+# The API's server-side refusal fallback would re-run a declined Sonnet or Opus request on Claude Opus 5 or
+# Opus 4.8 ($5 / $25), so it is not requested. A declined or failed request falls back to the rules (free).
+# FALLBACK_CEILING is kept only to price a response whose served model has no price here (it should never
+# happen; if it does, the cost is written down at the dearest documented price, never at a cheaper one).
 FALLBACK_CEILING = Price(5.0, 25.0, 6.25, 0.50)
-# The named fallback targets, used only to price an attempt the response names; the app never asks for them.
 FALLBACK_PRICES: dict[str, Price] = {
     "claude-opus-5": Price(5.0, 25.0, 6.25, 0.50),
     "claude-opus-4-8": Price(5.0, 25.0, 6.25, 0.50),
@@ -58,37 +54,71 @@ FALLBACK_PRICES: dict[str, Price] = {
 }
 
 TIERS = ("economy", "standard", "premium")
+# The only models each tier may use (owner's approved list). Opus is premium-only and premium is off unless
+# ai_allow_premium is true, so Opus can never be reached by a setting typo or an automatic step.
+TIER_MODELS: dict[str, tuple[str, ...]] = {
+    "economy": ("claude-haiku-5-5", "claude-sonnet-5-5"),
+    "standard": ("claude-sonnet-5-5", "claude-haiku-5-5"),
+    "premium": ("claude-opus-5-5",),
+}
+EFFORTS = ("low", "medium", "high")   # xhigh and max are left out on purpose: cost
+SIZES = ("simple", "standard", "advanced")
+SIZE_LABELS = {"simple": "Simple (titles, classification, short summaries)",
+               "standard": "Standard (recommendations, audience grouping)",
+               "advanced": "Advanced research (briefs, next-level ideas)"}
 
 
 @dataclass(frozen=True)
 class Task:
     tier: str
     label: str
-    max_out: int    # output tokens this task may use, thinking included; YTI_AI_MAX_OUTPUT_TOKENS caps it
+    size: str               # simple | standard | advanced: picks the input and output token limits
+    step_down: bool = False  # may a cheaper model take over when the budget is short?
 
 
-# Which tier each AI task needs. Searches, lists, filters, statistics and data collection are not
-# here: they never call a model (see docs/AI_COST_CONTROL.md, "Zero-AI paths").
-# Why the brief is "standard" (Sonnet 5.5) and not "economy" (Haiku 5.5): nobody has measured whether Haiku
-# briefs pass check_brief on real contexts, and measuring it costs money (paid benchmark, needs approval).
-# Once measured, YTI_AI_TASK_TIERS='{"brief": "economy"}' moves it without a code change.
-# max_out: a brief is ten sections and seven titles with nine fields each (about 3,000 tokens of JSON) plus
-# the model's thinking at the chosen effort, so 6,000. The two other tasks are defined but not used yet.
+# Deterministic routing: each AI task has a fixed tier and size, set here. No model call picks the model.
+# Searches, lists, filters, statistics, competitor discovery, pagination, collection and reports are not
+# here: they never call a model (docs/AI_COST_CONTROL.md, "Zero-AI paths").
+# The economy tier (Claude Haiku 5.5) is the default for any task not listed. Today the only AI feature is
+# the creator brief, which the owner listed as Sonnet work (detailed research brief with titles, hooks and
+# thumbnail concepts). It never steps down to Haiku when the budget is short: that would lower the quality
+# of next-level ideas to save money, so the rules make the brief instead (free) and the page says why.
 TASKS: dict[str, Task] = {
-    "brief": Task("standard", "Creator brief", 6000),
-    "brief_deep": Task("premium", "Creator brief, deeper analysis", 12000),
-    "brief_repair": Task("standard", "Fix a brief that failed a check", 3000),
+    "brief": Task("standard", "Creator brief (research brief, titles, hooks, thumbnails)", "advanced"),
+    "brief_repair": Task("standard", "Fix a brief that failed a check", "standard"),
+    "brief_deep": Task("premium", "Creator brief, deeper analysis (Opus, needs your approval)", "advanced"),
 }
+DEFAULT_TASK = Task("economy", "Other AI task", "simple", step_down=False)
+
+
+def task_def(task: str) -> Task:
+    return TASKS.get(task, DEFAULT_TASK)
 
 
 def task_tier(settings: Settings, task: str) -> str:
     """The task's tier, or the owner's override from YTI_AI_TASK_TIERS (only known tiers are taken)."""
     over = (settings.ai_task_tiers or {}).get(task)
-    return over if over in TIERS else TASKS[task].tier
+    return over if over in TIERS else task_def(task).tier
+
+
+def task_enabled(settings: Settings, task: str) -> bool:
+    return task not in set(_admin(settings).get("disabled_tasks") or [])
+
+
+def input_limit(settings: Settings, task: str) -> int:
+    size = task_def(task).size
+    return min(int(getattr(settings, f"ai_{size}_input_tokens")), settings.ai_max_input_tokens)
 
 
 def max_output(settings: Settings, task: str) -> int:
-    return min(TASKS[task].max_out, settings.ai_max_output_tokens)
+    """Output tokens one call may use, thinking included (Anthropic bills thinking as output)."""
+    size = task_def(task).size
+    return min(int(getattr(settings, f"ai_{size}_output_tokens")), settings.ai_max_output_tokens)
+
+
+def effort_for(settings: Settings, tier: str) -> str:
+    e = getattr(settings, f"ai_effort_{tier}", "medium")
+    return e if e in EFFORTS else "medium"
 
 
 class BudgetError(Exception):
@@ -109,8 +139,12 @@ def est_tokens(text: str) -> int:
 
 
 def model_for(settings: Settings, tier: str) -> str:
-    return {"economy": settings.ai_model_economy, "standard": settings.ai_model_standard,
-            "premium": settings.ai_model_premium}[tier]
+    m = {"economy": settings.ai_model_economy, "standard": settings.ai_model_standard,
+         "premium": settings.ai_model_premium}[tier]
+    if m not in TIER_MODELS[tier]:
+        raise BudgetError(f"{m!r} isn't an approved model for the {tier} tier "
+                          f"({', '.join(TIER_MODELS[tier])}). Nothing was sent.")
+    return m
 
 
 def price_of(model: str) -> Price:
@@ -138,12 +172,9 @@ def _cost_at(p: Price, input_tokens: int, output_tokens: int, cache_write: int =
 
 
 def worst_case(model: str, est_in: int, max_out: int) -> float:
-    """Most one call can cost. A model with server-side fallback can decline part-way (that attempt is billed)
-    and then run again on a fallback model, so both attempts are counted, the second at FALLBACK_CEILING."""
-    w = cost(model, est_in, max_out)
-    if model in SERVER_FALLBACK_MODELS:
-        w += _cost_at(FALLBACK_CEILING, est_in, max_out)
-    return round(w, 6)
+    """Most one call can cost: the input plus every output token the limit allows (thinking included).
+    No server-side fallback is requested, so there is no second attempt to add."""
+    return round(cost(model, est_in, max_out), 6)
 
 
 def _get(obj, name):
@@ -297,17 +328,26 @@ class Route:
     reason: str = ""   # set when the model differs from the task's own tier
 
 
-def route(settings: Settings, task: str, est_in: int, now: datetime | None = None) -> Route:
-    """The task's own tier, stepped down (never up) when premium is off or the budget can't cover it.
-    Outstanding reservations count against the budget too."""
+def _order(settings: Settings, task: str) -> list[str]:
+    """Tiers to try, the task's own first. Never up; down only for tasks marked step_down; premium only when
+    the owner has switched it on."""
     want = task_tier(settings, task)
+    tiers = TIERS[: TIERS.index(want) + 1][::-1] if task_def(task).step_down else [want]
+    return list(tiers)
+
+
+def route(settings: Settings, task: str, est_in: int, now: datetime | None = None) -> Route:
+    """Deterministic: the task's own tier, checked against the budget (outstanding reservations included).
+    A task marked step_down may move to a cheaper tier; none ever moves up. No model call picks the model."""
+    if not task_enabled(settings, task):
+        raise BudgetError(f"AI for \"{task_def(task).label}\" is switched off on the AI settings page. "
+                          "Nothing was sent.")
     d, m = spent(settings, now)
     held = sum(r["cost"] for r in _load_reservations(settings, now).values())
-    order = TIERS[: TIERS.index(want) + 1][::-1]
     reasons = []
-    for tier in order:
+    for tier in _order(settings, task):
         if tier == "premium" and not settings.ai_allow_premium:
-            reasons.append("the premium model is off (YTI_AI_ALLOW_PREMIUM)")
+            reasons.append("the premium model (Opus) is off until you approve it on the AI settings page")
             continue
         model = model_for(settings, tier)
         w = worst_case(model, est_in, max_output(settings, task))
@@ -315,16 +355,154 @@ def route(settings: Settings, task: str, est_in: int, now: datetime | None = Non
             reasons.append(f"{model} could cost up to ${w:.3f}, more than the budget left")
             continue
         return Route(task, tier, model, w, "; ".join(reasons))
-    raise BudgetError(f"No model fits the budget (today ${d:.2f} of ${settings.ai_daily_limit_usd:.2f}, this "
-                      f"month ${m:.2f} of ${settings.ai_monthly_limit_usd:.2f}"
-                      + (f", ${held:.2f} held for running requests" if held else "") + "). Nothing was sent.")
+    raise BudgetError("No approved model fits (" + "; ".join(reasons) + f"). Today ${d:.2f} of "
+                      f"${settings.ai_daily_limit_usd:.2f}, this month ${m:.2f} of ${settings.ai_monthly_limit_usd:.2f}"
+                      + (f", ${held:.2f} held for running requests" if held else "") + ". Nothing was sent.")
 
 
 def candidates(settings: Settings, task: str) -> list[tuple[str, str]]:
-    """(tier, model) the task may use, its own tier first, stepping down; premium only when allowed."""
-    want = task_tier(settings, task)
-    return [(tier, model_for(settings, tier)) for tier in TIERS[: TIERS.index(want) + 1][::-1]
-            if tier != "premium" or settings.ai_allow_premium]
+    """(tier, model) the task may use, its own tier first; premium only when allowed."""
+    out = []
+    for tier in _order(settings, task):
+        if tier == "premium" and not settings.ai_allow_premium:
+            continue
+        try:
+            out.append((tier, model_for(settings, tier)))
+        except BudgetError:
+            continue
+    return out
+
+
+# ---- AI settings page (owner's overrides, data/ai/admin.json) -------------------------------
+# What the page may change, and within what. Budgets can only be lowered below the .env values (or restored to
+# them): no page, button or code path raises a spending limit. Opus needs the typed approval on the page.
+ADMIN_INT_FIELDS = tuple(f"ai_{size}_{kind}_tokens" for size in SIZES for kind in ("input", "output"))
+
+
+def _admin_file(settings: Settings) -> Path:
+    return state_dir(settings) / "admin.json"
+
+
+def _admin(settings: Settings) -> dict:
+    f = _admin_file(settings)
+    if not f.exists():
+        return {}
+    try:
+        data = json.loads(f.read_text(encoding="utf-8"))
+    except ValueError:
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def admin_values(settings: Settings) -> dict:
+    return _admin(settings)
+
+
+def effective(settings: Settings) -> Settings:
+    """The .env settings with the AI settings page's choices applied. Every value is checked again here, so a
+    hand-edited admin.json can't pick an unapproved model, raise a budget or pass a token ceiling."""
+    a = _admin(settings)
+    if not a:
+        return settings
+    up: dict = {}
+    for tier in TIERS:
+        m = a.get(f"model_{tier}")
+        if m in TIER_MODELS[tier]:
+            up[f"ai_model_{tier}"] = m
+        e = a.get(f"effort_{tier}")
+        if e in EFFORTS:
+            up[f"ai_effort_{tier}"] = e
+    for name in ADMIN_INT_FIELDS:
+        v = a.get(name)
+        if isinstance(v, int) and v >= 100:
+            kind = "input" if "_input_" in name else "output"
+            ceiling = settings.ai_max_input_tokens if kind == "input" else settings.ai_max_output_tokens
+            up[name] = min(v, ceiling)
+    for k in ("daily", "monthly"):
+        v = a.get(f"{k}_limit_usd")
+        if isinstance(v, (int, float)) and v >= 0:
+            up[f"ai_{k}_limit_usd"] = min(float(v), getattr(settings, f"ai_{k}_limit_usd"))
+    if a.get("allow_premium") is True and a.get("premium_approved_at"):
+        up["ai_allow_premium"] = True
+    elif a.get("allow_premium") is False:
+        up["ai_allow_premium"] = False
+    return settings.model_copy(update=up) if up else settings
+
+
+def save_admin(settings: Settings, form: dict, now: datetime | None = None) -> list[str]:
+    """Check and store the page's form. Returns problems; nothing is stored when there is one.
+    `settings` must be the .env settings (get_settings()), not effective(): the ceilings come from .env."""
+    now = now or datetime.now(timezone.utc)
+    problems: list[str] = []
+    out: dict = {}
+    for tier in TIERS:
+        m = (form.get(f"model_{tier}") or "").strip()
+        if m:
+            if m not in TIER_MODELS[tier]:
+                problems.append(f"{m} isn't an approved {tier} model")
+            else:
+                out[f"model_{tier}"] = m
+        e = (form.get(f"effort_{tier}") or "").strip()
+        if e:
+            if e not in EFFORTS:
+                problems.append(f"effort {e!r} isn't one of {', '.join(EFFORTS)}")
+            else:
+                out[f"effort_{tier}"] = e
+    for name in ADMIN_INT_FIELDS:
+        raw = str(form.get(name) or "").strip()
+        if not raw:
+            continue
+        try:
+            v = int(raw)
+        except ValueError:
+            problems.append(f"{name}: {raw!r} isn't a whole number")
+            continue
+        kind = "input" if "_input_" in name else "output"
+        ceiling = settings.ai_max_input_tokens if kind == "input" else settings.ai_max_output_tokens
+        if not 100 <= v <= ceiling:
+            problems.append(f"{name}: {v} must be between 100 and {ceiling} (YTI_AI_MAX_{kind.upper()}_TOKENS)")
+        else:
+            out[name] = v
+    for k in ("daily", "monthly"):
+        raw = str(form.get(f"{k}_limit_usd") or "").strip()
+        if not raw:
+            continue
+        try:
+            v = round(float(raw), 2)
+        except ValueError:
+            problems.append(f"{k} budget: {raw!r} isn't a number")
+            continue
+        cap = getattr(settings, f"ai_{k}_limit_usd")
+        if not 0 <= v <= cap:
+            problems.append(f"{k} budget ${v:.2f} must be between $0 and ${cap:.2f}. The page can't raise it above "
+                            f"YTI_AI_{k.upper()}_LIMIT_USD in .env")
+        else:
+            out[f"{k}_limit_usd"] = v
+    out["disabled_tasks"] = sorted(t for t in TASKS if form.get(f"task_{t}") != "on")
+    prev = _admin(settings)
+    if form.get("allow_premium") == "on":
+        if prev.get("allow_premium") is True and prev.get("premium_approved_at"):
+            out["allow_premium"], out["premium_approved_at"] = True, prev["premium_approved_at"]
+        elif (form.get("premium_confirm") or "").strip() == "APPROVE OPUS":
+            out["allow_premium"], out["premium_approved_at"] = True, now.isoformat()
+        else:
+            problems.append("To allow Claude Opus 5.5, type APPROVE OPUS in the box next to it")
+    else:
+        out["allow_premium"] = False
+    if problems:
+        return problems
+    out["saved_at"] = now.isoformat()
+    with locked(settings):
+        f = _admin_file(settings)
+        tmp = f.with_suffix(".tmp")
+        tmp.write_text(json.dumps(out, indent=2), encoding="utf-8")
+        os.replace(tmp, f)
+    return []
+
+
+def reset_admin(settings: Settings) -> None:
+    with locked(settings):
+        _admin_file(settings).unlink(missing_ok=True)
 
 
 # ---- reservations: the worst case is held before a call, released after --------------------
@@ -468,8 +646,20 @@ def usage_summary(settings: Settings, now: datetime | None = None) -> dict:
     secs = sorted(float(r["seconds"]) for r in calls if r.get("seconds") is not None)
     total = round(sum(float(r.get("cost_usd") or 0) for r in rows), 6)
     by_model: dict[str, int] = {}
+    detail: dict[str, dict[str, dict]] = {"model": {}, "task": {}, "user": {}}
     for r in calls:
         by_model[r.get("model", "?")] = by_model.get(r.get("model", "?"), 0) + 1
+    for r in rows:
+        for dim in detail:
+            d = detail[dim].setdefault(str(r.get(dim) or ("owner" if dim == "user" else "?")),
+                                       {"calls": 0, "cache_hits": 0, "input_tokens": 0, "output_tokens": 0,
+                                        "cost_usd": 0.0})
+            d["cache_hits" if r.get("status") == "cache hit" else "calls"] += 1
+            d["input_tokens"] += int(r.get("input_tokens") or 0)
+            d["output_tokens"] += int(r.get("output_tokens") or 0)
+            d["cost_usd"] = round(d["cost_usd"] + float(r.get("cost_usd") or 0), 6)
+    haiku = sum(n for m, n in by_model.items() if "haiku" in m)
+    sonnet = sum(n for m, n in by_model.items() if "sonnet" in m)
 
     def tok(k):
         return sum(int(r.get(k) or 0) for r in calls)
@@ -484,5 +674,11 @@ def usage_summary(settings: Settings, now: datetime | None = None) -> dict:
         "p95_seconds": secs[min(len(secs) - 1, int(0.95 * len(secs)))] if secs else None,
         "input_tokens": tok("input_tokens"), "output_tokens": tok("output_tokens"),
         "cache_read_tokens": tok("cache_read_tokens"), "cache_write_tokens": tok("cache_write_tokens"),
-        "calls_by_model": by_model, "pricing_version": PRICING_VERSION,
+        "calls_by_model": by_model, "by_model": detail["model"], "by_task": detail["task"],
+        "by_user": detail["user"],
+        # Share of paid calls on Haiku vs Sonnet, measured from the ledger. None until there are calls.
+        "haiku_share": round(haiku / (haiku + sonnet), 3) if haiku + sonnet else None,
+        "recent": [{k: r.get(k) for k in ("at", "task", "model", "status", "input_tokens", "output_tokens",
+                                          "cost_usd")} for r in rows[-10:]][::-1],
+        "pricing_version": PRICING_VERSION,
     }

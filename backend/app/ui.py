@@ -79,7 +79,7 @@ NAV_GROUPS = [
                     ("/compare", "Compare channels"), ("/briefs", "Saved Briefs"),
                     ("/keyword-lists", "Keyword Lists"), ("/trends", "Trends"),
                     ("/creative", "Creative References"), ("/research-workflow", "Research workflow"),
-                    ("/quota", "API Quota")]),
+                    ("/quota", "API Quota"), ("/ai-admin", "AI settings")]),
 ]
 MAIN_SECTIONS = [label for _, label in NAV_GROUPS[0][1]]
 NAV_ICONS = {
@@ -87,7 +87,7 @@ NAV_ICONS = {
     "/topics": "hash", "/topics/gaps": "bulb", "/audience": "message", "/reports": "file", "/briefs": "file", "/opportunities": "bulb", "/keyword-evidence": "list", "/keyword-lists": "list", "/research-workflow": "search", "/start": "flag",
     "/suggestions": "sparkle", "/groups": "layers", "/compare": "columns", "/keywords": "list", "/trends": "clock",
     "/saved": "bookmark", "/creative": "palette", "/automation": "play", "/quota": "gauge", "/settings": "settings",
-    "/assistant": "sparkle",
+    "/assistant": "sparkle", "/ai-admin": "sparkle",
 }
 # Changes when the stylesheet or script changes, so browsers fetch the new files.
 ASSET_VERSION = "p3-3"
@@ -134,6 +134,8 @@ PAGE_HELP = {
     "/assistant": "Pick a research group and a topic to get a creator brief: audience, evidence, angles, seven "
                   "original titles, hooks and thumbnail ideas. It uses Claude only when you have turned it on in "
                   ".env; otherwise fixed templates make the brief, and the page says so.",
+    "/ai-admin": "Owner only. Which Claude model each kind of task uses, how hard it thinks, token limits, "
+                 "budgets (only lower than .env) and AI use by model and task. Opus stays off until you approve it.",
     "/channels/": "One channel: its public numbers over time, its videos, and your notes on it.",
     "/": "A quick look at alerts, your channels and recent runs.",
 }
@@ -939,6 +941,35 @@ def ui_assistant_clear_cache():
     from .services import ai_finops as F
     n = F.cache_clear(get_settings())
     return _back("/assistant", f"Removed {n} saved AI brief(s). The next brief for any topic is a new request.")
+
+
+def _ai_admin_ctx() -> dict:
+    from .services import ai_assistant as AI
+    from .services import ai_finops as F
+    base = get_settings()
+    eff = F.effective(base)
+    return {"base": base, "eff": eff, "F": F, "st": AI.status(base), "admin": F.admin_values(base),
+            "problems": [], "tasks": F.TASKS}
+
+
+@router.get("/ai-admin", response_class=HTMLResponse)
+def ai_admin_page(request: Request, session: Session = Depends(get_session)):
+    return _page(request, "ai_admin.html", _ai_admin_ctx(), session)
+
+
+@router.post("/ui/ai-admin", response_class=HTMLResponse)
+async def ui_ai_admin(request: Request, session: Session = Depends(get_session)):
+    from .services import ai_finops as F
+    form = {k: str(v) for k, v in (await request.form()).items()}
+    if form.get("reset") == "yes":
+        F.reset_admin(get_settings())
+        return _back("/ai-admin", "AI settings reset to the values in .env.")
+    problems = F.save_admin(get_settings(), form)
+    if not problems:
+        return _back("/ai-admin", "AI settings saved. They apply to the next request.")
+    ctx = _ai_admin_ctx()
+    ctx["problems"] = problems
+    return _page(request, "ai_admin.html", ctx, session)
 
 
 @router.get("/opportunities", response_class=HTMLResponse)

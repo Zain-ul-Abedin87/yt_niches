@@ -15,9 +15,11 @@ Gates for the Claude API, all checked on every request:
    possible cost of this request (held as a reservation until the answer comes back);
 6. fewer than YTI_AI_MAX_CONCURRENT requests running, and no run of provider errors (the breaker).
 
-Cost control (services/ai_finops.py): each task has a tier. The brief uses the standard model
-(Claude Sonnet 5.5); the premium model only when YTI_AI_ALLOW_PREMIUM=true and the budget covers its
-worst case, otherwise it steps down, never up. The context is cut to YTI_AI_MAX_INPUT_TOKENS. A brief
+Cost control (services/ai_finops.py): routing is fixed per task, no model call picks the model. The brief is
+advanced research, so it uses the standard model (Claude Sonnet 5.5) at its configured effort; it never steps
+down to Haiku to save money (the rules make the brief when the budget is short). Opus is reachable only through
+the premium task after the owner's typed approval on the AI settings page. No server-side fallback model is
+asked for. The context is cut to the task's input limit (advanced: YTI_AI_ADVANCED_INPUT_TOKENS). A brief
 that passed the checks is kept for YTI_AI_CACHE_HOURS and reused for the same context, model and
 prompt version at no cost; the same request already running is waited for, not paid twice.
 
@@ -180,6 +182,7 @@ def sdk_installed() -> bool:
 
 
 def status(settings: Settings, now: datetime | None = None) -> Status:
+    settings = F.effective(settings)
     d, m = spent(settings, now)
     st = Status(provider_setting=settings.ai_provider, enabled_setting=settings.ai_assistant_enabled,
                 key_present=bool(settings.anthropic_api_key.strip()), sdk_installed=sdk_installed(),
@@ -189,6 +192,8 @@ def status(settings: Settings, now: datetime | None = None) -> Status:
     gates = []
     if not settings.ai_assistant_enabled:
         gates.append("The AI assistant is off (YTI_AI_ASSISTANT_ENABLED is not true in .env).")
+    if not F.task_enabled(settings, "brief"):
+        gates.append("AI briefs are switched off on the AI settings page.")
     if settings.ai_provider != "anthropic":
         gates.append("The provider is set to rules (YTI_AI_PROVIDER is not anthropic).")
     if st.paused:
@@ -414,26 +419,26 @@ _TRIM_ORDER = ("stored_videos", "audience_problems_from_owner", "audience_notes_
 _TEXT_LIMITS = {"owner_preferences": 1000}
 
 
-def fit_context(settings: Settings, ctx: dict) -> list[str]:
-    """Cut ctx in place until its estimate fits YTI_AI_MAX_INPUT_TOKENS. Returns what was cut, in plain words.
+def fit_context(settings: Settings, ctx: dict, task: str = "brief") -> list[str]:
+    """Cut ctx in place until its estimate fits the task's input limit. Returns what was cut, in plain words.
     The topic and group are never cut; if they alone don't fit, AssistantError. The estimate runs high on
     purpose (3 characters a token); claude_brief then checks Anthropic's own count before sending."""
     def size():
         return est_input_tokens(ctx)
+    limit = F.input_limit(settings, task)
     cut = []
     for k, n in _TEXT_LIMITS.items():
         if len(ctx.get(k) or "") > n:
             ctx[k] = ctx[k][:n]
             cut.append(f"{k} shortened to {n} characters")
     for key in _TRIM_ORDER:
-        while size() > settings.ai_max_input_tokens and ctx.get(key):
+        while size() > limit and ctx.get(key):
             before = len(ctx[key])
             ctx[key] = ctx[key][: before // 2]
             cut.append(f"{key}: {before} to {len(ctx[key])}")
-    if size() > settings.ai_max_input_tokens:
+    if size() > limit:
         raise AssistantError(f"The topic and group text alone are about {size()} tokens, more "
-                             f"than the input limit of {settings.ai_max_input_tokens} "
-                             "(YTI_AI_MAX_INPUT_TOKENS). Shorten them. Nothing was sent.")
+                             f"than the input limit of {limit} for this task. Shorten them. Nothing was sent.")
     return cut
 
 
@@ -447,7 +452,7 @@ def brief_cache_key(settings: Settings, model: str, tier: str, ctx: dict, task: 
     the data-sharing permission and the whole context (research group, topic, every word sent). Changing any
     of them makes old answers unreachable; they expire on their own after YTI_AI_CACHE_HOURS."""
     return F.cache_key(prompt=PROMPT_VERSION, schema=SCHEMA_HASH, model=model, tier=tier, task=task,
-                       effort=settings.ai_effort, max_out=F.max_output(settings, task),
+                       effort=F.effort_for(settings, tier), max_out=F.max_output(settings, task),
                        share_youtube_data=bool(settings.ai_share_youtube_data), ctx=ctx)
 
 
@@ -474,18 +479,18 @@ def _error_text(exc: Exception) -> str:
     return f"Unexpected error from the AI provider ({type(exc).__name__})."
 
 
-def _call_claude(client, settings: Settings, ctx: dict, model: str, task: str = "brief"):
+def _call_claude(client, settings: Settings, ctx: dict, model: str, task: str = "brief",
+                 tier: str = "standard"):
     kw = dict(
         model=model,
         max_tokens=F.max_output(settings, task),
         system=SYSTEM_PROMPT,
-        output_config={"effort": settings.ai_effort,
+        output_config={"effort": F.effort_for(settings, tier),
                        "format": {"type": "json_schema", "schema": BRIEF_SCHEMA}},
         messages=[{"role": "user", "content": _user_message(ctx)}],
     )
-    if model in F.SERVER_FALLBACK_MODELS:
-        # if this model declines, the API retries on a fallback model (Haiku 5.5 has no such fallback)
-        kw.update(betas=["server-side-fallback-2026-07-01"], fallbacks="default")
+    # No `fallbacks`: a server-side fallback would retry a declined request on another, more expensive model
+    # (the owner prohibited automatic expensive fallbacks). A refusal is recorded and the rules make the brief.
     return client.beta.messages.create(**kw)
 
 
@@ -509,6 +514,7 @@ def _wait_for_cache(settings: Settings, key: str, now: datetime) -> dict | None:
 def _cache_hit(settings: Settings, hit: dict, model: str, tier: str, key: str, ctx: dict, now: datetime,
                note: str, task: str = "brief") -> BriefResult:
     F.record_usage(settings, {"at": now.isoformat(), "provider": "anthropic", "task": task, "tier": tier,
+                              "user": "owner",
                               "model": model, "input_tokens": 0, "output_tokens": 0, "cost_usd": 0.0,
                               "status": "cache hit", "pricing_version": F.PRICING_VERSION,
                               "youtube_data_shared": ctx["youtube_data_shared"]})
@@ -553,10 +559,11 @@ def claude_brief(settings: Settings, ctx: dict, client=None, now: datetime | Non
     counted = count_input_tokens(client, settings, ctx, F.model_for(settings, F.task_tier(settings, task)))
     if counted is not None:
         tokens = counted
-    if tokens > settings.ai_max_input_tokens:
+    limit = F.input_limit(settings, task)
+    if tokens > limit:
         raise AssistantError(f"The context is {tokens} tokens"
                              + (" (counted by Anthropic)" if counted is not None else " (estimated)")
-                             + f", over the input limit of {settings.ai_max_input_tokens}. Nothing was sent.")
+                             + f", over the input limit of {limit} for this task. Nothing was sent.")
     try:
         rt = F.route(settings, task, tokens, now)
     except F.BudgetError as exc:
@@ -574,6 +581,8 @@ def claude_brief(settings: Settings, ctx: dict, client=None, now: datetime | Non
         raise AssistantError(str(exc)) from exc
     started = time.monotonic()
     row = {"at": now.isoformat(), "provider": "anthropic", "task": task, "tier": rt.tier, "model": rt.model,
+           "effort": F.effort_for(settings, rt.tier), "max_output_tokens": F.max_output(settings, task),
+           "user": "owner",
            "input_tokens": 0, "output_tokens": 0, "cache_read_tokens": 0, "cache_write_tokens": 0,
            "cost_usd": 0.0, "cost_basis": "", "reserved_usd": rt.worst_usd, "status": "",
            "input_tokens_sent": tokens, "input_counted": counted is not None, "attempts": 0,
@@ -583,7 +592,7 @@ def claude_brief(settings: Settings, ctx: dict, client=None, now: datetime | Non
         for attempt in range(settings.ai_max_retries + 1):
             row["attempts"] = attempt + 1
             try:
-                resp = _call_claude(client, settings, ctx, rt.model, task)
+                resp = _call_claude(client, settings, ctx, rt.model, task, rt.tier)
                 break
             except Exception as exc:  # noqa: BLE001 - every provider error becomes a plain message
                 kind = F.error_kind(exc)
@@ -616,7 +625,9 @@ def claude_brief(settings: Settings, ctx: dict, client=None, now: datetime | Non
             raise AssistantError("The model declined this request. The brief below was made by the rules instead.")
         if stop == "max_tokens":
             row["status"] = "cut off"
-            raise AssistantError("The answer was cut off by the output limit (YTI_AI_MAX_OUTPUT_TOKENS).")
+            raise AssistantError(f"The answer was cut off by the output limit of {F.max_output(settings, task)} "
+                                 "tokens (thinking counts toward it). You can raise the advanced output limit on "
+                                 "the AI settings page, up to YTI_AI_MAX_OUTPUT_TOKENS.")
         text = next((b.text for b in resp.content if getattr(b, "type", "") == "text"), "")
         try:
             brief = json.loads(text)
@@ -644,6 +655,7 @@ def claude_brief(settings: Settings, ctx: dict, client=None, now: datetime | Non
 def generate_brief(session: Session, settings: Settings, group_ref, topic_ref, *, audience_note: str = "",
                    preferences: str = "", use_ai: bool = True, client=None,
                    now: datetime | None = None) -> BriefResult:
+    settings = F.effective(settings)
     ctx, local = build_context(session, settings, group_ref, topic_ref, audience_note=audience_note,
                                preferences=preferences)
     stored = _stored_titles(session)

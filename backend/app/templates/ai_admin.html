@@ -1,0 +1,73 @@
+{% extends "base.html" %}{% from "_ui.html" import badge, page_head %}{% block title %}AI settings{% endblock %}{% block body %}
+{% call page_head("AI settings", help) %}{% endcall %}
+{% if problems %}<div class="panel"><div class="panel-b"><p><strong>Not saved:</strong></p><ul>{% for p in problems %}<li>{{ p }}</li>{% endfor %}</ul></div></div>{% endif %}
+
+<div class="panel"><div class="panel-b">
+<h2 style="margin-top:0">Where things stand</h2>
+<p>{% if st.claude_ready %}{{ badge("Claude is on", "ok") }}{% else %}{{ badge("Rules only, no AI calls", "warn") }} {{ st.closed_gates|join(" ") }}{% endif %}</p>
+<p class="muted">The API key, turning AI on, and the highest budgets live in your .env file. This page can switch tasks off, pick among the approved models, set effort and token limits, and lower budgets. It can't raise a budget above .env, and it never shows the key.</p>
+<p class="muted">Searches, filters, statistics, competitor discovery, collection and reports never call AI. Model choice is fixed per task, not picked by a model.</p>
+</div></div>
+
+<form method="post" action="/ui/ai-admin">
+<div class="panel"><div class="panel-b">
+<h2 style="margin-top:0">Tasks that may use AI</h2>
+<table class="t"><thead><tr><th>On</th><th>Task</th><th>Tier</th><th>Limits (input / output tokens)</th></tr></thead><tbody>
+{% for key, t in tasks.items() %}{% set tier = F.task_tier(eff, key) %}
+<tr><td><input type="checkbox" name="task_{{ key }}"{% if F.task_enabled(eff, key) %} checked{% endif %}></td>
+<td>{{ t.label }}</td><td>{{ tier }} ({{ F.model_for(eff, tier) }}, effort {{ F.effort_for(eff, tier) }})</td>
+<td>{{ F.input_limit(eff, key) }} / {{ F.max_output(eff, key) }}</td></tr>{% endfor %}
+<tr><td></td><td>Any other AI task</td><td>economy ({{ F.model_for(eff, "economy") }})</td><td>{{ F.input_limit(eff, "_") }} / {{ F.max_output(eff, "_") }}</td></tr>
+</tbody></table>
+<p class="muted">Output limits include the model's thinking. If a brief comes back cut off, raise the advanced output limit below (up to {{ base.ai_max_output_tokens }}).</p>
+</div></div>
+
+<div class="panel"><div class="panel-b">
+<h2 style="margin-top:0">Models and effort</h2>
+<table class="t"><thead><tr><th>Tier</th><th>Model</th><th>Effort</th></tr></thead><tbody>
+{% for tier in ["economy", "standard"] %}
+<tr><td>{{ tier }}</td>
+<td><select name="model_{{ tier }}">{% for m in F.TIER_MODELS[tier] %}<option{% if m == F.model_for(eff, tier) %} selected{% endif %}>{{ m }}</option>{% endfor %}</select></td>
+<td><select name="effort_{{ tier }}">{% for e in F.EFFORTS %}<option{% if e == F.effort_for(eff, tier) %} selected{% endif %}>{{ e }}</option>{% endfor %}</select></td></tr>{% endfor %}
+<tr><td>premium</td><td>claude-opus-5-5 {% if eff.ai_allow_premium %}{{ badge("allowed", "warn") }}{% else %}{{ badge("off", "") }}{% endif %}</td>
+<td><select name="effort_premium">{% for e in F.EFFORTS %}<option{% if e == F.effort_for(eff, "premium") %} selected{% endif %}>{{ e }}</option>{% endfor %}</select></td></tr>
+</tbody></table>
+<p><label><input type="checkbox" name="allow_premium"{% if eff.ai_allow_premium %} checked{% endif %}> Allow Claude Opus 5.5 for the premium task</label>
+{% if not eff.ai_allow_premium %} <label>Type APPROVE OPUS to confirm <input name="premium_confirm" size="14" autocomplete="off"></label>{% endif %}</p>
+<p class="muted">Opus costs about twice Sonnet. It is never used automatically: only the premium task uses it, and only after this approval. Nothing steps up to a dearer model, and no request asks the API for a fallback model.</p>
+</div></div>
+
+<div class="panel"><div class="panel-b">
+<h2 style="margin-top:0">Token limits</h2>
+<table class="t"><thead><tr><th>Size</th><th>Input</th><th>Output</th></tr></thead><tbody>
+{% for size in F.SIZES %}<tr><td>{{ F.SIZE_LABELS[size] }}</td>
+<td><input name="ai_{{ size }}_input_tokens" type="number" min="100" max="{{ base.ai_max_input_tokens }}" value="{{ eff['ai_' ~ size ~ '_input_tokens'] }}"></td>
+<td><input name="ai_{{ size }}_output_tokens" type="number" min="100" max="{{ base.ai_max_output_tokens }}" value="{{ eff['ai_' ~ size ~ '_output_tokens'] }}"></td></tr>{% endfor %}
+</tbody></table>
+</div></div>
+
+<div class="panel"><div class="panel-b">
+<h2 style="margin-top:0">Budgets</h2>
+<p><label>Daily, up to ${{ "%.2f"|format(base.ai_daily_limit_usd) }}: $<input name="daily_limit_usd" type="number" step="0.01" min="0" max="{{ base.ai_daily_limit_usd }}" value="{{ '%.2f'|format(eff.ai_daily_limit_usd) }}"></label>
+<label>Monthly, up to ${{ "%.2f"|format(base.ai_monthly_limit_usd) }}: $<input name="monthly_limit_usd" type="number" step="0.01" min="0" max="{{ base.ai_monthly_limit_usd }}" value="{{ '%.2f'|format(eff.ai_monthly_limit_usd) }}"></label></p>
+<p class="muted">One request at a time ({{ base.ai_max_concurrent }} allowed). Saved answers are reused for {{ base.ai_cache_hours }} hours at no cost.</p>
+<button class="primary">Save AI settings</button>
+</div></div>
+</form>
+<form method="post" action="/ui/ai-admin" class="inline"><input type="hidden" name="reset" value="yes"><button>Reset to .env values</button></form>
+
+{% set u = st.usage %}
+<div class="panel"><div class="panel-b">
+<h2 style="margin-top:0">AI use this month</h2>
+{% if not u.requests %}<p class="muted">No AI requests yet. Nothing has been spent.</p>{% else %}
+<p>${{ "%.4f"|format(u.cost_usd) }} in {{ u.api_calls }} calls, {{ u.cache_hits }} reused free.{% if u.haiku_share is not none %} Haiku share of paid calls: {{ (u.haiku_share * 100)|round|int }}%.{% endif %}</p>
+{% for title, rows in [("By model", u.by_model), ("By task", u.by_task), ("By user", u.by_user)] %}
+<h3>{{ title }}</h3><table class="t"><thead><tr><th></th><th>Calls</th><th>Reused</th><th>Input</th><th>Output</th><th>Cost</th></tr></thead><tbody>
+{% for k, r in rows.items() %}<tr><td>{{ k }}</td><td>{{ r.calls }}</td><td>{{ r.cache_hits }}</td><td>{{ r.input_tokens }}</td><td>{{ r.output_tokens }}</td><td>${{ "%.4f"|format(r.cost_usd) }}</td></tr>{% endfor %}
+</tbody></table>{% endfor %}
+<h3>Last requests</h3><table class="t"><thead><tr><th>When (UTC)</th><th>Task</th><th>Model</th><th>Result</th><th>Tokens in / out</th><th>Cost</th></tr></thead><tbody>
+{% for r in u.recent %}<tr><td>{{ (r.at or "")[:16]|replace("T", " ") }}</td><td>{{ r.task }}</td><td>{{ r.model }}</td><td>{{ r.status }}</td><td>{{ r.input_tokens }} / {{ r.output_tokens }}</td><td>${{ "%.4f"|format(r.cost_usd or 0) }}</td></tr>{% endfor %}
+</tbody></table>{% endif %}
+<p class="muted">Prices of {{ u.pricing_version }}. Costs come from the token counts the API reported.</p>
+</div></div>
+{% endblock %}

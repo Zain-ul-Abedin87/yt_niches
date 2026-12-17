@@ -45,12 +45,14 @@ To switch off: press **Pause AI** on the page (works at once, nothing else chang
 | `YTI_AI_PROVIDER` | rules | `anthropic` to use Claude |
 | `YTI_ANTHROPIC_API_KEY` | empty | Read on the server only; never shown on a page, in a log or in the usage file |
 | `YTI_AI_MODEL_STANDARD` | claude-sonnet-5-5 | Model for the brief (standard tier) |
-| `YTI_AI_MODEL_ECONOMY` | claude-haiku-5-5 | Used only when the standard model's worst case doesn't fit the budget left |
+| `YTI_AI_MODEL_ECONOMY` | claude-haiku-5-5 | Simple tasks (any task not listed); the brief never moves to it to save money |
 | `YTI_AI_MODEL_PREMIUM` | claude-opus-5-5 | Used only for premium tasks, and only with the next switch on |
 | `YTI_AI_ALLOW_PREMIUM` | false | Allow the premium model at all |
-| `YTI_AI_EFFORT` | medium | low / medium / high |
-| `YTI_AI_MAX_INPUT_TOKENS` | 6000 | Largest context sent; lists are cut first, then the request is refused |
-| `YTI_AI_MAX_OUTPUT_TOKENS` | 6000 | Largest answer (thinking included); also sets the worst-case cost check |
+| `YTI_AI_EFFORT_ECONOMY` / `_STANDARD` / `_PREMIUM` | low / medium / medium | Effort per tier: low, medium or high |
+| `YTI_AI_SIMPLE_INPUT_TOKENS` / `_OUTPUT_` | 1500 / 500 | Simple tasks |
+| `YTI_AI_STANDARD_INPUT_TOKENS` / `_OUTPUT_` | 3000 / 1200 | Standard tasks |
+| `YTI_AI_ADVANCED_INPUT_TOKENS` / `_OUTPUT_` | 6000 / 2500 | Advanced research (the brief). Output includes thinking |
+| `YTI_AI_MAX_INPUT_TOKENS` / `YTI_AI_MAX_OUTPUT_TOKENS` | 6000 / 6000 | Ceilings no limit or page can pass |
 | `YTI_AI_TIMEOUT_SECONDS` | 120 | A request is stopped after this |
 | `YTI_AI_MAX_RETRIES` | 2 | Retries on rate limits and server errors (done by the SDK) |
 | `YTI_AI_DAILY_LIMIT_USD` | 1.00 | Spending limit per day (UTC) |
@@ -61,6 +63,9 @@ To switch off: press **Pause AI** on the page (works at once, nothing else chang
 | `YTI_AI_SHARE_YOUTUBE_DATA` | false | Keep false unless YouTube's policies allow sending their data to an AI service |
 | `YTI_AI_STATE_DIR` | data/ai | Usage record (`usage.jsonl`), reservations, saved briefs (`cache/`) and the pause switch; not in the database, not in Git |
 
+`YTI_AI_EFFORT` was replaced by the per-tier settings on 17 Dec; if it is still in `.env` it is ignored.
+Most of these can also be changed (within the same limits) on the **AI settings** page (`/ai-admin`).
+
 `YTI_AI_MODEL` and `YTI_AI_PRICE_INPUT_PER_MTOK` / `..._OUTPUT_...` were removed on 17 Dec 2026. If they are
 still in your `.env` they are ignored (nothing breaks). Prices now live in code, in
 `backend/app/services/ai_finops.py` (`PRICES`, `PRICING_VERSION`), copied from Anthropic's pricing page.
@@ -69,9 +74,9 @@ still in your `.env` they are ignored (nothing breaks). Prices now live in code,
 
 See `docs/AI_COST_CONTROL.md` for the full design. In short:
 
-- **Which model:** the brief is a standard task and uses Claude Sonnet 5.5. If its worst case doesn't fit the
-  budget left, it steps down to Claude Haiku 5.5 and the page says so. It never steps up by itself. Opus 5.5 is
-  used only for premium tasks with `YTI_AI_ALLOW_PREMIUM=true` and enough budget.
+- **Which model:** the brief is advanced research and uses Claude Sonnet 5.5. If its worst case doesn't fit the
+  budget left, nothing is sent and the rules make the brief; it never moves to Haiku to save money and never
+  steps up. Opus 5.5 is used only for the premium task, after your typed approval on the AI settings page.
 - **Before sending:** the app works out the most the request could cost (context estimate plus the full output
   limit) and holds that amount as a reservation, so two requests at once can't pass a limit together. If it
   could pass today's or this month's limit, **nothing is sent**.
@@ -100,11 +105,10 @@ All sections present; exactly seven distinct titles with one hook each; no promi
 (the same check saved briefs use); no title that copies a stored video title (same words, or 80% of the same
 words). A Claude brief that fails is thrown away and the rules make one.
 
-## Server-side fallback
+## No fallback model
 
-Requests to Sonnet 5.5 and Opus 5.5 use the API's server-side fallback (`fallbacks: "default"`), so if the
-model declines a request the API can retry it on a fallback model. Haiku 5.5 has no server-side fallback, so
-none is sent for it. If it still declines, the rules make the brief.
+No request asks the API for a fallback model (removed 17 Dec: it could re-run a declined request on a dearer
+model). If Claude declines, the usage file says "refused" and the rules make the brief.
 
 ## What this is not
 

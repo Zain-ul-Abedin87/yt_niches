@@ -113,16 +113,28 @@ class Settings(BaseSettings):
     # Before a paid call, ask Anthropic's free count_tokens endpoint for the real input size (one extra,
     # free request with its own rate limit). If it fails, the high-side estimate below is used.
     ai_count_tokens: bool = True
-    ai_effort: str = "medium"  # low | medium | high
-    # Rough cap on what one request may send (tokens estimated at 3 characters each, on the high side).
-    # Longer context is trimmed list by list; if it still doesn't fit, nothing is sent.
+    # Reasoning effort per tier (low | medium | high). Haiku does simple work at low effort; Sonnet at medium.
+    # Higher effort means more thinking tokens, which are billed as output and count against the output limit.
+    ai_effort_economy: str = "low"
+    ai_effort_standard: str = "medium"
+    ai_effort_premium: str = "medium"
+    # Token limits per task size (ai_finops.TASKS gives each task its size). Output includes thinking tokens.
+    # Starting limits from the owner's 17 Dec directive; change them here or on the AI settings page.
+    ai_simple_input_tokens: int = Field(default=1500, ge=200, le=50000)
+    ai_simple_output_tokens: int = Field(default=500, ge=100, le=32000)
+    ai_standard_input_tokens: int = Field(default=3000, ge=200, le=50000)
+    ai_standard_output_tokens: int = Field(default=1200, ge=100, le=32000)
+    ai_advanced_input_tokens: int = Field(default=6000, ge=200, le=50000)
+    ai_advanced_output_tokens: int = Field(default=2500, ge=100, le=32000)
+    # Hard ceilings over every task and over the AI settings page (tokens estimated at 3 characters each, on
+    # the high side). Longer context is trimmed list by list; if it still doesn't fit, nothing is sent.
     ai_max_input_tokens: int = Field(default=6000, ge=1000, le=50000)
-    # Ceiling for every task; each task has its own smaller or equal limit (ai_finops.TASKS).
     ai_max_output_tokens: int = Field(default=6000, ge=1000, le=32000)
     ai_timeout_seconds: float = Field(default=120.0, ge=10, le=600)
     ai_max_retries: int = Field(default=2, ge=0, le=5)
     # Spending limits in US dollars, from token counts the API reports and the prices below.
-    # A request that could pass a limit is refused before it is sent.
+    # A request that could pass a limit is refused before it is sent. The AI settings page can lower these
+    # but never raise them above the values here; nothing raises them automatically.
     ai_daily_limit_usd: float = Field(default=1.0, ge=0, le=100)
     ai_monthly_limit_usd: float = Field(default=10.0, ge=0, le=1000)
     # At most this many AI requests at once; a second one waits its turn or uses the rules.
