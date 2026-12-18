@@ -938,6 +938,56 @@ def check_niche_refresh(run, browser, db):
         ctx.close()
 
 
+def check_niche_consistency(run, browser, db):
+    """Milestone I audit (F11, F13, F15): the niche's sub-pages must not contradict each other. When Keep up to
+    date lists a run of this niche's searches, the ideas page must not say no search has run, and it must show
+    the same saved searches. No page may show an HTML entity such as "&amp;" as text. The new Video Lab and
+    channel filters are on the page and explain what they can't do."""
+    slug = "/niches/e2e-drones"
+    ctx = browser.new_context(viewport={"width": 1280, "height": 900})
+    page = ctx.new_page()
+    log = run.watch(page)
+    try:
+        page.goto(run.base + slug + "/refresh")
+        runs = page.locator("#refresh-history .refresh-run").count()
+        saved = page.locator("#refresh-searches .refresh-search").count()
+        page.goto(run.base + slug + "/ideas")
+        probs = page_problems(page, log)
+        warned = page.locator("#ideas-not-researched").count()
+        listed = page.locator("#ideas-searches .niche-search").count()
+        if runs and warned:
+            probs.append(f"refresh lists {runs} run(s) but ideas says no search has run")
+        if listed != saved:
+            probs.append(f"ideas lists {listed} saved search(es), refresh lists {saved}")
+        if not runs:
+            probs.append("demo niche has no run on record, so the check proves nothing")
+        run.record("Niche consistency", "ideas and refresh agree on searches and runs", not probs,
+                   "; ".join(probs) or f"{saved} searches, {runs} runs", run.shot(page, "niche_consistency"))
+        found = []
+        for sub in ("", "/channels", "/videos?window=all", "/ideas", "/refresh"):
+            page.goto(run.base + slug + sub)
+            text = page.evaluate("document.body.textContent")
+            for ent in ("&amp;", "&quot;", "&#39;", "&lt;", "&gt;"):
+                if ent in text:
+                    found.append(f"{slug + sub}: {ent}")
+        run.record("Niche consistency", "no HTML entity shows as text on the niche pages", not found,
+                   "; ".join(found))
+        page.goto(run.base + slug + "/videos")
+        options = page.locator('select[name="window"] option').evaluate_all("els => els.map(e => e.value)")
+        missing = [w for w in ("60d", "90d", "180d", "365d") if w not in options]
+        page.goto(run.base + slug + "/videos?window=all&length=short")
+        note = page.locator("#video-range-note").inner_text() if page.locator("#video-range-note").count() else ""
+        ok = not missing and "Shorts" in note and page.locator("#video-retention-note").count() == 1
+        run.record("Niche consistency", "Video Lab has 60 to 365 day ranges and says Shorts can't be confirmed",
+                   ok, f"missing {missing}; note {note[:60]!r}")
+        page.goto(run.base + slug + "/channels?country=USA")
+        ok = "two-letter country code" in page.inner_text("main")
+        run.record("Niche consistency", "a country that isn't a two-letter code is explained", ok, page.url)
+    except Exception as exc:
+        run.record("Niche consistency", "step", False, str(exc).splitlines()[0])
+    ctx.close()
+
+
 def check_button_contrast(run, browser, nav):
     """Every visible primary button shows its text (and icon) against its own fill, in both themes."""
     for theme in ("light", "dark"):
@@ -1074,6 +1124,7 @@ def main() -> int:
                      ("niche tables", lambda: check_niche_tables(run, browser, db)),
                      ("niche ideas", lambda: check_niche_ideas(run, browser, db)),
                      ("niche refresh", lambda: check_niche_refresh(run, browser, db)),
+                     ("niche consistency", lambda: check_niche_consistency(run, browser, db)),
                      ("saving", lambda: check_saved_and_double_submit(run, browser, db)),
                      ("tester mode", lambda: check_tester_mode(run, browser, db, out))]
             for name, step in steps:

@@ -1182,14 +1182,21 @@ def explore_niche(slug: str, group: str | None = "all") -> dict:
         return out
 
 
+def _opt(v: int | None) -> str:
+    return "" if v is None else str(int(v))
+
+
 @tool
 def get_niche_channels(slug: str, group: str | None = "all", sub_niche: str = "", q: str = "",
                        min_subscribers: int | None = None, max_subscribers: int | None = None,
-                       language: str = "", sort: str = "found", page: int = 1) -> dict:
+                       language: str = "", sort: str = "found", page: int = 1, country: str = "",
+                       min_views: int | None = None, max_views: int | None = None,
+                       min_videos: int | None = None, max_videos: int | None = None) -> dict:
     """Channels this niche's saved searches found, as on the niche's channel table (50 a page): raw subscriber,
     view and video counts with the date they were collected, first found, stored upload dates and language.
-    sort: found, subs_desc, subs_asc, created_desc, created_asc, upload_desc or name. No ranking or score;
-    owned and hidden channels are left out."""
+    sort: found, subs_desc, subs_asc, created_desc, created_asc, upload_desc or name. country: two-letter codes
+    the channel declares itself (blank never matches). Ranges leave out channels whose counts weren't collected.
+    No ranking or score; owned and hidden channels are left out."""
     from .services import niche_tables as NT
     if sort not in NT.CHANNEL_SORTS:
         raise ToolError(f"sort must be one of: {', '.join(NT.CHANNEL_SORTS)}")
@@ -1199,7 +1206,9 @@ def get_niche_channels(slug: str, group: str | None = "all", sub_niche: str = ""
         t = NT.niche_channels(s, cat, grp, q=q or "", sub_niche=sub_niche or "",
                               min_subs="" if min_subscribers is None else str(min_subscribers),
                               max_subs="" if max_subscribers is None else str(max_subscribers),
-                              language=language or "", sort=sort, page=max(1, int(page or 1)))
+                              language=language or "", sort=sort, page=max(1, int(page or 1)),
+                              country=country or "", min_views=_opt(min_views), max_views=_opt(max_views),
+                              min_videos=_opt(min_videos), max_videos=_opt(max_videos))
         if t.errors:
             raise ToolError("; ".join(t.errors))
         items = [{"title": r.channel.title, "channel_id": r.channel.youtube_channel_id,
@@ -1218,14 +1227,20 @@ def get_niche_channels(slug: str, group: str | None = "all", sub_niche: str = ""
 
 @tool
 def get_niche_videos(slug: str, group: str | None = "all", window: str = "7d", sort: str = "newest",
-                     sub_niche: str = "", language: str = "", limit: int = 50) -> dict:
+                     sub_niche: str = "", language: str = "", limit: int = 50, min_views: int | None = None,
+                     max_views: int | None = None, min_minutes: int | None = None, max_minutes: int | None = None,
+                     length: str = "") -> dict:
     """Videos this niche's saved searches found, as in the niche Video Lab: title, channel, publish date, when
     the search first found it, and lifetime views as YouTube reported them on the date shown (null when not
-    collected). window: 24h, 7d, 14d, 30d or all (by publish date). sort: newest, views, longest or shortest.
-    'views' sorts by a raw lifetime value: it is not a viral, outlier or trend label."""
+    collected). window: 24h, 7d, 14d, 30d, 60d, 90d, 180d, 365d or all (by publish date; only videos a search found
+    in the last 30 days are stored). sort: newest, views, longest or shortest. length: short (3 minutes or less,
+    which the API can't confirm is a Short) or long. View and length filters leave out videos without stored
+    figures. 'views' sorts by a raw lifetime value: it is not a viral, outlier or trend label."""
     from .services import niche_tables as NT
     if window not in NT.VIDEO_WINDOWS or window == "custom":
-        raise ToolError("window must be one of: 24h, 7d, 14d, 30d, all")
+        raise ToolError("window must be one of: " + ", ".join(k for k in NT.VIDEO_WINDOWS if k != "custom"))
+    if length not in NT.VIDEO_LENGTHS:
+        raise ToolError("length must be short, long or empty")
     if sort not in NT.VIDEO_SORTS:
         raise ToolError(f"sort must be one of: {', '.join(NT.VIDEO_SORTS)}")
     lim = max(1, min(int(limit or 50), MAX_PAGE))
@@ -1234,7 +1249,8 @@ def get_niche_videos(slug: str, group: str | None = "all", window: str = "7d", s
         cat = _niche(s, slug)
         try:
             rows = NT.niche_videos(s, cat, grp, window=window, sort=sort, sub_niche=sub_niche or "",
-                                   language=language or "")
+                                   language=language or "", min_views=_opt(min_views), max_views=_opt(max_views),
+                                   min_minutes=_opt(min_minutes), max_minutes=_opt(max_minutes), length=length)
         except ValueError as exc:
             raise ToolError(str(exc)) from exc
         items = [{"video_id": r.youtube_video_id, "title": r.title, "channel": r.channel.title,
@@ -1302,7 +1318,10 @@ def get_niche_refresh_plan(slug: str, group: str | None = "all") -> dict:
                                         "and videos are not fetched again, so a run usually costs less."},
             "seeds_not_saved": p.unsaved_seeds,
             "recent_runs": [{"started_at": _iso(r.started_at), "status": r.status, "searches": r.searches,
-                             "results_in_that_run": r.results, "channels_first_seen": r.new_channels,
+                             "results_in_whole_run": r.results, "channels_first_seen_in_whole_run": r.new_channels,
+                             "other_searches_in_run": r.other_searches,
+                             "this_niche_stored_results": r.niche_results,
+                             "this_niche_new_channels": r.niche_new_channels,
                              "error": r.errors} for r in p.history],
             "notes": p.notes,
         }

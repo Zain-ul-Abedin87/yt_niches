@@ -44,7 +44,9 @@
 <section class="panel" id="refresh-history">{{ panel_head("Run history", count=p.history|length, icon_name="list") }}
 {% if p.history %}<ul class="rows">{% for r in p.history %}<li class="refresh-run"><div class="grow">
 <span class="title">{{ dt(r.started_at) }} UTC</span> {{ badge(r.status, "ok" if r.status == "succeeded" else ("warn" if r.status in ("partial", "running") else "")) }}
-<span class="sub">{% for t in r.searches %}<span dir="auto">"{{ t }}"</span>{{ ", " if not loop.last }}{% endfor %} · {{ r.results }} result{{ "s" if r.results != 1 }} for all searches in that run · {{ r.new_channels }} channel{{ "s" if r.new_channels != 1 }} seen for the first time{% if r.errors %} · error: {{ r.errors }}{% endif %}</span></div></li>{% endfor %}</ul>
+<span class="sub">{% for t in r.searches %}<span dir="auto">"{{ t }}"</span>{{ ", " if not loop.last }}{% endfor %}</span>
+<span class="sub run-niche">This niche: {% if r.niche_results is not none %}{{ r.niche_results }} stored result{{ "s" if r.niche_results != 1 }}, {{ r.niche_new_channels }} new channel{{ "s" if r.niche_new_channels != 1 }}{% else %}counts unknown (the stored results of that run were removed after the retention period){% endif %}</span>
+<span class="sub run-total">Whole run{% if r.other_searches %}, including {{ r.other_searches }} other search{{ "es" if r.other_searches != 1 }}{% endif %}: {{ r.results }} result{{ "s" if r.results != 1 }}, {{ r.new_channels }} channel{{ "s" if r.new_channels != 1 }} seen for the first time{% if r.errors %} · error: {{ r.errors }}{% endif %}</span></div></li>{% endfor %}</ul>
 {% else %}<p class="muted">No run of this niche's searches is on record.</p>{% endif %}
 </section>
 {% endblock %}

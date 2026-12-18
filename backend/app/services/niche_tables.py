@@ -16,7 +16,8 @@ from sqlalchemy.orm import Session
 
 from ..models import Channel, DiscoveryHit, Video, VideoSnapshot
 from . import languages as L
-from .niche_radar import (Category, _hidden_channel_ids, _latest_snapshots, _norm, _queries_for)
+from .niche_radar import (Category, _hidden_channel_ids, _latest_snapshots, _norm, _queries_for,
+                          queries_for_sub_niche)
 
 PER_PAGE = 50
 CHANNEL_SORTS = {
@@ -30,7 +31,14 @@ CHANNEL_SORTS = {
 }
 VIDEO_WINDOWS = {"24h": ("Last 24 hours", timedelta(hours=24)), "7d": ("Last 7 days", timedelta(days=7)),
                  "14d": ("Last 14 days", timedelta(days=14)), "30d": ("Last 30 days", timedelta(days=30)),
+                 "60d": ("Last 60 days", timedelta(days=60)), "90d": ("Last 90 days", timedelta(days=90)),
+                 "180d": ("Last 180 days", timedelta(days=180)), "365d": ("Last 365 days", timedelta(days=365)),
                  "all": ("Any date", None), "custom": ("Custom dates", None)}
+# YouTube's Data API has no field that says a video is a Short. The length filter splits by the stored
+# duration only: "short" is 3 minutes or less (YouTube's own upper limit for a Short), "long" is longer.
+# A video of 3 minutes or less can still be an ordinary upload, so this is a length, not a format label.
+SHORT_MAX_SECONDS = 180
+VIDEO_LENGTHS = {"": "Any length", "short": "3 minutes or less (may be a Short)", "long": "Longer than 3 minutes"}
 VIDEO_SORTS = {"newest": "Newest first (publish date)", "views": "Most views (lifetime)",
                "longest": "Longest first", "shortest": "Shortest first"}
 
@@ -52,6 +60,18 @@ def _int(raw: str, label: str) -> int | None:
     return int(raw)
 
 
+def parse_countries(raw: str, label: str = "Country") -> list[str]:
+    """Two-letter country codes (ISO 3166-1 alpha-2), comma or space separated, e.g. "US, DE"."""
+    out = []
+    for part in (raw or "").replace(",", " ").split():
+        code = part.strip().upper()
+        if len(code) != 2 or not code.isalpha():
+            raise TableError(f"{label}: {part!r} isn't a two-letter country code such as US or DE.")
+        if code not in out:
+            out.append(code)
+    return out
+
+
 def _date(raw: str, label: str) -> date | None:
     raw = (raw or "").strip()
     if not raw:
@@ -69,8 +89,7 @@ def _niche_hits(session: Session, cat: Category, group, sub_niche: str = ""):
         sn = next((s for s in cat.sub_niches if _norm(s.name) == _norm(sub_niche)), None)
         if sn is None:
             raise TableError(f"{cat.name} has no sub-niche called {sub_niche!r}.")
-        seeds = {_norm(s) for s in sn.seeds}
-        queries = [q for q in queries if _norm(q.query_text) in seeds]
+        queries = queries_for_sub_niche(cat, queries, sn.name)
     if not queries:
         return queries, []
     hits = session.scalars(select(DiscoveryHit).where(DiscoveryHit.query_id.in_([q.id for q in queries]))
@@ -119,7 +138,9 @@ class ChannelTable:
 
 def niche_channels(session: Session, cat: Category, group=None, *, q: str = "", sub_niche: str = "",
                    min_subs: str = "", max_subs: str = "", created_after: str = "", created_before: str = "",
-                   language: str = "", sort: str = "found", page: int = 1, per_page: int = PER_PAGE) -> ChannelTable:
+                   language: str = "", sort: str = "found", page: int = 1, per_page: int = PER_PAGE,
+                   country: str = "", min_views: str = "", max_views: str = "", min_videos: str = "",
+                   max_videos: str = "") -> ChannelTable:
     from .groups import labels_of
     errors: list[str] = []
 
@@ -134,6 +155,11 @@ def niche_channels(session: Session, cat: Category, group=None, *, q: str = "", 
     ca = take(_date, created_after, "Created after")
     cb = take(_date, created_before, "Created before")
     langs = take(L.parse_list, language, "Channel language") or []
+    vlo = take(_int, min_views, "Minimum channel views")
+    vhi = take(_int, max_views, "Maximum channel views")
+    nlo = take(_int, min_videos, "Minimum public videos")
+    nhi = take(_int, max_videos, "Maximum public videos")
+    countries = take(parse_countries, country, "Country") or []
     queries, hits = _niche_hits(session, cat, group, sub_niche)
     shown = _shown_channels(session, hits)
     first: dict[str, datetime] = {}
@@ -183,6 +209,18 @@ def niche_channels(session: Session, cat: Category, group=None, *, q: str = "", 
         if ca and created < ca or cb and created > cb:
             continue
         if langs and not L.keep(c.default_language, langs, None):
+            continue
+        # country is what the channel itself declares on YouTube (often blank): blank never matches a country
+        if countries and (c.country or "").upper() not in countries:
+            continue
+        # ranges on channel views or video count leave out channels whose counts weren't collected
+        if (vlo is not None or vhi is not None) and row.views is None:
+            continue
+        if vlo is not None and row.views < vlo or vhi is not None and row.views > vhi:
+            continue
+        if (nlo is not None or nhi is not None) and row.videos is None:
+            continue
+        if nlo is not None and row.videos < nlo or nhi is not None and row.videos > nhi:
             continue
         rows.append(row)
     key = {
@@ -266,9 +304,17 @@ def video_language(v: Video | None) -> str:
 
 def niche_videos(session: Session, cat: Category, group=None, *, window: str = "7d", start: str = "",
                  end: str = "", sort: str = "newest", sub_niche: str = "", language: str = "",
-                 now: datetime | None = None, limit: int = 200) -> list[VideoRow]:
+                 now: datetime | None = None, limit: int = 200, min_views: str = "", max_views: str = "",
+                 min_minutes: str = "", max_minutes: str = "", length: str = "") -> list[VideoRow]:
     lo, hi = video_window(window, start, end, now)
     langs = L.parse_list(language, "Video language")
+    if length not in VIDEO_LENGTHS:
+        raise TableError(f"Unknown length {length!r}: use short, long or leave it empty.")
+    vlo, vhi = _int(min_views, "Minimum views"), _int(max_views, "Maximum views")
+    mlo, mhi = _int(min_minutes, "Minimum minutes"), _int(max_minutes, "Maximum minutes")
+    for a, b, what in ((vlo, vhi, "views"), (mlo, mhi, "minutes")):
+        if a is not None and b is not None and b < a:
+            raise TableError(f"The maximum {what} must be at least the minimum.")
     _, hits = _niche_hits(session, cat, group, sub_niche)
     shown = _shown_channels(session, hits)
     seen: dict[str, DiscoveryHit] = {}
@@ -297,6 +343,22 @@ def niche_videos(session: Session, cat: Category, group=None, *, window: str = "
         for r in rows:
             if r.video is not None:
                 r.snapshot = snaps.get(r.video.id)
+    # Range filters only keep videos whose stored value can be checked: a video seen only in a search
+    # (no stored duration or view count) is left out while such a filter is on. The page says so.
+    if vlo is not None or vhi is not None:
+        rows = [r for r in rows if r.views is not None
+                and (vlo is None or r.views >= vlo) and (vhi is None or r.views <= vhi)]
+    if mlo is not None or mhi is not None or length:
+        def fits(r: VideoRow) -> bool:
+            d = r.duration
+            if d is None:
+                return False
+            if mlo is not None and d < mlo * 60 or mhi is not None and d > mhi * 60:
+                return False
+            if length == "short" and d > SHORT_MAX_SECONDS or length == "long" and d <= SHORT_MAX_SECONDS:
+                return False
+            return True
+        rows = [r for r in rows if fits(r)]
     if sort == "views":
         rows.sort(key=lambda r: (r.views is None, -(r.views or 0)))
     elif sort in ("longest", "shortest"):

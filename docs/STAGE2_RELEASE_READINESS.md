@@ -18,7 +18,7 @@ run on his PC. Mocked tests are never live validation.
 | F keywords, openings, references | Independently verified | his PC at e74d996: pytest 938 passed, e2e 242/242 (report data\e2e\20261218-073215) |
 | G refresh, quota estimate, MCP | Independently verified | his PC at e74d996: pytest 938 passed, e2e 242/242 (report data\e2e\20261218-073215) |
 | H regression and this audit | Independently verified | his PC at e74d996: pytest 938 passed, e2e 242/242 (report data\e2e\20261218-073215) |
-| I live validation | Partial: live run done (07:43 PKT); link-query verified and six searches linked on his PC (09:48 PKT); both niche main pages checked in his browser (09:52 PKT); title-escaping defect fixed in 17f1163 and verified on his PC (10:18 PKT: pytest 948 passed, e2e 242/242); browser recheck of the firearms title and the sub-pages pending | section 5, Milestone I results |
+| I live validation | Partial: live run done (07:43 PKT); link-query verified and six searches linked on his PC (09:48 PKT); both niche main pages checked in his browser (09:52 PKT); title-escaping defect fixed in 17f1163 and verified on his PC (10:18 PKT: pytest 948 passed, e2e 242/242); browser recheck of the firearms title and the sub-pages pending; independent browser audit F11-F15 fixed here, his PC check pending. **Open.** | section 5, Milestone I results and audit F11-F15 |
 
 ## 2. What the Milestone H regression covers
 
@@ -160,3 +160,25 @@ Still pending: his PC run of the fix (pytest + e2e) and a recheck of the firearm
 - Browser e2e on his PC: 242 passed, 0 failed (report data\e2e\20261218-101447\report.md).
 - What this proves: the decoding fix runs on his Python 3.12.10 and broke no other page. The new tests use a mocked search.list, so they are not live evidence.
 - Not yet checked: the firearms niche page in his browser after the fix (the title should read "Unboxing & Test"), and the Channels, Videos, Ideas and Refresh sub-pages of both niches. No quota was used and his database was not changed by this step.
+
+### Milestone I audit F11-F15 (18 Dec 2026, ~11:30 PKT, fixed here, not yet checked on his PC)
+
+He had his 8 niche sub-pages on 127.0.0.1:8000 inspected (firearms 56 channels, tech 58, 3 searches each,
+quota search 7/100). Each finding was checked against the source code before changing anything. Tests use a
+live-shaped fixture (8 channels in two groups, 6 searches linked to the two niches, one discovery run) in
+backend/tests/test_milestone_i_audit.py (29 tests; 15 of them fail on the code before this fix). Mocked:
+no live API call, no quota, nothing written to his database.
+
+| Finding | Confirmed in source? | Cause | Fix |
+|---|---|---|---|
+| F11 Ideas said no search had run, 0 keywords | Yes | Openings matched the exact seed only; keyword evidence ignored channels found by search (they are stored turned off) | Ideas uses the same group-scoped searches as Channels, Video Lab and Refresh; lists them with exact/related labels; keywords come from wording 2+ channels share; says when evidence is thin instead of inventing keywords |
+| F12 "pcp air rifle review", "survival gear review", "crossbow hunting" not counted for their sub-niches | Yes | Sub-niche status matched exact seed text only | `map_query`: exact match first, else a search containing every word of a seed or sub-niche is "related" (word rules, no embeddings, no new metric); Explore Niches, Ideas and the tables use it |
+| F13 "Unboxing &amp;amp; Test" | Not reproduced on current code | 17f1163 decodes search titles; a server started before that pull still serves old code | Tests write a raw escaped title and check the text of 13 pages; e2e checks the DOM text of the 5 niche pages. Restart the dashboard after pulling |
+| F14 Both Refresh pages showed the same 150 results, 113 new channels | Yes | Run totals cover the whole run (both niches' searches) | Kept and labelled "Whole run, including N other searches"; added "This niche: X stored results, Y new channels" from stored results, or "unknown" once they were removed after 30 days |
+| F15 Filters vs spec | Partly missing | 60/90/180/365-day presets, country, view and length ranges absent | Added on the pages and the MCP tools. Limits written on the page: the API has no Shorts flag (filter is "3 minutes or less", not proof of a Short); search results are kept 30 days, so long ranges only show older videos a recent search found; country is self-declared and often blank |
+
+E2E: new step "niche consistency" (ideas and refresh agree on searches and runs, no HTML entity in the DOM
+text of the niche pages, new ranges and notes, bad country explained). The demo data now records its
+discovery run like a live run (job with queries_run, job id on every result, one escaped title).
+Chromium isn't available in this cloud session, so the new e2e step was checked over HTTP here and must
+run in his browser. Milestone I stays open until his PC run and his look at the 8 pages.

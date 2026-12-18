@@ -10,10 +10,17 @@
 <label>Created after <input type="date" name="created_after" value="{{ f.created_after }}"></label>
 <label>Created before <input type="date" name="created_before" value="{{ f.created_before }}"></label>
 <label>Channel language <input name="language" value="{{ f.language }}" size="10" placeholder="es, ar, unknown"></label>
+<label>Country <input name="country" value="{{ f.country }}" size="8" placeholder="US, DE"></label>
+<label>Total views from <input name="min_views" value="{{ f.min_views }}" size="10" inputmode="numeric"></label>
+<label>to <input name="max_views" value="{{ f.max_views }}" size="10" inputmode="numeric"></label>
+<label>Videos from <input name="min_videos" value="{{ f.min_videos }}" size="6" inputmode="numeric"></label>
+<label>to <input name="max_videos" value="{{ f.max_videos }}" size="6" inputmode="numeric"></label>
 <label>Order <select name="sort">{% for k, label in sorts.items() %}<option value="{{ k }}" {{ 'selected' if k == f.sort }}>{{ label }}</option>{% endfor %}</select></label>
 <button class="primary">{{ icon('search') }} Show</button> <a class="btn" href="/niches/{{ c.slug }}/channels">Clear filters</a></form>
 {% for e in t.errors %}<p class="msg warn">{{ icon('alert') }}<span>{{ e }}</span></p>{% endfor %}
 {% if f.min_subs or f.max_subs %}<p class="muted">A subscriber range leaves out channels whose count is hidden or not collected yet, because they can't be checked against it.</p>{% endif %}
+{% if f.min_views or f.max_views or f.min_videos or f.max_videos %}<p class="muted" id="channel-range-note">A views or video-count range leaves out channels whose counts weren't collected yet.</p>{% endif %}
+{% if f.country %}<p class="muted" id="channel-country-note">Country is what each channel declares on YouTube itself. Many channels leave it blank, and a blank country never matches.</p>{% endif %}
 <section class="panel" id="niche-channel-table">{{ panel_head(t.total ~ " channels", count=none, icon_name="user") }}
 {% if t.rows %}<div class="tbl"><table class="stack"><tr class="head"><th>Channel</th><th>Subscribers</th><th>Total views</th><th>Videos</th><th>Created (YouTube)</th><th>Stored uploads (earliest, latest)</th><th>Language, country</th><th>Found, last collected</th><th>Your review</th></tr>
 {% for r in t.rows %}{% set ch = r.channel %}<tr class="niche-channel">

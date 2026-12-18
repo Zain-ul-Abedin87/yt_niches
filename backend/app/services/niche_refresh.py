@@ -87,9 +87,12 @@ class RunRecord:
     started_at: datetime
     status: str
     searches: list[str]
-    results: int
-    new_channels: int
+    results: int                       # whole run, every search in it (from the job record)
+    new_channels: int                  # whole run
     errors: str | None
+    niche_results: int | None = None   # stored results of this niche's searches in that run
+    niche_new_channels: int | None = None  # of the run's new channels, those this niche's searches found
+    other_searches: int = 0            # searches in the run that are not this niche's
 
 
 @dataclass
@@ -160,8 +163,13 @@ def _last_results(session: Session, queries: list[DiscoveryQuery]) -> dict[int, 
     return out
 
 
-def _history(session: Session, texts: set[str]) -> list[RunRecord]:
-    """Recent discovery runs that ran at least one of this niche's searches (read from the job record)."""
+def _history(session: Session, queries) -> list[RunRecord]:
+    """Recent discovery runs that ran at least one of this niche's searches (read from the job record).
+    A run can include other niches' searches too, so the run-wide totals stay labelled as such and the
+    niche's own share is counted from the stored results (DiscoveryHit.job_id and query_id). Results older
+    than the retention period are deleted, so the niche's share is shown as unknown when none remain."""
+    texts = {q.query_text for q in queries}
+    ids = [q.id for q in queries]
     out: list[RunRecord] = []
     jobs = session.scalars(select(ResearchJob).where(ResearchJob.job_type == "discovery")
                            .order_by(ResearchJob.started_at.desc()).limit(200))
@@ -170,12 +178,20 @@ def _history(session: Session, texts: set[str]) -> list[RunRecord]:
             detail = json.loads(job.detail_json or "{}")
         except ValueError:
             continue
-        mine = [t for t in detail.get("queries_run") or [] if t in texts]
+        ran = list(detail.get("queries_run") or [])
+        mine = [t for t in ran if t in texts]
         if not mine:
             continue
-        out.append(RunRecord(job.id, _aware(job.started_at), job.status, mine,
-                             int(detail.get("hits_recorded") or 0), len(detail.get("new_channel_ids") or []),
-                             job.error_summary))
+        new_ids = set(detail.get("new_channel_ids") or [])
+        rec = RunRecord(job.id, _aware(job.started_at), job.status, mine,
+                        int(detail.get("hits_recorded") or 0), len(new_ids), job.error_summary,
+                        other_searches=len(ran) - len(mine))
+        rows = session.execute(select(DiscoveryHit.youtube_channel_id).where(
+            DiscoveryHit.job_id == job.id, DiscoveryHit.query_id.in_(ids))).all() if ids else []
+        if rows:
+            rec.niche_results = len(rows)
+            rec.niche_new_channels = len({c for (c,) in rows} & new_ids)
+        out.append(rec)
         if len(out) >= HISTORY:
             break
     return out
@@ -195,7 +211,7 @@ def refresh_plan(session: Session, cat: Category, group, settings: Settings,
     unsaved = [s for s in cat.all_seeds() if " ".join(s.lower().split()) not in saved]
     last = max((s.last_run_at for s in states if s.last_run_at), default=None)
     plan = RefreshPlan(cat, states, estimate(session, runnable, settings, now), last, unsaved,
-                       _history(session, {q.query_text for q in queries}))
+                       _history(session, queries))
     if not queries:
         plan.notes.append("This niche has no saved searches yet. Save a seed as a search on the niche page first; "
                           "saving runs nothing.")

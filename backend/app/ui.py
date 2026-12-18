@@ -1712,7 +1712,9 @@ def niche_page(request: Request, slug: str, session: Session = Depends(get_sessi
 @router.get("/niches/{slug}/channels", response_class=HTMLResponse)
 def niche_channels_page(request: Request, slug: str, q: str = "", sub: str = "", min_subs: str = "",
                         max_subs: str = "", created_after: str = "", created_before: str = "", language: str = "",
-                        sort: str = "found", page: int = 1, session: Session = Depends(get_session)):
+                        country: str = "", min_views: str = "", max_views: str = "", min_videos: str = "",
+                        max_videos: str = "", sort: str = "found", page: int = 1,
+                        session: Session = Depends(get_session)):
     """Every channel the category's saved searches found, as a table of stored raw YouTube values."""
     from .services import languages as LANGS
     from .services import niche_tables as NT
@@ -1722,11 +1724,15 @@ def niche_channels_page(request: Request, slug: str, q: str = "", sub: str = "",
     sort = sort if sort in NT.CHANNEL_SORTS else "found"
     f = {"q": q.strip()[:100], "sub": sub.strip()[:60], "min_subs": min_subs.strip()[:15],
          "max_subs": max_subs.strip()[:15], "created_after": created_after.strip()[:10],
-         "created_before": created_before.strip()[:10], "language": language.strip()[:60], "sort": sort}
+         "created_before": created_before.strip()[:10], "language": language.strip()[:60],
+         "country": country.strip()[:40], "min_views": min_views.strip()[:18], "max_views": max_views.strip()[:18],
+         "min_videos": min_videos.strip()[:10], "max_videos": max_videos.strip()[:10], "sort": sort}
     try:
         table = NT.niche_channels(session, cat, _scope(request, session), q=f["q"], sub_niche=f["sub"],
                                   min_subs=f["min_subs"], max_subs=f["max_subs"], created_after=f["created_after"],
-                                  created_before=f["created_before"], language=f["language"], sort=sort, page=page)
+                                  created_before=f["created_before"], language=f["language"], sort=sort, page=page,
+                                  country=f["country"], min_views=f["min_views"], max_views=f["max_views"],
+                                  min_videos=f["min_videos"], max_videos=f["max_videos"])
     except NT.TableError as exc:
         return _back(f"/niches/{cat.slug}/channels", str(exc))
     keep = [(k, v) for k, v in f.items() if v and k != "sort" or (k == "sort" and v != "found")]
@@ -1737,7 +1743,8 @@ def niche_channels_page(request: Request, slug: str, q: str = "", sub: str = "",
 
 @router.get("/niches/{slug}/videos", response_class=HTMLResponse)
 def niche_videos_page(request: Request, slug: str, window: str = "7d", start: str = "", end: str = "",
-                      sort: str = "newest", sub: str = "", language: str = "",
+                      sort: str = "newest", sub: str = "", language: str = "", min_views: str = "",
+                      max_views: str = "", min_minutes: str = "", max_minutes: str = "", length: str = "",
                       session: Session = Depends(get_session)):
     """Niche Video Lab: videos the category's saved searches found, by publish date, with stored statistics."""
     from .services import niche_tables as NT
@@ -1747,15 +1754,18 @@ def niche_videos_page(request: Request, slug: str, window: str = "7d", start: st
     window = window if window in NT.VIDEO_WINDOWS else "7d"
     sort = sort if sort in NT.VIDEO_SORTS else "newest"
     rows, error = [], None
+    vf = {"min_views": min_views.strip()[:18], "max_views": max_views.strip()[:18],
+          "min_minutes": min_minutes.strip()[:6], "max_minutes": max_minutes.strip()[:6],
+          "length": length if length in NT.VIDEO_LENGTHS else ""}
     try:
         rows = NT.niche_videos(session, cat, _scope(request, session), window=window, start=start, end=end,
-                               sort=sort, sub_niche=sub.strip()[:60], language=language.strip()[:60])
+                               sort=sort, sub_niche=sub.strip()[:60], language=language.strip()[:60], **vf)
     except (NT.TableError, ValueError) as exc:
         error = str(exc)
     return _page(request, "niche_videos.html", {
         "c": cat, "rows": rows, "error": error, "window": window, "start": start[:10], "end": end[:10],
         "sort": sort, "sub": sub.strip()[:60], "language": language.strip()[:60],
-        "windows": NT.VIDEO_WINDOWS, "sorts": NT.VIDEO_SORTS}, session)
+        "windows": NT.VIDEO_WINDOWS, "sorts": NT.VIDEO_SORTS, "vf": vf, "lengths": NT.VIDEO_LENGTHS}, session)
 
 
 @router.get("/niches/{slug}/ideas", response_class=HTMLResponse)

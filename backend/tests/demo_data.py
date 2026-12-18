@@ -9,6 +9,7 @@ IDs and figures are invented. Technology and firearms/survival stay in separate 
 """
 from __future__ import annotations
 
+import json
 import sys
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -94,11 +95,25 @@ def seed(session, now: datetime | None = None) -> dict:
         session.add(DiscoveryEvent(channel_id=ch.id, youtube_channel_id=ch.youtube_channel_id, method="search",
                                    query_id=q.id, query_text=q.query_text, region_code="US", group_id=q.group_id,
                                    observed_at=ch.discovered_at, was_new=True))
-    for i, (q, ch) in enumerate([(q_gun, gun_rivals[0]), (q_gun, emerging[0]), (q_tech, tech_rivals[0]),
-                                 (q_tech, emerging[2]), (q_gun, gun_rivals[1])]):
+    # The discovery run that found these results, shaped like a live run: one job that ran both groups'
+    # searches, with the job id on every result (the niche Keep up to date page reads both).
+    hit_pairs = [(q_gun, gun_rivals[0]), (q_gun, emerging[0]), (q_tech, tech_rivals[0]), (q_tech, emerging[2]),
+                 (q_gun, gun_rivals[1])]
+    disc_job = ResearchJob(job_type="discovery", status="succeeded", started_at=now - timedelta(days=1),
+                           finished_at=now - timedelta(days=1), items_processed=len(hit_pairs),
+                           detail_json=json.dumps({"queries_run": [q_gun.query_text, q_tech.query_text],
+                                                   "hits_recorded": len(hit_pairs),
+                                                   "new_channel_ids": [emerging[0].youtube_channel_id,
+                                                                       emerging[2].youtube_channel_id]}))
+    session.add(disc_job)
+    session.flush()
+    for i, (q, ch) in enumerate(hit_pairs):
         vid = f"demovid{i:04d}"
-        session.add(DiscoveryHit(query_id=q.id, youtube_video_id=vid, youtube_channel_id=ch.youtube_channel_id,
-                                 video_title=f"Demo video {i} for {q.query_text}", result_position=i + 1,
+        # search.list returns titles HTML-escaped; result 2 is written that way, and the column decodes it on write.
+        hit_title = f"Demo video {i} for {q.query_text}" + (" &amp; night test" if i == 2 else "")
+        session.add(DiscoveryHit(query_id=q.id, job_id=disc_job.id, youtube_video_id=vid,
+                                 youtube_channel_id=ch.youtube_channel_id,
+                                 video_title=hit_title, result_position=i + 1,
                                  video_published_at=now - timedelta(days=3 * i + 1), observed_at=now - timedelta(days=1)))
         v = Video(youtube_video_id=vid, channel_id=ch.id, title=f"Demo video {i} for {q.query_text}",
                   published_at=now - timedelta(days=3 * i + 1), duration_seconds=600 + 60 * i)

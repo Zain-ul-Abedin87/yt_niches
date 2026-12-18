@@ -386,6 +386,90 @@ class CategoryCard:
         return STATUS_TEXT[self.status]
 
 
+# ---------------------------------------------------------------- search-to-niche mapping (Milestone I, F12)
+# A saved search belongs to a category when it is linked to the category's niche or its text is one of the
+# category's seeds (_queries_for). Inside the category, it maps to a sub-niche by its own words only:
+#   exact:   its text is one of that sub-niche's seeds (after case/space normalisation);
+#   related: every meaningful word of a seed, or of the sub-niche's name, is in the search's words
+#            (text_match.terms: stopwords such as "review" and "best" dropped, simple plural/-ing stems).
+# When several sub-niches relate, only the one(s) whose matched wording has the most words are kept, so
+# "pcp air rifle review" maps to Airguns ("pcp air rifle") and not also to Firearms reviews ("rifle review").
+# A linked search that matches no sub-niche stays "linked to the niche". Nothing is stored, nothing is scored.
+MATCH_EXACT = "exact"
+MATCH_RELATED = "related"
+MATCH_TEXT = {MATCH_EXACT: "exact seed", MATCH_RELATED: "related search"}
+
+
+@dataclass
+class QueryMapping:
+    query: DiscoveryQuery
+    kind: str                         # "exact" | "related" | "niche" (linked to the niche, no sub-niche words)
+    sub_niches: list[str] = field(default_factory=list)
+    seed: str = ""                    # the seed (or sub-niche name) whose words matched
+    top_seed: str = ""                # a category-level seed this search is exact for or related to
+
+    @property
+    def label(self) -> str:
+        if self.kind == MATCH_EXACT:
+            return f'exact seed "{self.seed}"'
+        if self.kind == MATCH_RELATED:
+            return f'related: has every word of "{self.seed}"'
+        return "linked to the niche (no sub-niche words)"
+
+
+def seed_relation(seed: str, text: str) -> str | None:
+    """'exact' when `text` is the seed itself, 'related' when it contains every meaningful word of the seed."""
+    from .text_match import terms
+    if _norm(seed) == _norm(text):
+        return MATCH_EXACT
+    want = set(terms(seed))
+    return MATCH_RELATED if want and want <= set(terms(text)) else None
+
+
+def map_query(cat: Category, q: DiscoveryQuery) -> QueryMapping:
+    from .text_match import terms
+    text = q.query_text
+    best: list[tuple[int, int, str, str]] = []   # (exact?, matched word count, sub-niche, seed or name)
+    for sn in cat.sub_niches:
+        for cand in list(sn.seeds) + [sn.name]:
+            rel = seed_relation(cand, text)
+            if rel is None:
+                continue
+            best.append((1 if rel == MATCH_EXACT and cand in sn.seeds else 0, len(set(terms(cand))), sn.name, cand))
+    top = ""
+    for s in cat.seeds:
+        if seed_relation(s, text):
+            top = s
+            break
+    if not best:
+        if top:
+            kind = MATCH_EXACT if _norm(top) == _norm(text) else MATCH_RELATED
+            return QueryMapping(q, kind, [], top, top)
+        return QueryMapping(q, "niche", [], "", "")
+    if any(b[0] for b in best):
+        best = [b for b in best if b[0]]
+    else:
+        most = max(b[1] for b in best)
+        best = [b for b in best if b[1] == most]
+    subs = list(dict.fromkeys(b[2] for b in best))
+    return QueryMapping(q, MATCH_EXACT if best[0][0] else MATCH_RELATED, subs, best[0][3], top)
+
+
+def queries_for_sub_niche(cat: Category, queries: list[DiscoveryQuery], sub_niche: str) -> list[DiscoveryQuery]:
+    want = _norm(sub_niche)
+    return [q for q in queries if want in {_norm(s) for s in map_query(cat, q).sub_niches}]
+
+
+def queries_for_seed(queries: list[DiscoveryQuery], seed: str) -> list[tuple[DiscoveryQuery, str]]:
+    """The saved searches that ran this seed exactly or a search containing all of its words."""
+    out = []
+    for q in queries:
+        rel = seed_relation(seed, q.query_text)
+        if rel:
+            out.append((q, rel))
+    return sorted(out, key=lambda t: (t[1] != MATCH_EXACT, t[0].query_text.lower(), t[0].id))
+
+
 def _queries_for(session: Session, cat: Category, group) -> list[DiscoveryQuery]:
     """Saved searches that belong to a category: its niche (same name) or a query whose text is one of its
     seeds. With a research group chosen, only that group's searches (or searches of its niches) count."""
@@ -414,8 +498,7 @@ def build_card(session: Session, cat: Category, group=None, *, hidden: set[int] 
     card = CategoryCard(cat, STATUS_RESEARCHED if run else STATUS_SAVED, n_queries=len(queries),
                         n_queries_run=len(run), last_researched=max((q.last_run_at for q in run), default=None))
     for sn in cat.sub_niches:
-        seeds = {_norm(s) for s in sn.seeds}
-        mine = [q for q in queries if _norm(q.query_text) in seeds]
+        mine = queries_for_sub_niche(cat, queries, sn.name)
         card.sub_status[sn.name] = (STATUS_RESEARCHED if any(q.last_run_at for q in mine)
                                     else STATUS_SAVED if mine else STATUS_NOT_RESEARCHED)
     hits = session.scalars(select(DiscoveryHit).where(DiscoveryHit.query_id.in_([q.id for q in queries]))
