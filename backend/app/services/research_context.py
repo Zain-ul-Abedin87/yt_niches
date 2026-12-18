@@ -199,6 +199,7 @@ class ResearchContext:
     notes: list[str] = field(default_factory=list)
     backend: str = "lexical"
     allowed_channel_ids: set[int] = field(default_factory=set)   # channels inside the group boundary
+    unclaimed_left_out: int = 0   # channels in no group, left out of group research for a loose match
     owned_ids: set[int] = field(default_factory=set)
     # Channels you marked "not relevant": left out of channels, videos, phrases, Video Lab and ideas,
     # listed here (only those that match the input) so you can undo it.
@@ -356,6 +357,10 @@ def build_context(session: Session, raw: str, *, scope: ResearchGroup | None = N
             return ctx
         ctx.seed_channel = ch
         ctx.seed_text = _seed_from_channel(session, ch)
+        if not session.scalar(select(Video.id).where(Video.channel_id == ch.id).limit(1)):
+            ctx.notes.append(f"No uploads of {ch.title} are stored yet (a new channel, or one not collected), so this "
+                             "research uses its name and description only. Open the channel page to collect its "
+                             "uploads; the cost is shown first.")
     elif inp.kind == "video":
         v = session.scalar(select(Video).where(Video.youtube_video_id == inp.ref_value))
         if v is None:
@@ -467,6 +472,22 @@ def build_context(session: Session, raw: str, *, scope: ResearchGroup | None = N
             continue  # belongs only to another research group: keep groups separate
         doc = (c, f"{c.title}\n{(c.description or '')[:400]}\n" + "\n".join(titles_by_ch[c.id]))
         (hidden_docs if c.id in not_relevant and not c.is_owned else docs).append(doc)
+    # Inside a research group, a channel no group has claimed (found by a search filed under no group) counts
+    # only when it matches the input closely (more than one shared word). Without this, a group-less travel
+    # search leaked "budget travel" ideas into Technology research for "budget phone" (Phase 2 live test).
+    if ctx.group is not None:
+        loose = [d for d in docs if not chan_groups.get(d[0].id) and not d[0].is_owned]
+        if loose:
+            ranked = _rank(backend, ctx, loose, len(loose))
+            close = {m.key.id for m in ranked if m.band == "close"}
+            dropped = sum(1 for m in ranked if m.band != "close")   # matched, but loosely
+            docs = [d for d in docs if chan_groups.get(d[0].id) or d[0].is_owned or d[0].id in close]
+            if dropped:
+                ctx.unclaimed_left_out = dropped
+                ctx.notes.append(f"{dropped} stored channel{'s' if dropped != 1 else ''} that no research group has "
+                                 f"claimed share only a word with this input, so {'they are' if dropped != 1 else 'it is'} "
+                                 f"left out of {ctx.group.name}. Switch to All research to see "
+                                 f"{'them' if dropped != 1 else 'it'}.")
 
     def _row(m) -> ChannelRow:
         c = m.key
@@ -523,8 +544,11 @@ def build_context(session: Session, raw: str, *, scope: ResearchGroup | None = N
 
     # 8. Saved searches that already cover this wording.
     qs = session.scalars(select(DiscoveryQuery)).all()
-    ctx.saved_searches = [q for q in qs if text_match.match_band(ctx.query, q.query_text)
-                          and (ctx.group is None or q.group_id in (None, ctx.group.id))][:10]
+    # Inside a group: that group's searches, plus searches filed under no group only when they match closely
+    # (same rule as unclaimed channels above), so "budget travel tips" doesn't show up for "budget phone".
+    ctx.saved_searches = [q for q in qs if (band := text_match.match_band(ctx.query, q.query_text))
+                          and (ctx.group is None or q.group_id == ctx.group.id
+                               or (q.group_id is None and band == "close"))][:10]
 
     # 9. Content opportunities: phrases two or more other channels use where the owner's uploads in
     #    this group don't use those words. Only meaningful when one of the owner's channels is the

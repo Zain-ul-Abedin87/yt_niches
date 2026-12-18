@@ -52,7 +52,10 @@ except ImportError:  # pragma: no cover
 STOPWORDS = frozenset("""
 a an and are as at be by for from how i in is it its my of on or so that the this to vs was what
 when which who why will with you your best top new full guide review reviews video videos
-""".split())
+""".split()) | frozenset(
+    # Spanish function words (Phase 2: a Spanish search turned "de la" and "el" into phrases). Only words that
+    # are not also English content words; "sin", "son", "con" and "más" stay out on purpose.
+    "el la los las del de que en un una unos unas por para su sus es lo al y se qué cómo".split())
 
 _WORD = re.compile(r"[^\W_]+", re.UNICODE)
 _SPLIT = re.compile(r"(?<=[^\W\d_])(?=\d)|(?<=\d)(?=[^\W\d_])")

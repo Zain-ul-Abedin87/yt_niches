@@ -74,7 +74,8 @@ templates.env.tests["weburl"] = is_web_url  # {% if url is weburl %}: only http(
 # steps. The two entry points a new creator needs first sit above them; "More tools" keeps every other page
 # reachable, and the owner's admin pages fold away under "Owner admin" (NAV_FOLDED).
 NAV_GROUPS = [
-    ("Start research", [("/research", "Research from one input"), ("/niches", "Explore Niches")]),
+    ("Start research", [("/profile", "Creator profile"), ("/research", "Research from one input"),
+                        ("/niches", "Explore Niches")]),
     ("Your channels", [("/", "Overview"), ("/my-channels", "My Channels"), ("/competitors", "Competitors")]),
     ("Find", [("/emerging", "Discover Channels"), ("/videos", "Video Research"),
               ("/keywords", "Keyword Research"), ("/topics", "Topic Research"),
@@ -82,7 +83,7 @@ NAV_GROUPS = [
     ("Plan videos", [("/topics/gaps", "Content Opportunities"), ("/assistant", "AI Research Assistant"),
                      ("/opportunities", "Video Ideas"), ("/saved", "Saved Research"), ("/reports", "Reports")]),
     ("Run", [("/automation", "Automation"), ("/settings", "Settings")]),
-    ("More tools", [("/start", "Start here"), ("/suggestions", "Suggestions"), ("/compare", "Compare channels"),
+    ("More tools", [("/start", "Start here"), ("/coach", "Algorithm Coach"), ("/suggestions", "Suggestions"), ("/compare", "Compare channels"),
                     ("/keyword-lists", "Keyword Lists"), ("/trends", "Trends"),
                     ("/creative", "Creative References"), ("/research-workflow", "Research workflow"),
                     ("/briefs", "Saved Briefs")]),
@@ -109,7 +110,7 @@ MAIN_SECTIONS = [label for g, items in NAV_GROUPS if g in MAIN_GROUPS for _, lab
 NAV_ICONS = {
     "/": "home", "/my-channels": "user", "/competitors": "target", "/videos": "globe", "/emerging": "sprout",
     "/topics": "hash", "/topics/gaps": "bulb", "/audience": "message", "/reports": "file", "/briefs": "file", "/opportunities": "bulb", "/keyword-evidence": "list", "/keyword-lists": "list", "/research-workflow": "search", "/start": "flag",
-    "/suggestions": "sparkle", "/groups": "layers", "/compare": "columns", "/keywords": "list", "/trends": "clock",
+    "/suggestions": "sparkle", "/profile": "user", "/coach": "bulb", "/groups": "layers", "/compare": "columns", "/keywords": "list", "/trends": "clock",
     "/saved": "bookmark", "/creative": "palette", "/automation": "play", "/quota": "gauge", "/settings": "settings",
     "/assistant": "sparkle", "/ai-admin": "sparkle", "/research": "search", "/niches": "layers",
 }
@@ -130,8 +131,8 @@ PAGE_HELP = {
     "/niches": "Browse niches without typing anything. Each card shows only what your saved searches already stored: "
                "real channel and video examples, languages and the last research date. A niche with nothing stored "
                "says so and lets you save a search for it. Add, edit, turn off or reorder categories as you like.",
-    "/research/ideas": "Ideas built from your research input, each with its evidence: stored reference videos and channels, viewer questions word for word, a possible gap, an angle, an outline and what still needs checking. Facts are kept apart from suggestions: title starting points, a hook, a thumbnail concept and a production approach are written by fixed rules for your format (faceless by default), never by AI on this page; Claude writes fuller ones only when you ask and turn it on. Save any idea with its evidence.",
-    "/research/videos": "Stored videos that match your research input, inside a time window you pick (24 hours to 30 days, or your own dates). Raw public counts with the time they were collected; no viral labels, no views-per-day, no predictions.",
+    "/research/ideas": "Ideas built from your research input, each with its evidence: stored reference videos and channels, viewer questions word for word, a possible gap, an angle, an outline and what still needs checking. Facts are kept apart from suggestions: title starting points, a hook, a thumbnail concept and a production approach are written by fixed rules for your format (faceless by default). Claude Sonnet can write fuller titles, hooks, structure and production for the first three ideas, only when you press its button (the most it can cost is shown first); its text is marked as AI suggestions. Save any idea with its evidence.",
+    "/research/videos": "Stored videos that match your research input, inside a time window you pick (the last hour to 30 days, or your own dates). Raw public counts with the time they were collected; no viral labels, no views-per-day, no predictions.",
     "/research": "Type one thing: your channel link, a reference channel, a video link or title, a keyword or a niche. The app matches it against everything stored, keeps your research groups apart, and shows channels, videos, phrases and content opportunities. It reads stored data only; a live lookup shows its quota cost and runs only when you press it.",
     "/start": "Your setup checklist. Do the first step that isn't done yet; the rest of the app fills up after that.",
     "/suggestions": "Competitor channels and searches picked for your survival, airgun, crossbow and firearms "
@@ -168,6 +169,11 @@ PAGE_HELP = {
     "/creative": "Channels you keep for ideas on style, thumbnails or editing, not as competitors.",
     "/reports": "Written summaries the tool makes from stored data. Reports older than 30 days are deleted.",
     "/automation": "The daily run: what it does, when it last ran, and a button to run it now.",
+    "/coach": "What YouTube itself says about how videos are found, next to what your own stored uploads show. "
+              "Facts link to the official page; observations are counts; hypotheses and recommendations are labelled "
+              "and promise nothing.",
+    "/profile": "Tell the app about your channel: niche, format, audience, language, goals and who you compare "
+                "yourself with. Kept separately for each research group and used to shape ideas.",
     "/quota": "How much of your daily YouTube API allowance has been used.",
     "/settings": "The current settings, read from your .env file.",
     "/assistant": "Pick a research group and a topic to get a creator brief: audience, evidence, angles, seven "
@@ -617,19 +623,94 @@ def research_video_lab(request: Request, q: str = "", window: str = "7d", start:
         "formats": FMT.formats_of(session, [r.video.channel_id for r in rows])}, session)
 
 
-@router.get("/research/ideas", response_class=HTMLResponse)
-def research_ideas(request: Request, q: str = "", session: Session = Depends(get_session)):
+def _ideas_page(request: Request, session: Session, q: str, ai=None) -> HTMLResponse:
+    from .services import ai_assistant as AI
+    from .services import ai_finops as AF
+    from .services import creator_profile as CP
+    from .services import next_ideas as NI
     from .services.idea_blueprint import build_ideas
     from .services.research_context import build_context
     q = (q or "").strip()[:300] or current_research_input(request)
-    ctx, ideas, error = None, [], None
+    tester = getattr(request.state, "tester", False)
+    ctx, ideas, error, ai_cost = None, [], None, None
     if q:
         try:
             ctx = build_context(session, q, scope=_scope(request, session))
-            ideas = build_ideas(session, ctx)
+            ideas = build_ideas(session, ctx, pref=CP.get(session, ctx.group.slug if ctx.group else None,
+                                                           tester=tester).get("format") or None)
         except ValueError as exc:
             error = str(exc)
-    return _page(request, "research_ideas.html", {"q": q, "ctx": ctx, "ideas": ideas, "error": error}, session)
+    st = None
+    if not tester and ideas:
+        s = AF.effective(get_settings())
+        st = AI.status(s)
+        if st.claude_ready:
+            prof = CP.get(session, ctx.group.slug if ctx.group else None)
+            nctx = NI.build_context(s, ideas, prof, prof.get("format") or "faceless")
+            ai_cost = AI.max_cost_estimate(s, nctx, task=NI.TASK)
+    profile = CP.get(session, ctx.group.slug if ctx and ctx.group else None, tester=tester)
+    return _page(request, "research_ideas.html", {"q": q, "ctx": ctx, "ideas": ideas, "error": error,
+                                                  "ai": ai, "ai_status": st, "ai_cost": ai_cost,
+                                                  "ai_max": NI.MAX_IDEAS, "profile": profile,
+                                                  "profile_set": CP.is_set(profile)}, session)
+
+
+@router.get("/research/ideas", response_class=HTMLResponse)
+def research_ideas(request: Request, q: str = "", session: Session = Depends(get_session)):
+    return _ideas_page(request, session, q)
+
+
+@router.post("/ui/research/ideas/ai", response_class=HTMLResponse)
+def ui_research_ideas_ai(request: Request, q: str = Form(""), session: Session = Depends(get_session)):
+    """Claude Sonnet writes the creative layer of the first ideas. Runs only on this press; the page shows the
+    most it can cost before the press, and the budget, cache and ledger of the AI assistant apply."""
+    from .services import next_ideas as NI
+    from .services.idea_blueprint import build_ideas
+    from .services.research_context import build_context
+    from .services import creator_profile as CP
+    q = (q or "").strip()[:300]
+    if not q:
+        return _back("/research/ideas", "Type a research input first.")
+    try:
+        ctx = build_context(session, q, scope=_scope(request, session))
+    except ValueError as exc:
+        return _back(f"/research/ideas?q={quote(q)}", str(exc))
+    slug = ctx.group.slug if ctx.group else None
+    ideas = build_ideas(session, ctx, pref=CP.get(session, slug).get("format") or None)
+    ai = NI.generate(session, get_settings(), ideas, group_slug=slug,
+                     tester=getattr(request.state, "tester", False))
+    return _ideas_page(request, session, q, ai=ai)
+
+
+@router.get("/profile", response_class=HTMLResponse)
+def profile_page(request: Request, msg: str = "", session: Session = Depends(get_session)):
+    from .services import creator_profile as CP
+    from .services import formats as FMTS
+    grp = _scope(request, session)
+    tester = getattr(request.state, "tester", False)
+    p = CP.get(session, grp.slug if grp else None, tester=tester)
+    return _page(request, "profile.html", {"profile": p, "fields": CP.FIELDS, "list_fields": CP.LIST_FIELDS,
+                                           "formats": FMTS.PREFERENCE_LABELS, "is_set": CP.is_set(p),
+                                           "group": grp, "msg": msg}, session)
+
+
+@router.post("/ui/profile")
+async def ui_profile_save(request: Request, session: Session = Depends(get_session)):
+    from .services import creator_profile as CP
+    form = await request.form()
+    grp = _scope(request, session)
+    where = f"for {grp.name}" if grp else "for all research"
+    try:
+        if form.get("clear"):
+            CP.clear(session, grp.slug if grp else None)
+            session.commit()
+            return _back("/profile", f"Profile {where} cleared.")
+        CP.save(session, grp.slug if grp else None, dict(form))
+        session.commit()
+    except CP.ProfileError as exc:
+        session.rollback()
+        return _back("/profile", str(exc))
+    return _back("/profile", f"Saved your creator profile {where}.")
 
 
 @router.post("/ui/research/lookup")
@@ -1328,8 +1409,42 @@ def opportunity_page(request: Request, opp_id: int, session: Session = Depends(g
     if o is None:
         return _back("/opportunities", "Opportunity not found")
     from .models import SEARCH_INTENTS
+    from .services import outcomes as OUT
     return _page(request, "opportunity.html", {"o": I.opportunity_dict(o), "intents": SEARCH_INTENTS,
-                                               "history": I.opportunity_history(session, opp_id)}, session)
+                                               "history": I.opportunity_history(session, opp_id),
+                                               "outcome": OUT.outcome(session, o),
+                                               "published_video_id": o.published_video_id}, session)
+
+
+@router.post("/ui/opportunities/{opp_id}/published")
+def ui_opportunity_published(opp_id: int, video: str = Form(""), unlink: str = Form(""),
+                             session: Session = Depends(get_session)):
+    """Link a saved idea to the video published from it (typed by the owner; nothing is fetched)."""
+    from .models import Opportunity
+    from .services import outcomes as OUT
+    o = session.get(Opportunity, opp_id)
+    if o is None:
+        return _back("/opportunities", "Video idea not found")
+    try:
+        if unlink:
+            OUT.unlink(session, o)
+            msg = "Unlinked from the published video."
+        else:
+            vid = OUT.link(session, o, video)
+            msg = f"Linked to video {vid}. Its results show below as they are collected."
+        session.commit()
+    except OUT.OutcomeError as exc:
+        session.rollback()
+        msg = str(exc)
+    return _back(f"/opportunities/{opp_id}", msg)
+
+
+@router.get("/coach", response_class=HTMLResponse)
+def coach_page(request: Request, session: Session = Depends(get_session)):
+    from .services import coach as C
+    grp = _scope(request, session)
+    return _page(request, "coach.html", {"coaches": C.build(session, grp), "facts": C.FACTS, "checked": C.CHECKED,
+                                         "group": grp, "oa_enabled": get_settings().own_analytics_enabled}, session)
 
 
 @router.post("/ui/briefs/{brief_id}/titles/{index}")

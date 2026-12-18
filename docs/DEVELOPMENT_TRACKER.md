@@ -542,3 +542,28 @@ Plan: docs/STAGE3_PRODUCTION_ROADMAP.md (documentation only).
 Template Studio, editing templates, Claude skills and scene libraries, Video
 Creation Studio, long-form automation, multilingual production, automated
 editing, rendering and QA.
+
+## Phase 2: Creator Intelligence (19 Dec 2026)
+
+Report: `docs/audit/2026-12-19-phase2/PHASE2_REPORT.md`.
+
+| Item | Status | Evidence |
+|---|---|---|
+| Creator profile per research group, no leakage | Done | browser P2-profile-* |
+| Windows 1h/6h/12h/48h, collected-age column | Done | tests + browser |
+| AI Next-Level Ideas (Sonnet, checked answers, budget/cache/ledger) | Done | 10 live calls, $0.2818 |
+| Group leak through unclaimed channels / saved searches | Fixed | browser P2-no-leak |
+| Spanish stopwords | Done | tests |
+| Competitor public-page study | Done (externally unverified paywalls) | report table |
+| AI clustering of sub-niches; saving AI text with an idea | Not done | follow-up |
+
+## Phase 3: Analytics and Algorithm Coach (19 Dec 2026)
+
+Report: `docs/audit/2026-12-19-phase3/PHASE3_REPORT.md`.
+
+| Item | Status | Evidence |
+|---|---|---|
+| Algorithm Coach (fact / observation / hypothesis / recommendation, official sources) | Done | 18 tests, browser 18/18 |
+| Idea-to-published-video feedback loop | Done | migration b4d6f8a0c2e3 |
+| OAuth analytics, live | BLOCKED: owner console setup and consent | code ready, mocked tests |
+| Full regression | 1126 passed | `logs/phase2/pytest_full_2.txt` |

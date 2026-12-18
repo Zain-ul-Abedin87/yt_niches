@@ -29,7 +29,9 @@ CHANNEL_SORTS = {
     "upload_desc": "Latest stored upload first",
     "name": "Name A-Z",
 }
-VIDEO_WINDOWS = {"24h": ("Last 24 hours", timedelta(hours=24)), "7d": ("Last 7 days", timedelta(days=7)),
+VIDEO_WINDOWS = {"1h": ("Last hour", timedelta(hours=1)), "6h": ("Last 6 hours", timedelta(hours=6)),
+                 "12h": ("Last 12 hours", timedelta(hours=12)), "24h": ("Last 24 hours", timedelta(hours=24)),
+                 "48h": ("Last 48 hours", timedelta(hours=48)), "7d": ("Last 7 days", timedelta(days=7)),
                  "14d": ("Last 14 days", timedelta(days=14)), "30d": ("Last 30 days", timedelta(days=30)),
                  "60d": ("Last 60 days", timedelta(days=60)), "90d": ("Last 90 days", timedelta(days=90)),
                  "180d": ("Last 180 days", timedelta(days=180)), "365d": ("Last 365 days", timedelta(days=365)),

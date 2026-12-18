@@ -477,11 +477,34 @@ SCHEMA_HASH = hashlib.sha256(json.dumps(BRIEF_SCHEMA, sort_keys=True).encode("ut
 _REQUEST_OVERHEAD = 300  # tokens for message framing and the output format, added to the estimate
 
 
-def est_input_tokens(ctx: dict) -> int:
-    return F.est_tokens(SYSTEM_PROMPT + _user_message(ctx) + json.dumps(BRIEF_SCHEMA)) + _REQUEST_OVERHEAD
+@dataclass(frozen=True)
+class Spec:
+    """What one AI task sends: its instructions, output schema, prompt version and user message."""
+    system: str
+    schema: dict
+    version: str
+    message: object  # ctx -> str
+
+    @property
+    def schema_hash(self) -> str:
+        return hashlib.sha256(json.dumps(self.schema, sort_keys=True).encode("utf-8")).hexdigest()[:12]
 
 
-def count_input_tokens(client, settings: Settings, ctx: dict, model: str) -> int | None:
+# Other tasks register here (services/next_ideas.py adds "ideas"). Unlisted tasks are briefs, read from the
+# module's current values each time so a changed PROMPT_VERSION makes old answers unreachable.
+SPECS: dict[str, Spec] = {}
+
+
+def spec_for(task: str) -> Spec:
+    return SPECS.get(task) or Spec(SYSTEM_PROMPT, BRIEF_SCHEMA, PROMPT_VERSION, _user_message)
+
+
+def est_input_tokens(ctx: dict, task: str = "brief") -> int:
+    sp = spec_for(task)
+    return F.est_tokens(sp.system + sp.message(ctx) + json.dumps(sp.schema)) + _REQUEST_OVERHEAD
+
+
+def count_input_tokens(client, settings: Settings, ctx: dict, model: str, task: str = "brief") -> int | None:
     """Anthropic's own count of the system prompt and message (free endpoint, its own rate limit), plus the
     estimated output-format overhead, which count_tokens isn't given. None when switched off or it fails."""
     if not settings.ai_count_tokens:
@@ -490,13 +513,14 @@ def count_input_tokens(client, settings: Settings, ctx: dict, model: str) -> int
     if counter is None:
         return None
     try:
-        r = counter(model=model, system=SYSTEM_PROMPT, messages=[{"role": "user", "content": _user_message(ctx)}])
+        sp = spec_for(task)
+        r = counter(model=model, system=sp.system, messages=[{"role": "user", "content": sp.message(ctx)}])
         n = int(getattr(r, "input_tokens", 0) or 0)
     except Exception:  # noqa: BLE001 - counting is optional; the estimate stands in
         return None
     if n <= 0:
         return None
-    return n + F.est_tokens(json.dumps(BRIEF_SCHEMA)) + _REQUEST_OVERHEAD
+    return n + F.est_tokens(json.dumps(spec_for(task).schema)) + _REQUEST_OVERHEAD
 
 
 # Lists cut first when the context is too big, in this order; each step drops the last half.
@@ -510,7 +534,7 @@ def fit_context(settings: Settings, ctx: dict, task: str = "brief") -> list[str]
     The topic and group are never cut; if they alone don't fit, AssistantError. The estimate runs high on
     purpose (3 characters a token); claude_brief then checks Anthropic's own count before sending."""
     def size():
-        return est_input_tokens(ctx)
+        return est_input_tokens(ctx, task)
     limit = F.input_limit(settings, task)
     cut = []
     for k, n in _TEXT_LIMITS.items():
@@ -530,14 +554,15 @@ def fit_context(settings: Settings, ctx: dict, task: str = "brief") -> list[str]
 
 def max_cost_estimate(settings: Settings, ctx: dict, model: str | None = None, task: str = "brief") -> float:
     model = model or F.model_for(settings, F.task_tier(settings, task))
-    return F.worst_case(model, est_input_tokens(ctx), F.max_output(settings, task))
+    return F.worst_case(model, est_input_tokens(ctx, task), F.max_output(settings, task))
 
 
 def brief_cache_key(settings: Settings, model: str, tier: str, ctx: dict, task: str = "brief") -> str:
     """Everything that changes the answer is in the key: prompt and schema version, model, effort, output limit,
     the data-sharing permission and the whole context (research group, topic, every word sent). Changing any
     of them makes old answers unreachable; they expire on their own after YTI_AI_CACHE_HOURS."""
-    return F.cache_key(prompt=PROMPT_VERSION, schema=SCHEMA_HASH, model=model, tier=tier, task=task,
+    sp = spec_for(task)
+    return F.cache_key(prompt=sp.version, schema=sp.schema_hash, model=model, tier=tier, task=task,
                        effort=F.effort_for(settings, tier), max_out=F.max_output(settings, task),
                        share_youtube_data=bool(settings.ai_share_youtube_data), ctx=ctx)
 
@@ -570,10 +595,10 @@ def _call_claude(client, settings: Settings, ctx: dict, model: str, task: str = 
     kw = dict(
         model=model,
         max_tokens=F.max_output(settings, task),
-        system=SYSTEM_PROMPT,
+        system=spec_for(task).system,
         output_config={"effort": F.effort_for(settings, tier),
-                       "format": {"type": "json_schema", "schema": BRIEF_SCHEMA}},
-        messages=[{"role": "user", "content": _user_message(ctx)}],
+                       "format": {"type": "json_schema", "schema": spec_for(task).schema}},
+        messages=[{"role": "user", "content": spec_for(task).message(ctx)}],
     )
     # No `fallbacks`: a server-side fallback would retry a declined request on another, more expensive model
     # (the owner prohibited automatic expensive fallbacks). A refusal is recorded and the rules make the brief.
@@ -640,9 +665,9 @@ def claude_brief(settings: Settings, ctx: dict, client=None, now: datetime | Non
         except Exception as exc:  # noqa: BLE001 - nothing is held yet, so nothing to release
             raise AssistantError("The Anthropic client couldn't start "
                                  f"({type(exc).__name__}). Nothing was sent.") from exc
-    est_in = est_input_tokens(ctx)
+    est_in = est_input_tokens(ctx, task)
     tokens = est_in
-    counted = count_input_tokens(client, settings, ctx, F.model_for(settings, F.task_tier(settings, task)))
+    counted = count_input_tokens(client, settings, ctx, F.model_for(settings, F.task_tier(settings, task)), task)
     if counted is not None:
         tokens = counted
     limit = F.input_limit(settings, task)

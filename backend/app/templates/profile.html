@@ -1,0 +1,24 @@
+{% extends "base.html" %}{% from "_ui.html" import icon, page_head %}
+{% block title %}Creator profile{% endblock %}{% block body %}
+{% call page_head("Creator profile", help) %}{% endcall %}
+<p class="muted" id="profile-scope">This profile belongs to <strong>{{ group.name if group else "All research" }}</strong>. Each research group keeps its own, so switching groups at the top never mixes them.
+{% if profile.updated_at %}Last saved {{ profile.updated_at.replace("T", " ")[:16] }} UTC.{% else %}Not saved yet.{% endif %}</p>
+<form method="post" action="/ui/profile" class="card" id="profile-form">
+{% for name, (label, limit) in fields.items() %}
+{% if name == "format" %}
+<label>{{ label }} <select name="format">{% for k, l in formats.items() %}<option value="{{ k }}" {{ 'selected' if profile.format == k else '' }}>{{ l }}</option>{% endfor %}</select></label>
+{% elif limit > 200 %}
+<label style="flex-basis:100%">{{ label }} <textarea name="{{ name }}" maxlength="{{ limit }}" rows="2">{{ profile[name]|join(", ") if name in list_fields else profile[name] }}</textarea></label>
+{% else %}
+<label>{{ label }} <input name="{{ name }}" maxlength="{{ limit }}" value="{{ profile[name]|join(', ') if name in list_fields else profile[name] }}" size="34"></label>
+{% endif %}
+{% endfor %}
+<div class="row" style="flex-basis:100%"><button class="primary">{{ icon('check') }} Save profile</button>
+{% if is_set %}<button name="clear" value="1" class="sm">Clear this profile</button>{% endif %}</div>
+</form>
+<section class="panel section-gap"><div class="panel-b">
+<p><strong>What it changes:</strong> Next-Level Ideas use your format for the production approach and thumbnail concept. When you ask Claude to write ideas, the fields you filled are sent with the research facts, so the titles and hooks fit your channel.</p>
+<p><strong>What it doesn't do:</strong> typing a channel here doesn't connect it or read its private analytics. That needs Google sign-in for a channel you own. Nothing here is checked against YouTube or scored.</p>
+{% if not tester %}<p class="muted">Empty fields are never sent to an AI provider. Your format also sets which channels come first in reference lists.</p>{% endif %}
+</div></section>
+{% endblock %}

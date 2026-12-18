@@ -1,0 +1,365 @@
+{
+ "scenario": "business_education",
+ "input": "personal finance for beginners",
+ "group": "(all research)",
+ "profile_synthetic": {
+  "niche": "personal finance education",
+  "format": "faceless",
+  "audience": "people in their first job",
+  "objectives": "clear explanations, no investment advice"
+ },
+ "model": "claude-sonnet-5-5",
+ "cached": false,
+ "input_tokens": 2474,
+ "output_tokens": 2307,
+ "cost_usd": 0.028018,
+ "seconds": 18.9,
+ "worst_case_usd": 0.0296,
+ "note": "",
+ "trimmed": [],
+ "facts_from_app": [
+  {
+   "topic": "Managing personal finances",
+   "niche": "personal finance for beginners",
+   "sub_niche": "managing personal finances",
+   "fit": "It matches what you typed (\"personal finance for beginners\").",
+   "evidence": [
+    "3 stored videos from 3 other channels use the words \"managing personal finances\".",
+    "None of the reference channels is marked faceless yet (formats are your own calls)."
+   ],
+   "references": [
+    "Managing Your Personal Finances || Class 9 Social Science || Chapter 5 SST Chapter 5",
+    "💊Class 9th|Managing Your Personal Finances|Chapter-05|Pranav Pandey ",
+    "Managing Your Personal Finances | Class 9 Animated Video | Social Science Part 2 Chapter 5"
+   ],
+   "overlap": "Not compared with your uploads: none of your stored channels is part of this research. Add your channel to see what you already cover."
+  },
+  {
+   "topic": "Class 9",
+   "niche": "personal finance for beginners",
+   "sub_niche": "class 9",
+   "fit": "It matches what you typed (\"personal finance for beginners\").",
+   "evidence": [
+    "3 stored videos from 3 other channels use the words \"class 9\".",
+    "None of the reference channels is marked faceless yet (formats are your own calls)."
+   ],
+   "references": [
+    "Managing Your Personal Finances || Class 9 Social Science || Chapter 5 SST Chapter 5",
+    "💊Class 9th|Managing Your Personal Finances|Chapter-05|Pranav Pandey ",
+    "Managing Your Personal Finances | Class 9 Animated Video | Social Science Part 2 Chapter 5"
+   ],
+   "overlap": "Not compared with your uploads: none of your stored channels is part of this research. Add your channel to see what you already cover."
+  },
+  {
+   "topic": "Personal finance 101",
+   "niche": "personal finance for beginners",
+   "sub_niche": "personal finance 101",
+   "fit": "It matches what you typed (\"personal finance for beginners\").",
+   "evidence": [
+    "2 stored videos from 2 other channels use the words \"personal finance 101\".",
+    "None of the reference channels is marked faceless yet (formats are your own calls)."
+   ],
+   "references": [
+    "Personal Finance 101: The Complete Beginner's Guide (2027)",
+    "Personal Finance 101: Full Course | Budgeting, Saving & Investing for Beginners"
+   ],
+   "overlap": "Not compared with your uploads: none of your stored channels is part of this research. Add your channel to see what you already cover."
+  }
+ ],
+ "rules_suggestions": [
+  {
+   "topic": "Managing personal finances",
+   "title_ideas": [
+    "Managing personal finances: What nobody tests Explained",
+    "I Checked 3 Channels on Managing personal finances. Here's What They Skip",
+    "Managing personal finances Without the Hype"
+   ],
+   "hook": "Most videos on managing personal finances show the same thing. In the next minute, here's the part they skip.",
+   "thumbnail": "No face: the subject of 'managing personal finances' large on a plain background, 2-3 words of text (THE CATCH), one arrow or circle on the detail that matters.",
+   "production": [
+    "Voiceover with B-roll you have the rights to; no presenter needed. Captions on.",
+    "Screen recordings or animated diagrams where a step is easier to show than to film."
+   ],
+   "structure": [
+    "Open on the question viewers have about managing personal finances, in one line.",
+    "Say in a sentence what the reference videos already show, so yours adds something new.",
+    "Show your own angle with what you tested, measured or own.",
+    "Answer the stored audience questions, if any, by name of the question.",
+    "Close with the one thing to try next, and link a related upload of yours."
+   ]
+  },
+  {
+   "topic": "Class 9",
+   "title_ideas": [
+    "The Class 9 Question Nobody Answers",
+    "Class 9 vs What nobody tests: The Honest Comparison",
+    "Before You Pick a Class 9, Watch This"
+   ],
+   "hook": "Most videos on class 9 show the same thing. In the next minute, here's the part they skip.",
+   "thumbnail": "No face: the subject of 'class 9' large on a plain background, 2-3 words of text (THE CATCH), one arrow or circle on the detail that matters.",
+   "production": [
+    "Voiceover with B-roll you have the rights to; no presenter needed. Captions on.",
+    "Screen recordings or animated diagrams where a step is easier to show than to film."
+   ],
+   "structure": [
+    "Open on the question viewers have about class 9, in one line.",
+    "Say in a sentence what the reference videos already show, so yours adds something new.",
+    "Show your own angle with what you tested, measured or own.",
+    "Answer the stored audience questions, if any, by name of the question.",
+    "Close with the one thing to try next, and link a related upload of yours."
+   ]
+  },
+  {
+   "topic": "Personal finance 101",
+   "title_ideas": [
+    "Personal finance 101: 5 Things the Reviews Leave Out",
+    "What Personal finance 101 Gets Wrong About What nobody tests",
+    "Personal finance 101, Tested the Boring Way"
+   ],
+   "hook": "Most videos on personal finance 101 show the same thing. In the next minute, here's the part they skip.",
+   "thumbnail": "No face: the subject of 'personal finance 101' large on a plain background, 2-3 words of text (THE CATCH), one arrow or circle on the detail that matters.",
+   "production": [
+    "Voiceover with B-roll you have the rights to; no presenter needed. Captions on.",
+    "Screen recordings or animated diagrams where a step is easier to show than to film."
+   ],
+   "structure": [
+    "Open on the question viewers have about personal finance 101, in one line.",
+    "Say in a sentence what the reference videos already show, so yours adds something new.",
+    "Show your own angle with what you tested, measured or own.",
+    "Answer the stored audience questions, if any, by name of the question.",
+    "Close with the one thing to try next, and link a related upload of yours."
+   ]
+  }
+ ],
+ "claude_ideas": {
+  "I1": {
+   "idea_id": "I1",
+   "titles": [
+    "Your First Paycheck: Where Does the Money Actually Go?",
+    "A Simple Way to Keep Track of Your Money in Your First Job",
+    "Money Basics Nobody Told You Before Payday",
+    "The First-Job Money Setup: Four Simple Steps"
+   ],
+   "hook": "You just got your first paycheck, and it is smaller than you expected. Let's walk through where every part of it goes.",
+   "thumbnail_concept": "A paycheck stub on a desk with arrows pointing to lines like tax and take-home, with the text: Where it goes",
+   "structure": [
+    "Show a sample paycheck and name each line in plain words",
+    "Explain gross pay versus take-home pay",
+    "Split spending into needs, wants and what is left over",
+    "Show a simple way to track it, such as a notebook or spreadsheet",
+    "Walk through one example month with made-up numbers, labeled as an example",
+    "Recap the steps and suggest one small thing to do this week"
+   ],
+   "production": [
+    "Write a script that explains terms in everyday words and states clearly that it is education, not investment advice",
+    "Record voice-over with a clear microphone",
+    "Build a sample paycheck and budget in a spreadsheet and screen-record it",
+    "Add simple animated graphics for the paycheck breakdown",
+    "Use b-roll you made yourself or have a license for, such as desk and phone shots"
+   ],
+   "viewer": "People in their first job who want to understand and track their money (from the creator profile).",
+   "why_it_could_work": "The stored evidence shows 3 videos from 3 other channels use the words \"managing personal finances\", so the topic appears in this space (I1-E1). No reference is marked faceless yet, so a clear faceless version may stand apart (I1-E2).",
+   "evidence_ids": [
+    "I1-E1",
+    "I1-E2"
+   ],
+   "difference_from_references": "It would be faceless, aimed at first-job workers, and built around one worked paycheck example. The facts do not show how the references are made, so this is a plan, not a verified gap.",
+   "phrases_to_test": [
+    "managing personal finances first job",
+    "personal finance for beginners",
+    "how to manage your first paycheck",
+    "personal finance basics",
+    "personal finance 101"
+   ],
+   "limitations": [
+    "Only 3 reference videos are stored, which is thin evidence",
+    "No viewer questions were stored",
+    "No data on demand or search volume",
+    "The facts do not say what those videos cover or how they are made",
+    "Not compared with your own uploads"
+   ],
+   "next_action": "Watch the 3 reference videos, note which paycheck terms they skip, and outline your script around those gaps."
+  },
+  "I2": {
+   "idea_id": "I2",
+   "titles": [
+    "Class 9 Money Lessons You Can Still Use at Your First Job",
+    "Money Ideas From Class 9 That Help When You Start Working",
+    "What a Class 9 Finance Lesson Looks Like for Adults",
+    "Never Learned Money in School? Start With This"
+   ],
+   "hook": "If nobody taught you about money in school, this is a good place to start. We'll go through the basic ideas step by step.",
+   "thumbnail_concept": "A school notebook open to a simple money diagram, with the text: Money Basics",
+   "structure": [
+    "Explain why basic money ideas matter once you have a first job",
+    "Cover income, expenses and saving in plain words",
+    "Define a few key terms such as budget, interest and inflation, without giving investment advice",
+    "Work through one made-up example, labeled as an example",
+    "Give a short checklist for the viewer",
+    "Recap and point to the next topic"
+   ],
+   "production": [
+    "Check first what \"class 9\" refers to in the reference videos, since the facts do not say",
+    "Write a script that reads like a simple lesson",
+    "Record voice-over",
+    "Create notebook-style graphics or slides in a presentation tool",
+    "Add screen recordings of a simple budget sheet"
+   ],
+   "viewer": "guess: people in their first job who missed money lessons earlier and want a simple starting point.",
+   "why_it_could_work": "3 stored videos from 3 other channels use the words \"class 9\", so the phrase shows up in this space (I2-E1). No reference is marked faceless, so a faceless take is untested here (I2-E2).",
+   "evidence_ids": [
+    "I2-E1",
+    "I2-E2"
+   ],
+   "difference_from_references": "It would reframe a school-level lesson for adults in their first job, in a faceless format. The facts do not show what the references actually teach.",
+   "phrases_to_test": [
+    "class 9 personal finance",
+    "class 9 finance basics",
+    "money lessons for beginners",
+    "personal finance for beginners",
+    "basic money concepts"
+   ],
+   "limitations": [
+    "The stored facts do not explain what \"class 9\" means here; it may be tied to a specific school curriculum or region",
+    "The phrase may not fit your audience of first-job workers",
+    "No related phrases or viewer questions were stored",
+    "Only 3 reference videos, no demand data",
+    "Not compared with your own uploads"
+   ],
+   "next_action": "Open the 3 reference videos and check who the \"class 9\" audience is before deciding if this idea suits your viewers."
+  },
+  "I3": {
+   "idea_id": "I3",
+   "titles": [
+    "Personal Finance 101 for Your First Job",
+    "The Money Starter Guide: Pay, Save, Spend",
+    "First Job, First Budget: The Basics in Plain English",
+    "Money Basics in One Video, No Jargon"
+   ],
+   "hook": "Starting your first job means making money decisions for the first time. Here is the simple version of how it all fits together.",
+   "thumbnail_concept": "A simple roadmap of four money steps on a clean background, with the text: Start here",
+   "structure": [
+    "Say what personal finance covers in one sentence",
+    "Explain income, taxes and take-home pay",
+    "Show a basic budget split with a made-up example",
+    "Explain saving for short-term needs, such as an emergency fund, in general terms",
+    "Explain what debt and interest are, without recommending products",
+    "Recap with a one-page checklist"
+   ],
+   "production": [
+    "Write the script and state it is general education, not investment advice",
+    "Record voice-over",
+    "Make a roadmap and budget example with slides or a spreadsheet",
+    "Screen-record the spreadsheet as you fill it in",
+    "Use self-made or licensed b-roll and graphics for the checklist"
+   ],
+   "viewer": "People in their first job who want one clear overview of money basics (from the creator profile).",
+   "why_it_could_work": "2 stored videos from 2 other channels use the words \"personal finance 101\", so the phrase is in use here (I3-E1). None is marked faceless, so a faceless overview is untested in these references (I3-E2).",
+   "evidence_ids": [
+    "I3-E1",
+    "I3-E2"
+   ],
+   "difference_from_references": "It would be faceless and focused on first-job workers, using one overview with a checklist. The facts do not show how the references are structured.",
+   "phrases_to_test": [
+    "personal finance 101",
+    "personal finance basics",
+    "finance basics beginners",
+    "managing personal finances",
+    "personal finance for beginners",
+    "personal finance 101 first job"
+   ],
+   "limitations": [
+    "Only 2 reference videos, which is thin evidence",
+    "No viewer questions stored",
+    "No demand or search volume data",
+    "This overview may overlap with I1, so you may want to pick one",
+    "Not compared with your own uploads"
+   ],
+   "next_action": "Decide whether I1 or I3 is your broader starter video, then watch the 2 reference videos and list what they leave out."
+  }
+ },
+ "sent_to_claude": {
+  "creator_profile": {
+   "niche": "personal finance education",
+   "format": "faceless",
+   "audience": "people in their first job",
+   "objectives": "clear explanations, no investment advice"
+  },
+  "format": "Faceless",
+  "ideas": [
+   {
+    "idea_id": "I1",
+    "topic": "Managing personal finances",
+    "niche": "personal finance for beginners",
+    "sub_niche": "managing personal finances",
+    "why_it_fits": "It matches what you typed (\"personal finance for beginners\").",
+    "evidence": [
+     {
+      "id": "I1-E1",
+      "text": "3 stored videos from 3 other channels use the words \"managing personal finances\"."
+     },
+     {
+      "id": "I1-E2",
+      "text": "None of the reference channels is marked faceless yet (formats are your own calls)."
+     }
+    ],
+    "viewer_questions_word_for_word": [],
+    "related_phrases_stored": [
+     "personal finance 101",
+     "personal finance basics",
+     "personal finance beginn"
+    ],
+    "overlap_with_creator_uploads": "Not compared with your uploads: none of your stored channels is part of this research. Add your channel to see what you already cover.",
+    "faceless_reference_channels": 0
+   },
+   {
+    "idea_id": "I2",
+    "topic": "Class 9",
+    "niche": "personal finance for beginners",
+    "sub_niche": "class 9",
+    "why_it_fits": "It matches what you typed (\"personal finance for beginners\").",
+    "evidence": [
+     {
+      "id": "I2-E1",
+      "text": "3 stored videos from 3 other channels use the words \"class 9\"."
+     },
+     {
+      "id": "I2-E2",
+      "text": "None of the reference channels is marked faceless yet (formats are your own calls)."
+     }
+    ],
+    "viewer_questions_word_for_word": [],
+    "related_phrases_stored": [],
+    "overlap_with_creator_uploads": "Not compared with your uploads: none of your stored channels is part of this research. Add your channel to see what you already cover.",
+    "faceless_reference_channels": 0
+   },
+   {
+    "idea_id": "I3",
+    "topic": "Personal finance 101",
+    "niche": "personal finance for beginners",
+    "sub_niche": "personal finance 101",
+    "why_it_fits": "It matches what you typed (\"personal finance for beginners\").",
+    "evidence": [
+     {
+      "id": "I3-E1",
+      "text": "2 stored videos from 2 other channels use the words \"personal finance 101\"."
+     },
+     {
+      "id": "I3-E2",
+      "text": "None of the reference channels is marked faceless yet (formats are your own calls)."
+     }
+    ],
+    "viewer_questions_word_for_word": [],
+    "related_phrases_stored": [
+     "managing personal finances",
+     "personal finance basics",
+     "finance basics beginners",
+     "personal finance beginn"
+    ],
+    "overlap_with_creator_uploads": "Not compared with your uploads: none of your stored channels is part of this research. Add your channel to see what you already cover.",
+    "faceless_reference_channels": 0
+   }
+  ],
+  "youtube_data_shared": false
+ }
+}

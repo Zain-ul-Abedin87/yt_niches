@@ -11,6 +11,21 @@
 <p class="muted"><span class="fact-label">Fact</span> = counted from what this app stored, or your own classification. <span class="sugg-label">Suggestion</span> = written by fixed rules from the phrase; not data, not AI, check before use.</p>
 {% for n in ctx.notes %}<p class="msg">{{ icon('note') }}<span>{{ n }}</span></p>{% endfor %}
 {% if ideas %}
+<section class="panel section-gap" id="ai-ideas"><div class="panel-b">
+<p>{% if profile_set %}Shaped by your <a href="/profile">creator profile</a> ({{ profile.format|replace("_", " ") }}{% if profile.niche %}, {{ profile.niche }}{% endif %}).{% else %}No <a href="/profile">creator profile</a> for this research group yet: ideas use only the research facts and your format.{% endif %}</p>
+{% if ai %}
+{% if ai.ideas %}<p class="msg" role="status">{{ icon('check') }}<span>Claude ({{ ai.model }}) wrote the AI part of the first {{ ai.ideas|length }} ideas{% if ai.cached %}, reused at no new cost{% else %}: {{ ai.input_tokens }} tokens in, {{ ai.output_tokens }} out, about ${{ '%.4f'|format(ai.cost_usd) }}{% endif %}. Every answer passed the checks (no invented evidence ids, links, figures or promises; no copied titles).</span></p>
+{% else %}<p class="msg warn" role="status">{{ icon('alert') }}<span>{{ ai.note or "Claude wrote nothing." }} The rule-written suggestions below still apply.</span></p>{% endif %}
+{% for t in ai.trimmed %}<p class="muted">Shortened to fit the input limit: {{ t }}</p>{% endfor %}
+{% endif %}
+{% if not tester and ai_status %}
+{% if ai_status.claude_ready %}
+<form method="post" action="/ui/research/ideas/ai" class="row"><input type="hidden" name="q" value="{{ q }}">
+<button class="primary">{{ icon('sparkle') }} Write the first {{ [ai_max, ideas|length]|min }} ideas with Claude Sonnet</button>
+<span class="muted">Costs at most ${{ '%.3f'|format(ai_cost or 0) }} (worst case). Spent today ${{ '%.2f'|format(ai_status.spent_today_usd) }} of ${{ '%.2f'|format(ai_status.daily_limit_usd) }}. Only the research facts and your profile are sent{% if not ai_status.share_youtube_data %}; reference video titles stay here{% endif %}.</span></form>
+{% else %}<p class="muted">Claude can't write ideas now ({{ ai_status.closed_gates|join("; ") }}). The rule-written suggestions are below.</p>{% endif %}
+{% endif %}
+</div></section>
 {% for i in ideas %}
 <section class="panel section-gap idea" id="idea-{{ loop.index }}">{{ panel_head(loop.index ~ ". " ~ i.topic, none, "", none, "bulb") }}
 <div class="panel-b">
@@ -33,6 +48,22 @@
 <p><strong>Outline:</strong></p><ol>{% for s in i.structure %}<li>{{ s }}</li>{% endfor %}</ol>
 <p class="muted">{{ i.creative_note }} <a href="/assistant">AI Research Assistant</a></p>
 </div>
+{% set a = ai.ideas.get("I" ~ loop.index) if ai and ai.ideas else none %}
+{% if a %}
+<div class="suggest ai-idea" id="ai-idea-{{ loop.index }}"><p class="sugg-label">AI suggestions (Claude, {{ ai.model }}; not data, check before use)</p>
+<p><strong>Titles:</strong></p><ul>{% for t in a.titles %}<li>{{ t }}</li>{% endfor %}</ul>
+<p><strong>Hook:</strong> {{ a.hook }}</p>
+<p><strong>Thumbnail concept:</strong> {{ a.thumbnail_concept }}</p>
+<p><strong>Structure:</strong></p><ol>{% for t in a.structure %}<li>{{ t }}</li>{% endfor %}</ol>
+<p><strong>{{ "Faceless production" if profile.format == "faceless" else "Production" }}:</strong></p><ul>{% for t in a.production %}<li>{{ t }}</li>{% endfor %}</ul>
+<p><strong>Viewer:</strong> {{ a.viewer }}</p>
+<p><strong>Why it could work:</strong> {{ a.why_it_could_work }} <span class="muted">(cites {{ a.evidence_ids|join(", ") or "no evidence" }})</span></p>
+<p><strong>How it differs from the references:</strong> {{ a.difference_from_references }}</p>
+<p><strong>Phrases to test by hand</strong> <span class="muted">(suggestions; no volume data exists here):</span> {{ a.phrases_to_test|join(" · ") }}</p>
+<p><strong>Limitations:</strong></p><ul class="muted">{% for t in a.limitations %}<li>{{ t }}</li>{% endfor %}</ul>
+<p><strong>Next action:</strong> {{ a.next_action }}</p>
+</div>
+{% endif %}
 <p><strong>Still to check:</strong></p><ul>{% for s in i.research_needed %}<li>{{ s }}</li>{% endfor %}</ul>
 <p><strong>Limitations:</strong></p><ul class="muted">{% for s in i.limitations %}<li>{{ s }}</li>{% endfor %}</ul>
 <p><strong>Next step:</strong> {{ i.next_action }}</p>

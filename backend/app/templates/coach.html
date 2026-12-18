@@ -1,0 +1,23 @@
+{% extends "base.html" %}{% from "_ui.html" import page_head %}
+{% block title %}Algorithm Coach{% endblock %}{% block body %}
+{% call page_head("Algorithm Coach", help) %}{% endcall %}
+<p class="muted" id="coach-legend"><strong>FACT</strong> = what an official YouTube or Google page says (paraphrased, linked; read {{ checked }}).
+<strong>OBSERVATION</strong> = a count from data this app stored about your own channels.
+<strong>HYPOTHESIS</strong> = a possible explanation, not a finding. <strong>RECOMMENDATION</strong> = something to try; it promises nothing.
+No scores, predictions or growth rates. Nothing here calls YouTube or AI.</p>
+{% if not oa_enabled %}<p class="muted" id="coach-private-off">Private analytics are off, so only public stored data is used. Turning on Google sign-in for your own channels adds retention and click-through observations (see My Channels).</p>{% endif %}
+{% for c in coaches %}
+<section class="card coach-channel" id="coach-{{ c.channel.id }}">
+<h3>{{ c.channel.title }}{% if c.private %} <span class="muted">(includes your private analytics)</span>{% endif %}</h3>
+{% for kind, heading, items in [("Observation", "Observations", c.observations), ("Hypothesis", "Hypotheses", c.hypotheses), ("Recommendation", "Recommendations", c.recommendations)] %}{% if items %}
+<h4>{{ heading }}</h4><ul class="coach-{{ kind|lower }}">
+{% for it in items %}<li><span class="tag">{{ kind|upper }}</span> {{ it.text }}{% if it.facts %} <span class="muted">(based on {% for f in it.facts %}<a href="#fact-{{ f }}">{{ f }}</a>{% if not loop.last %}, {% endif %}{% endfor %})</span>{% endif %}</li>{% endfor %}
+</ul>{% endif %}{% endfor %}
+</section>
+{% else %}
+<div class="card" id="coach-empty"><p>No channel is marked as yours{% if group %} in {{ group.name }}{% endif %}. Add your channel in My Channels; until then the facts below still apply.</p></div>
+{% endfor %}
+<section class="card" id="coach-facts"><h3>What YouTube says (facts)</h3><ul>
+{% for fid, (text, url) in facts.items() %}<li id="fact-{{ fid }}"><span class="tag">FACT {{ fid }}</span> {{ text }} <a href="{{ url }}" rel="noopener noreferrer" target="_blank">source</a></li>{% endfor %}
+</ul></section>
+{% endblock %}

@@ -1,0 +1,358 @@
+{
+ "scenario": "tech",
+ "input": "budget phone",
+ "group": "technology",
+ "profile_synthetic": {
+  "niche": "budget phones",
+  "format": "faceless",
+  "audience": "students and parents buying a first phone",
+  "language": "English",
+  "objectives": "explain value for money without reviews of every spec"
+ },
+ "model": "claude-sonnet-5-5",
+ "cached": false,
+ "input_tokens": 2394,
+ "output_tokens": 2220,
+ "cost_usd": 0.026988,
+ "seconds": 26.3,
+ "worst_case_usd": 0.0294,
+ "note": "",
+ "trimmed": [],
+ "facts_from_app": [
+  {
+   "topic": "Tech gifts",
+   "niche": "budget phone",
+   "sub_niche": "tech gifts",
+   "fit": "It matches what you typed (\"budget phone\").",
+   "evidence": [
+    "2 stored videos from 2 other channels use the words \"tech gifts\".",
+    "None of the reference channels is marked faceless yet (formats are your own calls)."
+   ],
+   "references": [
+    "12 MORE Tech Gifts I'd Actually Recommend (2026)",
+    "My Favourite HOME TECH Gifts for 2026!"
+   ],
+   "overlap": "Not compared with your uploads: none of your stored channels is part of this research. Add your channel to see what you already cover."
+  },
+  {
+   "topic": "Smart watches",
+   "niche": "budget phone",
+   "sub_niche": "smart watches",
+   "fit": "It matches what you typed (\"budget phone\").",
+   "evidence": [
+    "2 stored videos from 2 other channels use the words \"smart watches\".",
+    "None of the reference channels is marked faceless yet (formats are your own calls)."
+   ],
+   "references": [
+    " Best China Smart Watches 2026 Best Budget Smartwatches for Men & Women – Ultimate Buyer’s",
+    "BEST SMART WATCHES (2026): 10-Round Showdown (Apple vs Samsung vs Google vs Garmin vs Fitbit..)"
+   ],
+   "overlap": "Not compared with your uploads: none of your stored channels is part of this research. Add your channel to see what you already cover."
+  },
+  {
+   "topic": "Black friday",
+   "niche": "budget phone",
+   "sub_niche": "black friday",
+   "fit": "It matches what you typed (\"budget phone\").",
+   "evidence": [
+    "2 stored videos from 2 other channels use the words \"black friday\".",
+    "None of the reference channels is marked faceless yet (formats are your own calls)."
+   ],
+   "references": [
+    "The BEST Black Friday Tech Deals of 2026 | Phones, Watches, & More!",
+    "🔥 Top 7 Best SMARTWATCHES at WALMART [BLACK FRIDAY 2026] Budget 👍 Quality/Price ✅"
+   ],
+   "overlap": "Not compared with your uploads: none of your stored channels is part of this research. Add your channel to see what you already cover."
+  }
+ ],
+ "rules_suggestions": [
+  {
+   "topic": "Tech gifts",
+   "title_ideas": [
+    "Tech gifts: Budget phone Explained",
+    "I Checked 2 Channels on Tech gifts. Here's What They Skip",
+    "Tech gifts Without the Hype"
+   ],
+   "hook": "Most videos on tech gifts show the same thing. In the next minute, here's the part they skip: budget phone.",
+   "thumbnail": "No face: the subject of 'tech gifts' large on a plain background, 2-3 words of text (BUDGET PHONE), one arrow or circle on the detail that matters.",
+   "production": [
+    "Voiceover with B-roll you have the rights to; no presenter needed. Captions on.",
+    "Screen recordings or animated diagrams where a step is easier to show than to film."
+   ],
+   "structure": [
+    "Open on the question viewers have about tech gifts, in one line.",
+    "Say in a sentence what the reference videos already show, so yours adds something new.",
+    "Show your own angle with what you tested, measured or own.",
+    "Answer the stored audience questions, if any, by name of the question.",
+    "Close with the one thing to try next, and link a related upload of yours."
+   ]
+  },
+  {
+   "topic": "Smart watches",
+   "title_ideas": [
+    "The Smart watches Question Nobody Answers",
+    "Smart watches vs What nobody tests: The Honest Comparison",
+    "Before You Pick a Smart watches, Watch This"
+   ],
+   "hook": "Most videos on smart watches show the same thing. In the next minute, here's the part they skip.",
+   "thumbnail": "No face: the subject of 'smart watches' large on a plain background, 2-3 words of text (THE CATCH), one arrow or circle on the detail that matters.",
+   "production": [
+    "Voiceover with B-roll you have the rights to; no presenter needed. Captions on.",
+    "Screen recordings or animated diagrams where a step is easier to show than to film."
+   ],
+   "structure": [
+    "Open on the question viewers have about smart watches, in one line.",
+    "Say in a sentence what the reference videos already show, so yours adds something new.",
+    "Show your own angle with what you tested, measured or own.",
+    "Answer the stored audience questions, if any, by name of the question.",
+    "Close with the one thing to try next, and link a related upload of yours."
+   ]
+  },
+  {
+   "topic": "Black friday",
+   "title_ideas": [
+    "Black friday: 5 Things the Reviews Leave Out",
+    "What Black friday Gets Wrong About What nobody tests",
+    "Black friday, Tested the Boring Way"
+   ],
+   "hook": "Most videos on black friday show the same thing. In the next minute, here's the part they skip.",
+   "thumbnail": "No face: the subject of 'black friday' large on a plain background, 2-3 words of text (THE CATCH), one arrow or circle on the detail that matters.",
+   "production": [
+    "Voiceover with B-roll you have the rights to; no presenter needed. Captions on.",
+    "Screen recordings or animated diagrams where a step is easier to show than to film."
+   ],
+   "structure": [
+    "Open on the question viewers have about black friday, in one line.",
+    "Say in a sentence what the reference videos already show, so yours adds something new.",
+    "Show your own angle with what you tested, measured or own.",
+    "Answer the stored audience questions, if any, by name of the question.",
+    "Close with the one thing to try next, and link a related upload of yours."
+   ]
+  }
+ ],
+ "claude_ideas": {
+  "I1": {
+   "idea_id": "I1",
+   "titles": [
+    "The First Phone Gift That Won't Waste Your Money",
+    "Buying a Phone as a Gift? Check These 5 Things First",
+    "Cheap Phone, Good Gift: What Parents Should Look For",
+    "Gift Budget vs Phone Value: A Simple Way to Decide"
+   ],
+   "hook": "You want to give a phone as a gift, but you don't want to overpay for features no one will use. Here is a simple way to choose.",
+   "thumbnail_concept": "A gift box with a phone peeking out and a price tag tied to it. Text: Gift or waste?",
+   "structure": [
+    "Why a phone is a popular gift and where people overspend",
+    "The three things a first-phone user really needs: battery, storage, updates",
+    "What to skip: extras that add cost but little daily value",
+    "A simple value check: price vs. how long the phone will stay useful",
+    "Gift extras worth buying: case, screen protector, charger",
+    "Recap and a short checklist to screenshot"
+   ],
+   "production": [
+    "Write a tight voice-over script that stays on value, not spec lists",
+    "Record the voice-over or use a clear text-to-speech voice",
+    "Make simple graphics: checklist cards and a price-vs-value chart",
+    "Use b-roll you filmed yourself or licensed stock of gift wrapping and phone use",
+    "Add on-screen text for each checklist point"
+   ],
+   "viewer": "Parents and relatives buying a first phone for a student (from the profile audience).",
+   "why_it_could_work": "Two stored videos from two other channels use the words \"tech gifts\" (I1-E1), so the angle exists, and the profile goal of value-for-money fits a gift-buying angle.",
+   "evidence_ids": [
+    "I1-E1",
+    "I1-E2"
+   ],
+   "difference_from_references": "This video would be faceless and focus on value for a first phone, not a list of many tech gift products. The references are not marked faceless.",
+   "phrases_to_test": [
+    "budget phone gift",
+    "first phone gift for teen",
+    "phone gift for student",
+    "cheap phone as a gift",
+    "tech gifts for students",
+    "best phone gift under budget"
+   ],
+   "limitations": [
+    "Only two stored videos use the phrase, so demand is unknown",
+    "No viewer questions are stored",
+    "Reference videos' content isn't described, so the overlap is unclear",
+    "Your own uploads were not compared"
+   ],
+   "next_action": "Search the phrases by hand on YouTube, note what the top results cover, and pick one gap to fill in a script outline."
+  },
+  "I2": {
+   "idea_id": "I2",
+   "titles": [
+    "Do You Need a Smartwatch With a Budget Phone?",
+    "Budget Phone or Smartwatch: Where Should the Money Go?",
+    "Smartwatch for a First Phone: Helpful or Pointless?",
+    "Before You Buy a Smartwatch, Read This"
+   ],
+   "hook": "Should a student's first phone come with a smartwatch? For most budgets, the answer depends on one question.",
+   "thumbnail_concept": "A cheap phone and a smartwatch on a balance scale. Text: Which one?",
+   "structure": [
+    "The question: phone first or phone plus watch",
+    "What a watch adds and what the phone already does",
+    "Compatibility basics to check before buying",
+    "Spend-it-where-it-counts: a simple budget split example in plain words",
+    "When a watch makes sense, such as for parents who want to stay in touch",
+    "Final checklist"
+   ],
+   "production": [
+    "Write the script around one decision, not a product review",
+    "Record voice-over",
+    "Build screen-recorded or animated comparison graphics",
+    "Use licensed stock b-roll or your own footage of phones and watches",
+    "Add on-screen labels for the checklist"
+   ],
+   "viewer": "Students and parents choosing between a first phone and add-ons (from the profile audience).",
+   "why_it_could_work": "Two stored videos from two other channels use the words \"smart watches\" (I2-E1), which links the topic to your budget phone niche, and the decision angle keeps it on value instead of specs.",
+   "evidence_ids": [
+    "I2-E1",
+    "I2-E2"
+   ],
+   "difference_from_references": "Rather than reviewing watches, this video asks whether a watch is worth buying alongside a budget phone, and it is faceless.",
+   "phrases_to_test": [
+    "smartwatch or phone first",
+    "do I need a smartwatch",
+    "budget phone and smartwatch",
+    "smartwatch for kids vs phone",
+    "smart watches for students"
+   ],
+   "limitations": [
+    "Only two stored videos use the phrase",
+    "No stored viewer questions",
+    "The facts don't show what the reference videos say or how they perform",
+    "Your own uploads were not compared",
+    "The link between watches and budget phones is only the shared search term"
+   ],
+   "next_action": "Search the phrases by hand, check whether results focus on watches alone or on phone pairing, and decide if the angle is open."
+  },
+  "I3": {
+   "idea_id": "I3",
+   "titles": [
+    "Black Friday Budget Phone Deals: How to Spot Real Value",
+    "Don't Get Tricked by a Black Friday Phone Deal",
+    "Buying a First Phone on Black Friday: A Parent's Checklist",
+    "Is That Phone Deal Actually Good? A 5-Step Check"
+   ],
+   "hook": "A big discount doesn't always mean a good phone. Here is how to check before you buy on Black Friday.",
+   "thumbnail_concept": "A phone with a huge red discount sticker and a question mark. Text: Real deal?",
+   "structure": [
+    "Why sales can mislead first-time buyers",
+    "Step 1: set your budget before you look",
+    "Step 2: check the phone's age and software update support",
+    "Step 3: compare the sale price to the usual price you've seen",
+    "Step 4: skip bundles you don't need",
+    "Quick recap checklist"
+   ],
+   "production": [
+    "Write a script that teaches a method, not specific deals",
+    "Record voice-over",
+    "Create checklist and price-comparison graphics, using made-up example numbers clearly labelled as examples",
+    "Use licensed stock b-roll of shopping and phone use",
+    "Add on-screen text for each step"
+   ],
+   "viewer": "Parents and students buying a first phone during a sale (from the profile audience).",
+   "why_it_could_work": "Two stored videos from two other channels use the words \"black friday\" (I3-E1), so the sale angle exists, and a method-based video matches your value-for-money goal.",
+   "evidence_ids": [
+    "I3-E1",
+    "I3-E2"
+   ],
+   "difference_from_references": "This is a faceless, method-based video on judging value, not a list of deals. It is not tied to specific models or prices.",
+   "phrases_to_test": [
+    "black friday budget phone",
+    "black friday phone deals",
+    "is a black friday phone deal worth it",
+    "first phone black friday",
+    "cheap phone sale checklist"
+   ],
+   "limitations": [
+    "Only two stored videos use the phrase",
+    "Black Friday is seasonal, so timing matters and the facts give no dates",
+    "No viewer questions or related phrases are stored",
+    "Your own uploads were not compared"
+   ],
+   "next_action": "Search the phrases by hand and check how the top results are framed, then draft the five-step checklist as a one-page script."
+  }
+ },
+ "sent_to_claude": {
+  "creator_profile": {
+   "niche": "budget phones",
+   "format": "faceless",
+   "audience": "students and parents buying a first phone",
+   "language": "English",
+   "objectives": "explain value for money without reviews of every spec"
+  },
+  "format": "Faceless",
+  "ideas": [
+   {
+    "idea_id": "I1",
+    "topic": "Tech gifts",
+    "niche": "budget phone",
+    "sub_niche": "tech gifts",
+    "why_it_fits": "It matches what you typed (\"budget phone\").",
+    "evidence": [
+     {
+      "id": "I1-E1",
+      "text": "2 stored videos from 2 other channels use the words \"tech gifts\"."
+     },
+     {
+      "id": "I1-E2",
+      "text": "None of the reference channels is marked faceless yet (formats are your own calls)."
+     }
+    ],
+    "viewer_questions_word_for_word": [],
+    "related_phrases_stored": [
+     "tech"
+    ],
+    "overlap_with_creator_uploads": "Not compared with your uploads: none of your stored channels is part of this research. Add your channel to see what you already cover.",
+    "faceless_reference_channels": 0
+   },
+   {
+    "idea_id": "I2",
+    "topic": "Smart watches",
+    "niche": "budget phone",
+    "sub_niche": "smart watches",
+    "why_it_fits": "It matches what you typed (\"budget phone\").",
+    "evidence": [
+     {
+      "id": "I2-E1",
+      "text": "2 stored videos from 2 other channels use the words \"smart watches\"."
+     },
+     {
+      "id": "I2-E2",
+      "text": "None of the reference channels is marked faceless yet (formats are your own calls)."
+     }
+    ],
+    "viewer_questions_word_for_word": [],
+    "related_phrases_stored": [
+     "watches"
+    ],
+    "overlap_with_creator_uploads": "Not compared with your uploads: none of your stored channels is part of this research. Add your channel to see what you already cover.",
+    "faceless_reference_channels": 0
+   },
+   {
+    "idea_id": "I3",
+    "topic": "Black friday",
+    "niche": "budget phone",
+    "sub_niche": "black friday",
+    "why_it_fits": "It matches what you typed (\"budget phone\").",
+    "evidence": [
+     {
+      "id": "I3-E1",
+      "text": "2 stored videos from 2 other channels use the words \"black friday\"."
+     },
+     {
+      "id": "I3-E2",
+      "text": "None of the reference channels is marked faceless yet (formats are your own calls)."
+     }
+    ],
+    "viewer_questions_word_for_word": [],
+    "related_phrases_stored": [],
+    "overlap_with_creator_uploads": "Not compared with your uploads: none of your stored channels is part of this research. Add your channel to see what you already cover.",
+    "faceless_reference_channels": 0
+   }
+  ],
+  "youtube_data_shared": false
+ }
+}

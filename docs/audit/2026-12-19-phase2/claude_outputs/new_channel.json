@@ -1,0 +1,374 @@
+{
+ "scenario": "new_channel",
+ "input": "start a youtube channel",
+ "group": "(all research)",
+ "profile_synthetic": {
+  "channel": "(not created yet)",
+  "niche": "helping new creators",
+  "format": "faceless",
+  "objectives": "first 10 videos for a channel with no uploads"
+ },
+ "model": "claude-sonnet-5-5",
+ "cached": false,
+ "input_tokens": 2600,
+ "output_tokens": 2168,
+ "cost_usd": 0.02688,
+ "seconds": 19.5,
+ "worst_case_usd": 0.0298,
+ "note": "",
+ "trimmed": [],
+ "facts_from_app": [
+  {
+   "topic": "Create youtube channel",
+   "niche": "start a youtube channel",
+   "sub_niche": "create youtube channel",
+   "fit": "It matches what you typed (\"start a youtube channel\").",
+   "evidence": [
+    "6 stored videos from 5 other channels use the words \"create youtube channel\".",
+    "None of the reference channels is marked faceless yet (formats are your own calls)."
+   ],
+   "references": [
+    "How To Create A YouTube Channel (A Beginner's Guide)",
+    "Youtube Channel Kaise Banaye | How To Create A Youtube Channel | Youtube Channel Kaise Banaen 2026",
+    "YouTube Channel Kaise Banaye ? How To Create A Youtube Channel | Step By Step 🔥"
+   ],
+   "overlap": "Not compared with your uploads: none of your stored channels is part of this research. Add your channel to see what you already cover."
+  },
+  {
+   "topic": "Create youtube",
+   "niche": "start a youtube channel",
+   "sub_niche": "create youtube",
+   "fit": "It matches what you typed (\"start a youtube channel\").",
+   "evidence": [
+    "6 stored videos from 5 other channels use the words \"create youtube\".",
+    "None of the reference channels is marked faceless yet (formats are your own calls)."
+   ],
+   "references": [
+    "How To Create A YouTube Channel (A Beginner's Guide)",
+    "Youtube Channel Kaise Banaye | How To Create A Youtube Channel | Youtube Channel Kaise Banaen 2026",
+    "YouTube Channel Kaise Banaye ? How To Create A Youtube Channel | Step By Step 🔥"
+   ],
+   "overlap": "Not compared with your uploads: none of your stored channels is part of this research. Add your channel to see what you already cover."
+  },
+  {
+   "topic": "Youtube channel 2026",
+   "niche": "start a youtube channel",
+   "sub_niche": "youtube channel 2026",
+   "fit": "It matches what you typed (\"start a youtube channel\").",
+   "evidence": [
+    "5 stored videos from 5 other channels use the words \"youtube channel 2026\".",
+    "None of the reference channels is marked faceless yet (formats are your own calls)."
+   ],
+   "references": [
+    "How to Start a YouTube Channel in 2026? Complete Beginner Guide 🚀",
+    "How to Start & Grow a YouTube Channel in 2026 – Complete Beginner's Guide",
+    "How to Start a YouTube Channel in 2026 | Complete Beginner Guide to Grow & Earn Money"
+   ],
+   "overlap": "Not compared with your uploads: none of your stored channels is part of this research. Add your channel to see what you already cover."
+  }
+ ],
+ "rules_suggestions": [
+  {
+   "topic": "Create youtube channel",
+   "title_ideas": [
+    "Create youtube channel: What nobody tests Explained",
+    "I Checked 5 Channels on Create youtube channel. Here's What They Skip",
+    "Create youtube channel Without the Hype"
+   ],
+   "hook": "Most videos on create youtube channel show the same thing. In the next minute, here's the part they skip.",
+   "thumbnail": "No face: the subject of 'create youtube channel' large on a plain background, 2-3 words of text (THE CATCH), one arrow or circle on the detail that matters.",
+   "production": [
+    "Voiceover with B-roll you have the rights to; no presenter needed. Captions on.",
+    "Screen recordings or animated diagrams where a step is easier to show than to film."
+   ],
+   "structure": [
+    "Open on the question viewers have about create youtube channel, in one line.",
+    "Say in a sentence what the reference videos already show, so yours adds something new.",
+    "Show your own angle with what you tested, measured or own.",
+    "Answer the stored audience questions, if any, by name of the question.",
+    "Close with the one thing to try next, and link a related upload of yours."
+   ]
+  },
+  {
+   "topic": "Create youtube",
+   "title_ideas": [
+    "The Create youtube Question Nobody Answers",
+    "Create youtube vs What nobody tests: The Honest Comparison",
+    "Before You Pick a Create youtube, Watch This"
+   ],
+   "hook": "Most videos on create youtube show the same thing. In the next minute, here's the part they skip.",
+   "thumbnail": "No face: the subject of 'create youtube' large on a plain background, 2-3 words of text (THE CATCH), one arrow or circle on the detail that matters.",
+   "production": [
+    "Voiceover with B-roll you have the rights to; no presenter needed. Captions on.",
+    "Screen recordings or animated diagrams where a step is easier to show than to film."
+   ],
+   "structure": [
+    "Open on the question viewers have about create youtube, in one line.",
+    "Say in a sentence what the reference videos already show, so yours adds something new.",
+    "Show your own angle with what you tested, measured or own.",
+    "Answer the stored audience questions, if any, by name of the question.",
+    "Close with the one thing to try next, and link a related upload of yours."
+   ]
+  },
+  {
+   "topic": "Youtube channel 2026",
+   "title_ideas": [
+    "Youtube channel 2026: 5 Things the Reviews Leave Out",
+    "What Youtube channel 2026 Gets Wrong About What nobody tests",
+    "Youtube channel 2026, Tested the Boring Way"
+   ],
+   "hook": "Most videos on youtube channel 2026 show the same thing. In the next minute, here's the part they skip.",
+   "thumbnail": "No face: the subject of 'youtube channel 2026' large on a plain background, 2-3 words of text (THE CATCH), one arrow or circle on the detail that matters.",
+   "production": [
+    "Voiceover with B-roll you have the rights to; no presenter needed. Captions on.",
+    "Screen recordings or animated diagrams where a step is easier to show than to film."
+   ],
+   "structure": [
+    "Open on the question viewers have about youtube channel 2026, in one line.",
+    "Say in a sentence what the reference videos already show, so yours adds something new.",
+    "Show your own angle with what you tested, measured or own.",
+    "Answer the stored audience questions, if any, by name of the question.",
+    "Close with the one thing to try next, and link a related upload of yours."
+   ]
+  }
+ ],
+ "claude_ideas": {
+  "I1": {
+   "idea_id": "I1",
+   "titles": [
+    "Your First YouTube Channel Setup, Step by Step (No Face Needed)",
+    "I Built a Channel From Zero Without Showing My Face: The Setup",
+    "Before You Upload: 7 Setup Choices for a New Channel",
+    "New Channel Checklist: Name, Art, and Plan in One Sitting"
+   ],
+   "hook": "You have no uploads and no camera plan. Good, that is the best time to set your channel up properly. Let's do it in order.",
+   "thumbnail_concept": "Screen recording of an empty YouTube channel page with a big arrow pointing to the upload button",
+   "structure": [
+    "Say who the video is for: someone with zero uploads",
+    "Pick the channel name and handle",
+    "Set up the profile picture and banner",
+    "Fill in the about section and basic settings",
+    "Decide the topic and the first 10 video plan",
+    "Show the finished empty channel and what to do next"
+   ],
+   "production": [
+    "Write a short voice-over script from the setup steps",
+    "Screen-record your own new channel being set up",
+    "Add simple text callouts for each step",
+    "Record voice-over and add light b-roll or graphics",
+    "Add captions for viewers who watch without sound"
+   ],
+   "viewer": "guess: a beginner who wants to start a channel and has not uploaded anything yet, in line with your niche of helping new creators.",
+   "why_it_could_work": "Several stored videos from different channels use the words \"create youtube channel\", so the phrase is in use by other creators (I1-E1). None of the references is marked faceless, so a faceless take may stand apart (I1-E2).",
+   "evidence_ids": [
+    "I1-E1",
+    "I1-E2"
+   ],
+   "difference_from_references": "It is fully faceless and built around a channel with no uploads, ending with a plan for the first 10 videos. The references have not been marked as faceless.",
+   "phrases_to_test": [
+    "create youtube channel",
+    "create youtube channel step by step",
+    "how to create a youtube channel without showing face",
+    "faceless youtube channel",
+    "start a youtube channel from zero"
+   ],
+   "limitations": [
+    "Only 6 stored videos from 5 channels back this up.",
+    "No viewer questions are stored, so we do not know what beginners ask.",
+    "Demand and competition are unknown.",
+    "Reference formats are not marked, so the faceless gap is unconfirmed."
+   ],
+   "next_action": "Search the phrases by hand, open the top results, and note which setup steps they skip before writing your script."
+  },
+  "I2": {
+   "idea_id": "I2",
+   "titles": [
+    "Create YouTube the Quiet Way: A Faceless Starter Guide",
+    "What to Do Before Your First Upload (Faceless Edition)",
+    "From Idea to Channel: The Faceless Beginner Path",
+    "How I'd Start YouTube Again With No Camera"
+   ],
+   "hook": "Want to create something on YouTube but don't want to be on camera? Here is the plan I would follow from day one.",
+   "thumbnail_concept": "A laptop with a blank video timeline and a mic icon, no person in the frame",
+   "structure": [
+    "Explain what faceless means in simple words",
+    "Show three kinds of faceless videos a beginner can make",
+    "Pick one kind that fits your skills",
+    "Tools you need: voice, screen, simple editor",
+    "Plan the first three videos",
+    "Point to the next video in the series"
+   ],
+   "production": [
+    "Script the video as a voice-over",
+    "Record screen captures of tools and example channel pages",
+    "Use simple graphics for the three video types",
+    "Use only footage and music you have the right to use",
+    "Edit with text on screen and captions"
+   ],
+   "viewer": "guess: someone camera-shy who wants to start a channel and is choosing a faceless style.",
+   "why_it_could_work": "Stored videos from several channels use the words \"create youtube\" (I2-E1), so beginners may find this wording familiar. No reference is marked faceless, which leaves room for a faceless angle (I2-E2).",
+   "evidence_ids": [
+    "I2-E1",
+    "I2-E2"
+   ],
+   "difference_from_references": "It focuses on the choice of a faceless style and the first three video types, not on general channel setup.",
+   "phrases_to_test": [
+    "create youtube",
+    "start faceless youtube",
+    "faceless youtube channel",
+    "youtube without showing face",
+    "faceless youtube ideas for beginners"
+   ],
+   "limitations": [
+    "This topic overlaps strongly with I1 and could feel like the same video.",
+    "Only 6 stored videos from 5 channels back it up.",
+    "The phrase is very broad and its demand is unknown.",
+    "No viewer questions are stored."
+   ],
+   "next_action": "Decide whether I1 and I2 are separate videos. If so, outline I2 around choosing a faceless style only."
+  },
+  "I3": {
+   "idea_id": "I3",
+   "titles": [
+    "Starting a YouTube Channel in 2026: What a New Creator Should Know",
+    "If I Had No Uploads in 2026, I'd Do This First",
+    "2026 Channel Plan: Your First 10 Videos Mapped Out",
+    "The New Creator Roadmap for 2026 (No Face Required)"
+   ],
+   "hook": "If you are starting a channel in 2026 with zero videos, do not rush to upload. First, map your first ten videos.",
+   "thumbnail_concept": "A grid of 10 empty video boxes, the first one filled in",
+   "structure": [
+    "Say the goal: 10 videos for a channel with no uploads",
+    "Choose one clear topic and viewer",
+    "List 10 video ideas in a simple order",
+    "Show how to pick the first three to make",
+    "Set a simple upload routine you can keep",
+    "Ask the viewer to pick their first video idea"
+   ],
+   "production": [
+    "Write a voice-over script",
+    "Build a simple on-screen table of the 10 videos",
+    "Screen-record a notes page or spreadsheet being filled in",
+    "Add graphics for each step",
+    "Check every claim about 2026 before you say it"
+   ],
+   "viewer": "guess: a new creator planning a channel this year who wants a clear first-10-videos roadmap.",
+   "why_it_could_work": "Five stored videos from five different channels use \"youtube channel 2026\" (I3-E1), so the year wording appears in other creators' titles. The faceless angle is open in the references (I3-E2).",
+   "evidence_ids": [
+    "I3-E1",
+    "I3-E2"
+   ],
+   "difference_from_references": "It centers on a plan for the first 10 videos and is faceless, not a general update on the year.",
+   "phrases_to_test": [
+    "youtube channel 2026",
+    "start youtube channel 2026",
+    "faceless youtube channel 2026",
+    "first 10 youtube videos",
+    "new youtube channel plan"
+   ],
+   "limitations": [
+    "Only 5 stored videos back this up.",
+    "Year-based titles can go out of date, so the video may need a refresh.",
+    "No viewer questions or demand data are stored.",
+    "We do not know which 2026 claims are true; verify them yourself."
+   ],
+   "next_action": "Write a list of your 10 video ideas on paper, then check each against the phrases above."
+  }
+ },
+ "sent_to_claude": {
+  "creator_profile": {
+   "channel": "(not created yet)",
+   "niche": "helping new creators",
+   "format": "faceless",
+   "objectives": "first 10 videos for a channel with no uploads"
+  },
+  "format": "Faceless",
+  "ideas": [
+   {
+    "idea_id": "I1",
+    "topic": "Create youtube channel",
+    "niche": "start a youtube channel",
+    "sub_niche": "create youtube channel",
+    "why_it_fits": "It matches what you typed (\"start a youtube channel\").",
+    "evidence": [
+     {
+      "id": "I1-E1",
+      "text": "6 stored videos from 5 other channels use the words \"create youtube channel\"."
+     },
+     {
+      "id": "I1-E2",
+      "text": "None of the reference channels is marked faceless yet (formats are your own calls)."
+     }
+    ],
+    "viewer_questions_word_for_word": [],
+    "related_phrases_stored": [
+     "create",
+     "create youtube",
+     "youtube channel 2026",
+     "channel kaise banaye",
+     "youtube channel kaise",
+     "faceless youtube channel"
+    ],
+    "overlap_with_creator_uploads": "Not compared with your uploads: none of your stored channels is part of this research. Add your channel to see what you already cover.",
+    "faceless_reference_channels": 0
+   },
+   {
+    "idea_id": "I2",
+    "topic": "Create youtube",
+    "niche": "start a youtube channel",
+    "sub_niche": "create youtube",
+    "why_it_fits": "It matches what you typed (\"start a youtube channel\").",
+    "evidence": [
+     {
+      "id": "I2-E1",
+      "text": "6 stored videos from 5 other channels use the words \"create youtube\"."
+     },
+     {
+      "id": "I2-E2",
+      "text": "None of the reference channels is marked faceless yet (formats are your own calls)."
+     }
+    ],
+    "viewer_questions_word_for_word": [],
+    "related_phrases_stored": [
+     "create",
+     "create youtube channel",
+     "youtube channel 2026",
+     "youtube channel kaise",
+     "faceless youtube channel",
+     "start faceless youtube"
+    ],
+    "overlap_with_creator_uploads": "Not compared with your uploads: none of your stored channels is part of this research. Add your channel to see what you already cover.",
+    "faceless_reference_channels": 0
+   },
+   {
+    "idea_id": "I3",
+    "topic": "Youtube channel 2026",
+    "niche": "start a youtube channel",
+    "sub_niche": "youtube channel 2026",
+    "why_it_fits": "It matches what you typed (\"start a youtube channel\").",
+    "evidence": [
+     {
+      "id": "I3-E1",
+      "text": "5 stored videos from 5 other channels use the words \"youtube channel 2026\"."
+     },
+     {
+      "id": "I3-E2",
+      "text": "None of the reference channels is marked faceless yet (formats are your own calls)."
+     }
+    ],
+    "viewer_questions_word_for_word": [],
+    "related_phrases_stored": [
+     "create youtube channel",
+     "create youtube",
+     "channel kaise banaye",
+     "youtube channel kaise",
+     "faceless youtube channel",
+     "start faceless youtube"
+    ],
+    "overlap_with_creator_uploads": "Not compared with your uploads: none of your stored channels is part of this research. Add your channel to see what you already cover.",
+    "faceless_reference_channels": 0
+   }
+  ],
+  "youtube_data_shared": false
+ }
+}

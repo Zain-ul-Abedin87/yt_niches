@@ -3,6 +3,7 @@
 {%- endmacro %}
 {% macro dur(sec) -%}{% if sec is none %}—{% elif sec >= 3600 %}{{ sec // 3600 }}:{{ "%02d"|format((sec % 3600) // 60) }}:{{ "%02d"|format(sec % 60) }}{% else %}{{ sec // 60 }}:{{ "%02d"|format(sec % 60) }}{% endif %}{%- endmacro %}
 {% macro n(v) -%}{{ "{:,}".format(v) if v is not none else "—" }}{%- endmacro %}
+{% macro age_at(pub, col) -%}{% if pub and col %}{% set h = ((col.replace(tzinfo=none) - pub.replace(tzinfo=none)).total_seconds() / 3600) %}{% if h >= 0 %}<span class="muted collected-age">{% if h < 48 %}{{ h|round(1) }} h{% else %}{{ (h / 24)|round(1) }} days{% endif %} after publishing</span>{% endif %}{% endif %}{%- endmacro %}
 {% macro dt(d) -%}{{ d.strftime("%Y-%m-%d %H:%M") if d else "—" }}{%- endmacro %}
 {% macro ytc(c) -%}<a href="https://www.youtube.com/channel/{{ c.youtube_channel_id }}" rel="noopener">{{ c.handle or c.youtube_channel_id }}</a>{%- endmacro %}
 {% macro note_form(subject_type, subject_id, back, kinds) -%}

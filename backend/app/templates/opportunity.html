@@ -2,6 +2,21 @@
 {% call page_head("Opportunity #" ~ o.id ~ ": " ~ o.title, help) %}{% endcall %}
 <p><a href="/opportunities">All opportunities</a> · {{ o.group }} · {{ o.status }} · support: {{ o.support.label }}</p>
 {% for u in o.support.unresolved_evidence %}<p class="muted">{{ u.kind }} {{ u.ref }} {{ u.reason }}</p>{% endfor %}
+<section class="card" id="outcome"><h3>After publishing</h3>
+<p class="muted">Link the video you published from this idea. Linking fetches nothing; its counts show as they are collected. No score or verdict is given.</p>
+<form method="post" action="/ui/opportunities/{{ o.id }}/published"><label>Video link or id <input name="video" value="{{ published_video_id or '' }}" maxlength="200"></label> <button type="submit">Link</button>{% if published_video_id %} <button type="submit" name="unlink" value="1">Unlink</button>{% endif %}</form>
+{% if outcome %}
+{% if outcome.video %}<p>Published: <strong>{{ outcome.video.title }}</strong> ({{ (outcome.video.published_at|string)[:16] }} UTC){% if outcome.channel %} on {{ outcome.channel.title }}{% endif %}.</p>{% endif %}
+{% if o.hypothesis %}<p><span class="tag">HYPOTHESIS</span> {{ o.hypothesis }}</p>{% endif %}
+{% if outcome.snapshots %}<table><thead><tr><th>Collected (UTC)</th><th>Hours after publishing</th><th>Views</th><th>Likes</th><th>Comments</th></tr></thead><tbody>
+{% for s in outcome.snapshots %}<tr><td>{{ (s.collected_at|string)[:16] }}</td><td>{{ "%.0f"|format(s.hours_after) if s.hours_after is not none else "unknown" }}</td><td>{{ s.views if s.views is not none else "not available" }}</td><td>{{ s.likes if s.likes is not none else "not available" }}</td><td>{{ s.comments if s.comments is not none else "not available" }}</td></tr>{% endfor %}
+</tbody></table><p class="muted">Public counts as YouTube reported them when collected, not today.</p>{% endif %}
+{% if outcome.private %}<h4>Your private analytics ({{ outcome.private_period }})</h4><table id="outcome-private"><tbody>
+{% for k, label in [("views","Views"),("estimated_minutes_watched","Minutes watched"),("average_view_duration","Average view duration (s)"),("average_view_percentage","Average % viewed"),("subscribers_gained","Subscribers gained"),("subscribers_lost","Subscribers lost"),("video_thumbnail_impressions","Thumbnail impressions"),("video_thumbnail_impressions_ctr","Impressions CTR")] %}<tr><th>{{ label }}</th><td>{{ outcome.private[k] if outcome.private[k] is not none else "not available" }}</td></tr>{% endfor %}
+</tbody></table>{% endif %}
+{% for n in outcome.notes %}<p class="muted outcome-note">{{ n }}</p>{% endfor %}
+{% endif %}
+</section>
 <details class="card"><summary>Edit</summary>
 <form method="post" action="/ui/opportunities/{{ o.id }}/edit">
 <p><label>Title <input name="title" value="{{ o.title }}"></label></p>

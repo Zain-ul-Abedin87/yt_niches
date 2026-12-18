@@ -1,0 +1,112 @@
+[
+ {
+  "check": "P2-profile-save",
+  "pass": true,
+  "detail": "This profile belongs to Technology. Each research group keeps its own, so switching groups"
+ },
+ {
+  "check": "P2-profile-isolated",
+  "pass": true,
+  "detail": "Firearms profile is empty after saving Technology's"
+ },
+ {
+  "check": "P2-profile-maxlength",
+  "pass": true,
+  "detail": "input stops at 120"
+ },
+ {
+  "check": "P2-windows",
+  "pass": true,
+  "detail": "Last hour, Last 6 hours, Last 12 hours, Last 24 hours, Last 48 hours, Last 7 days"
+ },
+ {
+  "check": "P2-collected-age",
+  "pass": true,
+  "detail": "58 rows show how long after publishing the counts were collected"
+ },
+ {
+  "check": "P2-window-invalid",
+  "pass": true,
+  "detail": "invalid window gives a message, not an error page"
+ },
+ {
+  "check": "P2-no-leak",
+  "pass": true,
+  "detail": "no travel or finance results inside Technology"
+ },
+ {
+  "check": "P2-leak-note",
+  "pass": true,
+  "detail": "page says what was left out and why"
+ },
+ {
+  "check": "P2-ideas-rules",
+  "pass": true,
+  "detail": "4 evidence packs with facts and rule suggestions"
+ },
+ {
+  "check": "P2-ideas-ai-offer",
+  "pass": true,
+  "detail": "No creator profile for this research group yet: ideas use only the research facts and your format.  Write the first 3 ideas with Claude Sonnet Costs at most $0."
+ },
+ {
+  "check": "P2-ideas-ai-live",
+  "pass": true,
+  "detail": "3 AI blocks; No creator profile for this research group yet: ideas use only the research facts and your format.  Claude (claude-sonnet-5-5) wrote the AI part of the first 3 ideas, reused at no new cost. Every answer passed the checks (no invented eviden"
+ },
+ {
+  "check": "P2-ai-labelled",
+  "pass": true,
+  "detail": "AI block labelled apart from facts"
+ },
+ {
+  "check": "P2-back-after-post",
+  "pass": true,
+  "detail": "http://127.0.0.1:8015/research/ideas?q=budget+travel+europe"
+ },
+ {
+  "check": "P2-ai-empty-input",
+  "pass": true,
+  "detail": "HTTP 303"
+ },
+ {
+  "check": "P2-thin-evidence",
+  "pass": true,
+  "detail": "honest empty state, no AI button"
+ },
+ {
+  "check": "P2-channel-no-uploads",
+  "pass": true,
+  "detail": "says why there is little"
+ },
+ {
+  "check": "P2-unknown-handle",
+  "pass": true,
+  "detail": "offers a lookup with its cost; nothing fetched"
+ },
+ {
+  "check": "P2-non-english",
+  "pass": true,
+  "detail": "Spanish input researched from stored Spanish videos"
+ },
+ {
+  "check": "P2-phone/profile",
+  "pass": true,
+  "detail": "sideways scroll 0px at 390 px"
+ },
+ {
+  "check": "P2-phone/research/ideas",
+  "pass": true,
+  "detail": "sideways scroll 0px at 390 px"
+ },
+ {
+  "check": "P2-console",
+  "pass": true,
+  "detail": "0 console errors []"
+ },
+ {
+  "check": "P2-no-5xx",
+  "pass": true,
+  "detail": "[]"
+ }
+]

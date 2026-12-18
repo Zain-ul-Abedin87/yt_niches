@@ -45,7 +45,9 @@ SAVE_POSTS = tuple(re.compile(p) for p in (
     r"/ui/channels/\d+/(classify|review)",                                 # competitor/reference marks, track/ignore
     r"/ui/niches/save", r"/ui/niches/restore", r"/ui/niches/[a-z0-9-]+/(toggle|move)",  # own niche library
     r"/ui/suggestions/hide",
-    r"/ui/assistant/brief",          # rules only: interactive_problems() refuses a copy where AI could be on
+    r"/ui/assistant/brief",  # rules only: interactive_problems() refuses a copy where AI could be on
+    r"/ui/profile",          # the tester's own creator profile, kept in their copy
+    r"/ui/opportunities/\d+/published",  # link a saved idea to a video id (typed; nothing is fetched)
 ))
 MAX_FAILURES = 10
 LOCKOUT_SECONDS = 600

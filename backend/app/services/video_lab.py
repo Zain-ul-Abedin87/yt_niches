@@ -17,7 +17,9 @@ from ..models import Channel, Video, VideoSnapshot
 from .research_context import ResearchContext, _rank, _tags
 from .semantic import get_backend
 
-WINDOWS = {"24h": ("Last 24 hours", timedelta(hours=24)), "7d": ("Last 7 days", timedelta(days=7)),
+WINDOWS = {"1h": ("Last hour", timedelta(hours=1)), "6h": ("Last 6 hours", timedelta(hours=6)),
+           "12h": ("Last 12 hours", timedelta(hours=12)), "24h": ("Last 24 hours", timedelta(hours=24)),
+           "48h": ("Last 48 hours", timedelta(hours=48)), "7d": ("Last 7 days", timedelta(days=7)),
            "14d": ("Last 14 days", timedelta(days=14)), "30d": ("Last 30 days", timedelta(days=30)),
            "custom": ("Custom dates", None)}
 SORTS = {"newest": "Newest first", "views": "Most views (as YouTube reported them)"}

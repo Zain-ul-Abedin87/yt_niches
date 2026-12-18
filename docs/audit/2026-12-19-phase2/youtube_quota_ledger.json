@@ -1,0 +1,18 @@
+{
+ "authorization": "max 10 additional live search requests plus necessary channel/video detail requests",
+ "cap_set_before_running": {"search_requests": 10, "default_units": 100},
+ "database": "data/phase2_live.db (isolated copy; data/yti.db untouched)",
+ "plan_before_running": "5 searches x 1 search unit (this project's search allowance: 100/day, 1 unit each) + videos.list/channels.list detail reads (~2 default units per search) + 1 channel lookup (1-2 units)",
+ "calls": [
+  {"what": "search 'faceless history documentary' (en)", "search_units": 1, "results": 25},
+  {"what": "search 'budget travel tips europe' (en)", "search_units": 1, "results": 25},
+  {"what": "search 'personal finance explained for beginners' (en)", "search_units": 1, "results": 25},
+  {"what": "search 'documental historia antigua' (es)", "search_units": 1, "results": 25},
+  {"what": "search 'how to start a youtube channel as a beginner' (en)", "search_units": 1, "results": 25},
+  {"what": "detail reads for the 5 searches (videos.list + channels.list)", "default_units": 10},
+  {"what": "lookup '@kingsandgenerals' (channels.list)", "default_units": 1}
+ ],
+ "totals": {"search_units": 5, "default_units": 11, "search_requests_left_of_authorization": 5},
+ "daily_state_after": "default 11/9000, search 5/100 (Pacific day), as the app's quota ledger in the copy recorded it",
+ "note": "The owner database's quota page does not show these units because they were recorded in the isolated copy; the YouTube API key's real daily quota was used by these amounts."
+}

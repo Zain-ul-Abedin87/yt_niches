@@ -1,4 +1,4 @@
-{% extends "base.html" %}{% from "_macros.html" import dt %}{% from "_ui.html" import icon, badge, page_head, panel_head, fmt_badge, fmt_filter %}
+{% extends "base.html" %}{% from "_macros.html" import dt, age_at %}{% from "_ui.html" import icon, badge, page_head, panel_head, fmt_badge, fmt_filter %}
 {% block title %}Video Lab{% endblock %}{% block body %}
 {% call page_head("Video Lab", help, ("/research", "Research from one input")) %}{% endcall %}
 <form method="get" action="/research/videos" class="card row">
@@ -13,14 +13,14 @@
 {% if error %}<p class="msg warn">{{ icon('alert') }}<span>{{ error }}</span></p>{% endif %}
 {% if ctx %}
 <p class="muted">{{ ctx.input.label }}{% if ctx.seed_channel %}: {{ ctx.seed_channel.title }}{% endif %}.
-{% if ctx.group %}Inside {{ ctx.group.name }}.{% else %}All research.{% endif %} Only videos already stored are shown; the daily job and your saved searches add more.</p>
+{% if ctx.group %}Inside {{ ctx.group.name }}.{% else %}All research.{% endif %} Only videos already stored are shown; the daily job and your saved searches add more. Counts are what YouTube reported when the video was collected, not today; the time after publishing shows how early that was.</p>
 <section class="panel">{{ panel_head(windows[window][0] if window in windows else "Videos", none, "", rows|length, "globe") }}
 {% if rows %}<div class="tbl"><table class="stack"><tr class="head"><th>Video</th><th>Length</th><th>Channel</th><th>Published (UTC)</th><th>Views, likes, comments</th><th>Collected (UTC)</th></tr>
 {% for r in rows %}{% set s = r.snapshot %}<tr><td data-label="Video">{% if r.video.thumbnail_url %}<img src="{{ r.video.thumbnail_url }}" alt="" width="120" height="68" loading="lazy" referrerpolicy="no-referrer" style="display:block;margin-bottom:4px;border-radius:6px">{% endif %}<a href="https://www.youtube.com/watch?v={{ r.video.youtube_video_id }}" rel="noopener">{{ r.video.title }}</a> <span class="badge muted">{{ r.band }} wording</span>{% if r.owned %} {{ badge("yours", "ok") }}{% endif %}</td>
 <td data-label="Length">{% set d = r.video.duration_seconds %}{% if d is not none %}{{ d // 3600 ~ ":" if d >= 3600 else "" }}{{ "%02d"|format((d % 3600) // 60) if d >= 3600 else (d // 60) }}:{{ "%02d"|format(d % 60) }}{% else %}<span class="muted">?</span>{% endif %}</td>
 <td data-label="Channel"><a href="/channels/{{ r.video.channel_id }}">{{ r.video.channel.title }}</a> {% set fr = formats.get(r.video.channel_id) %}{{ fmt_badge(fr.format if fr else "unknown") }}</td><td data-label="Published">{{ dt(r.video.published_at) }}</td>
 <td data-label="Counts">{% if s %}{{ "{:,}".format(s.view_count) if s.view_count is not none else "?" }} views · {{ "{:,}".format(s.like_count) if s.like_count is not none else "likes hidden" }}{{ "" if s.like_count is none else " likes" }} · {{ "{:,}".format(s.comment_count) if s.comment_count is not none else "comments off" }}{{ "" if s.comment_count is none else " comments" }}{% else %}<span class="muted">not collected</span>{% endif %}</td>
-<td data-label="Collected">{{ dt(s.collected_at) if s else "" }}</td></tr>{% endfor %}</table></div>
+<td data-label="Collected">{% if s %}{{ dt(s.collected_at) }}<br>{{ age_at(r.video.published_at, s.collected_at) }}{% endif %}</td></tr>{% endfor %}</table></div>
 {% else %}<p class="panel-b muted">No stored video in this window matches. Try a longer window.</p>{% endif %}
 </section>
 <p class="muted">Counts are the raw public figures YouTube returned at the collection time shown. This page shows no growth rate, views per day, outlier or viral label: those are calculated figures that stay off until Google approves them.</p>

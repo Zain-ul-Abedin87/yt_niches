@@ -1,0 +1,255 @@
+{
+ "scenario": "survival",
+ "input": "survival knife",
+ "group": "firearms-survival",
+ "profile_synthetic": {
+  "niche": "survival gear",
+  "format": "faceless",
+  "audience": "beginner campers and preppers",
+  "style": "calm, practical, 10-12 minute videos",
+  "objectives": "trustworthy buying advice"
+ },
+ "model": "claude-sonnet-5-5",
+ "cached": false,
+ "input_tokens": 2359,
+ "output_tokens": 1666,
+ "cost_usd": 0.021378,
+ "seconds": 19.5,
+ "worst_case_usd": 0.0292,
+ "note": "",
+ "trimmed": [],
+ "facts_from_app": [
+  {
+   "topic": "Smart idea",
+   "niche": "survival knife",
+   "sub_niche": "smart idea",
+   "fit": "Your channel Survival Legacy sits in this group, and 3 other channels there use these words.",
+   "evidence": [
+    "5 stored videos from 3 other channels use the words \"smart idea\".",
+    "None of the reference channels is marked faceless yet (formats are your own calls)."
+   ],
+   "references": [
+    "Survival Skills: SMART idea and USEFUL in forest  #survival #camping #bushcraft #outdoors",
+    "Survival Skills: SMART Ideas and USEFUL Tricks in the Forest #bushcraft #camping #outdoors #survival",
+    "Survival Skills: SMART idea and USEFUL in forest  #survival #camping #bushcraft #outdoors #shorts"
+   ],
+   "overlap": "Similar wording in your uploads: \"20 Home Defense Tricks Retired Cops Teach Seniors Living Alone That Cost Pennies\" (partial); \"12 INSANE Camping Gadgets on Amazon That Feel Like CHEATING!\" (partial); \"13 NEW LETHAL WEAPONS That Don't Need Bullets on AMAZON\" (partial). Check whether it already covers this."
+  },
+  {
+   "topic": "Survival skills",
+   "niche": "survival knife",
+   "sub_niche": "survival skills",
+   "fit": "Your channel Survival Legacy sits in this group, and 3 other channels there use these words.",
+   "evidence": [
+    "5 stored videos from 3 other channels use the words \"survival skills\".",
+    "None of the reference channels is marked faceless yet (formats are your own calls)."
+   ],
+   "references": [
+    "Survival Skills: SMART idea and USEFUL in forest  #survival #camping #bushcraft #outdoors",
+    "Survival Skills: SMART Ideas and USEFUL Tricks in the Forest #bushcraft #camping #outdoors #survival",
+    "Survival Skills: SMART idea and USEFUL in forest  #survival #camping #bushcraft #outdoors #shorts"
+   ],
+   "overlap": "Similar wording in your uploads: \"The Only 10 Best .22 LR Rifles Worth Buying in 2026 (Ranked by Experts)\" (close); \"SIG SAUER Is Planning Something CRAZY for 2027! 12 NEW Guns\" (partial); \"GLOCK Is Planning Something CRAZY for 2027! 10 New PISTOLS\" (partial). Check whether it already covers this."
+  }
+ ],
+ "rules_suggestions": [
+  {
+   "topic": "Smart idea",
+   "title_ideas": [
+    "Smart idea: What nobody tests Explained",
+    "I Checked 3 Channels on Smart idea. Here's What They Skip",
+    "Smart idea Without the Hype"
+   ],
+   "hook": "Most videos on smart idea show the same thing. In the next minute, here's the part they skip.",
+   "thumbnail": "No face: the subject of 'smart idea' large on a plain background, 2-3 words of text (THE CATCH), one arrow or circle on the detail that matters.",
+   "production": [
+    "Voiceover with B-roll you have the rights to; no presenter needed. Captions on.",
+    "Screen recordings or animated diagrams where a step is easier to show than to film."
+   ],
+   "structure": [
+    "Open on the question viewers have about smart idea, in one line.",
+    "Say in a sentence what the reference videos already show, so yours adds something new.",
+    "Show your own angle with what you tested, measured or own.",
+    "Answer the stored audience questions, if any, by name of the question.",
+    "Close with the one thing to try next, and link a related upload of yours."
+   ]
+  },
+  {
+   "topic": "Survival skills",
+   "title_ideas": [
+    "The Survival skills Question Nobody Answers",
+    "Survival skills vs What nobody tests: The Honest Comparison",
+    "Before You Pick a Survival skills, Watch This"
+   ],
+   "hook": "Most videos on survival skills show the same thing. In the next minute, here's the part they skip.",
+   "thumbnail": "No face: the subject of 'survival skills' large on a plain background, 2-3 words of text (THE CATCH), one arrow or circle on the detail that matters.",
+   "production": [
+    "Voiceover with B-roll you have the rights to; no presenter needed. Captions on.",
+    "Screen recordings or animated diagrams where a step is easier to show than to film."
+   ],
+   "structure": [
+    "Open on the question viewers have about survival skills, in one line.",
+    "Say in a sentence what the reference videos already show, so yours adds something new.",
+    "Show your own angle with what you tested, measured or own.",
+    "Answer the stored audience questions, if any, by name of the question.",
+    "Close with the one thing to try next, and link a related upload of yours."
+   ]
+  }
+ ],
+ "claude_ideas": {
+  "I1": {
+   "idea_id": "I1",
+   "titles": [
+    "The Survival Knife Mistakes Beginners Make Before They Buy",
+    "Before You Buy a Survival Knife: 5 Checks That Save Money",
+    "Survival Knife Buyer's Checklist for New Campers",
+    "What a Beginner Camper Actually Needs From a Knife"
+   ],
+   "hook": "Most first-time buyers pick a survival knife because it looks tough. Today I'll show you a calmer way to choose one that fits what you will really do.",
+   "thumbnail_concept": "A plain knife laid on a wooden table next to a small checklist with tick marks. Text: CHECK FIRST",
+   "structure": [
+    "Open with the common beginner mistake of buying on looks",
+    "Define the real jobs a camper needs a knife for",
+    "Walk through five checks: size, blade steel, handle grip, sheath, price range",
+    "Show a simple way to compare two knives side by side",
+    "Name who should skip a big knife and why",
+    "Recap the checklist and point to the next step"
+   ],
+   "production": [
+    "Write a calm voice-over script with plain language and no hype",
+    "Record voice-over and keep a steady pace for 10-12 minutes",
+    "Use b-roll of knives you own, filmed on a table with no face shown",
+    "Add simple on-screen graphics for the five-check list",
+    "Use only footage and music you own or have the rights to"
+   ],
+   "viewer": "Beginner campers and preppers who want trustworthy buying advice before spending on a first knife.",
+   "why_it_could_work": "Other channels use the phrase \"smart idea\" in stored videos (I1-E1), so the wording is in use in this group. A calm, checklist-style buying guide fits your stated goal of trustworthy advice.",
+   "evidence_ids": [
+    "I1-E1",
+    "I1-E2"
+   ],
+   "difference_from_references": "Instead of a list of clever tricks, this is a careful buying guide with no hype. It is also faceless, and none of the references are marked faceless yet.",
+   "phrases_to_test": [
+    "survival knife for beginners",
+    "how to choose a survival knife",
+    "best first survival knife",
+    "survival knife buying guide",
+    "smart survival knife ideas"
+   ],
+   "limitations": [
+    "The facts only show that 5 videos from 3 channels use the words \"smart idea\"; they say nothing about demand.",
+    "No viewer questions or related phrases are stored.",
+    "\"Smart idea\" is vague and may not be what people search for.",
+    "Your uploads have partial wording overlap with other titles, so check for repeated ground."
+   ],
+   "next_action": "Search the test phrases by hand, note what the top results promise, and check your past uploads for any knife buying guide before scripting."
+  },
+  "I2": {
+   "idea_id": "I2",
+   "titles": [
+    "5 Knife Skills Every Beginner Camper Should Learn First",
+    "Learn These Knife Skills Before You Buy Anything Else",
+    "Survival Knife Skills That Matter More Than the Knife",
+    "Basic Knife Skills for Camp, Explained Slowly"
+   ],
+   "hook": "A good knife helps, but a few simple skills matter more. Let's go through the ones a beginner should learn first, and what to look for in a knife that lets you practice them.",
+   "thumbnail_concept": "Close-up of hands (no face) carving a wooden stick beside a knife. Text: SKILLS FIRST",
+   "structure": [
+    "Explain why skills matter before gear",
+    "Skill 1: safe grip and cutting stance",
+    "Skill 2: preparing kindling",
+    "Skill 3: knife care and sharpening basics",
+    "Link each skill to a knife feature to look for",
+    "Give a simple practice plan for a weekend",
+    "Close with a short buying takeaway"
+   ],
+   "production": [
+    "Script in calm, step-by-step language and keep claims modest",
+    "Film hands-only demos or use your own b-roll with no presenter on camera",
+    "Record voice-over separately for clean audio",
+    "Add text overlays for each safety point",
+    "Use only footage you own or may legally use"
+   ],
+   "viewer": "Beginner campers and preppers who want practical skills and buying guidance together.",
+   "why_it_could_work": "Other channels use the words \"survival skills\" in 5 stored videos (I2-E1), and \"skills\", \"survival gear\" and \"survival knife\" are stored as related phrases. Tying skills to gear choice suits your buying-advice goal.",
+   "evidence_ids": [
+    "I2-E1",
+    "I2-E2"
+   ],
+   "difference_from_references": "This links skills directly to what to look for when buying a knife, with a slow, safety-first tone. It is faceless, and no reference is marked faceless yet.",
+   "phrases_to_test": [
+    "survival skills for beginners",
+    "basic knife skills camping",
+    "survival knife skills",
+    "bushcraft knife basics",
+    "survival skills every camper should know"
+   ],
+   "limitations": [
+    "Evidence only shows word use in 5 videos from 3 channels; demand is unknown.",
+    "No viewer questions are stored, so the beats are assumptions.",
+    "Safety and skill claims need your own checking before you publish.",
+    "Your uploads have partial overlap in wording, though the examples shown are about guns, so check for any skills video."
+   ],
+   "next_action": "Pick the three skills you can demonstrate safely on your own, then search the test phrases by hand to see what is already covered."
+  }
+ },
+ "sent_to_claude": {
+  "creator_profile": {
+   "niche": "survival gear",
+   "format": "faceless",
+   "audience": "beginner campers and preppers",
+   "style": "calm, practical, 10-12 minute videos",
+   "objectives": "trustworthy buying advice"
+  },
+  "format": "Faceless",
+  "ideas": [
+   {
+    "idea_id": "I1",
+    "topic": "Smart idea",
+    "niche": "survival knife",
+    "sub_niche": "smart idea",
+    "why_it_fits": "Your channel Survival Legacy sits in this group, and 3 other channels there use these words.",
+    "evidence": [
+     {
+      "id": "I1-E1",
+      "text": "5 stored videos from 3 other channels use the words \"smart idea\"."
+     },
+     {
+      "id": "I1-E2",
+      "text": "None of the reference channels is marked faceless yet (formats are your own calls)."
+     }
+    ],
+    "viewer_questions_word_for_word": [],
+    "related_phrases_stored": [],
+    "overlap_with_creator_uploads": "Similar wording in your uploads: \"20 Home Defense Tricks Retired Cops Teach Seniors Living Alone That Cost Pennies\" (partial); \"12 INSANE Camping Gadgets on Amazon That Feel Like CHEATING!\" (partial); \"13 NEW LETHAL WEAPONS That Don't Need Bullets on AMAZON\" (partial). Check whether it already covers this.",
+    "faceless_reference_channels": 0
+   },
+   {
+    "idea_id": "I2",
+    "topic": "Survival skills",
+    "niche": "survival knife",
+    "sub_niche": "survival skills",
+    "why_it_fits": "Your channel Survival Legacy sits in this group, and 3 other channels there use these words.",
+    "evidence": [
+     {
+      "id": "I2-E1",
+      "text": "5 stored videos from 3 other channels use the words \"survival skills\"."
+     },
+     {
+      "id": "I2-E2",
+      "text": "None of the reference channels is marked faceless yet (formats are your own calls)."
+     }
+    ],
+    "viewer_questions_word_for_word": [],
+    "related_phrases_stored": [
+     "skills",
+     "survival gear",
+     "survival knife"
+    ],
+    "overlap_with_creator_uploads": "Similar wording in your uploads: \"The Only 10 Best .22 LR Rifles Worth Buying in 2026 (Ranked by Experts)\" (close); \"SIG SAUER Is Planning Something CRAZY for 2027! 12 NEW Guns\" (partial); \"GLOCK Is Planning Something CRAZY for 2027! 10 New PISTOLS\" (partial). Check whether it already covers this.",
+    "faceless_reference_channels": 0
+   }
+  ],
+  "youtube_data_shared": false
+ }
+}

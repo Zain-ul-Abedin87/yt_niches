@@ -74,6 +74,7 @@ class Task:
     label: str
     size: str               # simple | standard | advanced: picks the input and output token limits
     step_down: bool = False  # may a cheaper model take over when the budget is short?
+    min_output: int = 0      # a floor under the size's output limit, still capped by ai_max_output_tokens
 
 
 # Deterministic routing: each AI task has a fixed tier and size, set here. No model call picks the model.
@@ -86,6 +87,12 @@ class Task:
 TASKS: dict[str, Task] = {
     "brief": Task("standard", "Creator brief (research brief, titles, hooks, thumbnails)", "advanced"),
     "brief_repair": Task("standard", "Fix a brief that failed a check", "standard"),
+    # Sonnet, never stepped down to Haiku: next-level ideas are creator intelligence the owner wants at full
+    # quality (services/next_ideas.py). Only the creative layer is AI; the facts come from stored research.
+    # Three ideas of 13 parts each plus adaptive thinking need about 3,000 tokens: at the shared 2,500 limit two
+    # of seven live Phase 2 calls were cut off (and billed). The floor keeps that from happening.
+    "ideas": Task("standard", "Next-level video ideas (titles, hooks, structure, production)", "advanced",
+                  min_output=4500),
     "brief_deep": Task("premium", "Creator brief, deeper analysis (Opus, needs your approval)", "advanced"),
 }
 DEFAULT_TASK = Task("economy", "Other AI task", "simple", step_down=False)
@@ -112,8 +119,9 @@ def input_limit(settings: Settings, task: str) -> int:
 
 def max_output(settings: Settings, task: str) -> int:
     """Output tokens one call may use, thinking included (Anthropic bills thinking as output)."""
-    size = task_def(task).size
-    return min(int(getattr(settings, f"ai_{size}_output_tokens")), settings.ai_max_output_tokens)
+    t = task_def(task)
+    return min(max(int(getattr(settings, f"ai_{t.size}_output_tokens")), t.min_output),
+               settings.ai_max_output_tokens)
 
 
 def effort_for(settings: Settings, tier: str) -> str:

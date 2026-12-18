@@ -773,6 +773,9 @@ class Opportunity(Base):
     market_relevance: Mapped[str | None] = mapped_column(Text)
     evidence_limitations: Mapped[str | None] = mapped_column(Text)
     saved_brief_id: Mapped[int | None] = mapped_column(ForeignKey("saved_briefs.id", ondelete="SET NULL"))
+    # Feedback loop (Phase 3): the YouTube id of the video the owner published from this idea, typed by them.
+    published_video_id: Mapped[str | None] = mapped_column(String(16))
+    published_linked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     group: Mapped[ResearchGroup | None] = relationship()
 
