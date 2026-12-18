@@ -251,6 +251,154 @@ From docs/STAGE3_PRODUCTION_ROADMAP.md, each milestone with its own approval:
 
 No rendering tool is chosen yet; no paid provider and no local LLM.
 
+## UTubeRadar Feature Parity (audit 18 Dec 2026, code at 38952ea)
+
+Read-only audit. No new features, no API quota, no database change. This
+section is the single source of truth for how far the UTubeRadar-inspired
+part of the vision works today.
+
+### Where the original requirements come from
+
+- The owner's Stage 2 spec Part 1 §2 in docs/NICHE_RADAR_AND_DISCOVERY_EXPANSION.md
+  (17 Dec 2026) lists the 23 UTubeRadar items to investigate. That list is the
+  requirement baseline below. What we agreed to build is in §4-§17 of the same file.
+- docs/UTUBE_RADAR_GAP_ANALYSIS.md (de2a2e8) records what was read on
+  utuberadar.com: home, /niches/, /niches/technology-breakout-channels/,
+  /templates/, /about/.
+- Missing: the /faq/ and /access/ pages named in the spec were never read, so
+  anything only those pages describe is unknown, not assumed. No UTubeRadar
+  discussion exists before the 17 Dec spec (session search found none).
+- Not stated by UTubeRadar on the pages read: its "breakout" definition, its data
+  method, any language or country filter, any sub-niche list.
+
+### How the status is judged
+
+- Fully implemented and live verified: the owner's real browser on his own
+  data showed it working, and the code for that behaviour has not changed since.
+- Implemented but not live verified: built and covered by automated tests and
+  by the browser E2E run on demo data on his PC, but never checked on his data,
+  or changed after his last check.
+- Partially implemented, Not implemented, Blocked by YouTube API policy,
+  Deferred to a future stage: as named.
+- Live evidence used: his PC on 17f1163 (pytest 948, e2e 242/242 on demo data);
+  his live run job 8 (searches #4-#9, 150 hits, 113 new channels, quota search
+  7/100); his screenshots of /niches/technology and /niches/firearms-and-survival
+  (58 and 56 channels, groups separate); the independent browser audit of the 8
+  niche sub-pages he relayed (06:33 UTC), which found F11-F15.
+- 38952ea changed the niche mapping, Ideas, Refresh, the channel and video
+  tables and their filters, so every page he saw before it needs a recheck.
+- Mocked tests and demo-data E2E are never counted as live verification.
+
+### UTubeRadar-inspired features (23)
+
+| # | UTubeRadar feature | What we agreed (spec) | What is built | Page | Status | Live evidence | Missing, bugs, limits | Remaining work | Source, commits |
+|---|---|---|---|---|---|---|---|---|---|
+| U1 | Niche library organization | §4: 24 configurable categories, not-researched state | 24 suggested categories, add, edit, turn off, reorder, delete, restore | /niches | Implemented but not live verified | Demo E2E only | Library page itself not seen on his data | His look at /niches | niche_radar.py, niches.html; de2a2e8 |
+| U2 | Category navigation | §4, §11 | Card to niche page to Channels, Video Lab, Ideas, Refresh | /niches/{slug} and sub-pages | Fully implemented and live verified | His screenshots of both niche pages; all 8 sub-pages loaded in the relayed audit, groups separate | Recheck at 38952ea | Recheck | ui.py; de2a2e8, e131c49 |
+| U3 | Search | §4 | Search box over names, descriptions, seeds, sub-niches | /niches?q= | Implemented but not live verified | Demo E2E | None known | His check | niche_radar.explore; de2a2e8 |
+| U4 | Category filters | §4 | Status filter (researched, saved not run, not researched) and research group; each card is itself a category | /niches | Partially implemented | Demo E2E | No grouping of categories into families like UTubeRadar's 16 | Decide if families are wanted (low) | niches.html; de2a2e8 |
+| U5 | Sorting options | §4, §12, §13 | Cards: your order, A-Z, Z-A, recently researched. Channels: 7 orders. Videos: 4 orders | /niches, /niches/{slug}/channels, /videos | Implemented but not live verified | Demo E2E | No sort by views growth (blocked) | His check | niche_tables.CHANNEL_SORTS, VIDEO_SORTS |
+| U6 | Niche cards | §4: name, description, sub-niches, status, date, examples, languages | All of these | /niches | Partially implemented | Demo E2E | UTubeRadar's monthly-views claim and "updated weekly" are not shown: monthly views is a derived metric (blocked); weekly updates need Task Scheduler (his approval) | See U21 | build_card; de2a2e8 |
+| U7 | Channel discovery tables | §12 | Name, link, subscribers (hidden shown as hidden), total views, videos, created, earliest and latest stored upload, language, country, found and collected dates, review status; 50 per page | /niches/{slug}/channels | Implemented but not live verified | Loaded on his data (56, 58 channels) but showed "&amp;" (F13) | F13 not reproduced on current code; avatar not shown | His recheck after restart | niche_tables.py, niche_channels.html; e131c49, 38952ea |
+| U8 | Recently launched channels | §6 | Channel creation-date filter and newest-channel sort; /emerging date presets 7-365 days and custom | /niches/{slug}/channels, /emerging | Implemented but not live verified | Demo E2E | Creation date shown only for channels whose details were collected | His check | ee3844a, 38952ea |
+| U9 | Breakout channel selection | §6: raw filters only, no breakout score | Raw filters built; no breakout label or score | /emerging | Blocked by YouTube API policy | n/a | A breakout label needs derived metrics (derived_metrics_approved=false) | Google approval, then a separate build | Gap analysis §5 |
+| U10 | Subscriber and view filters | §6, §12 | Min and max subscribers and total views | /niches/{slug}/channels, /emerging | Implemented but not live verified | Relayed audit said views filters were missing; added in 38952ea | Not checked since | His check | 38952ea |
+| U11 | Video count filters | §6, §12 | Min and max public video count | same | Implemented but not live verified | Demo E2E | None known | His check | e131c49 |
+| U12 | First observed upload date | §12 | Earliest stored upload per channel | /niches/{slug}/channels | Partially implemented | Demo E2E | It is the earliest upload we stored, not the channel's real first video; the real one needs a full uploads-list read (quota, not approved) | Optional quota-costed backfill with his approval (medium) | niche_tables.earliest_upload |
+| U13 | Top video examples | §11, §13 | Video examples per niche; Video Lab sorted by lifetime views | /niches/{slug}, /niches/{slug}/videos | Partially implemented | Video examples seen on his niche pages | No "top video" column per channel row | Add a per-channel best stored video (low, no quota) | niche.html, niche_videos.html |
+| U14 | Market overview | §11, §16 | Stored counts, languages, last research date, method line | /niches/{slug} | Partially implemented | His screenshots (58, 56) | Monthly and median views are derived metrics (blocked); no written overview | Qualitative overview from stored evidence (medium) | niche.html |
+| U15 | Competition assessment | §16: qualitative only, no numeric scores | Nothing | none | Not implemented | n/a | Numeric competition scores are not allowed; a qualitative written assessment was allowed but not built | Rules-based assessment with evidence links (medium) | spec §16 |
+| U16 | Research evidence labels | §16: verified, user, editorial, generated, estimate, unavailable, pending, stale | Source links, collection times, "observed" vs "generated" on Ideas, "not collected" and "hidden" states | niche pages | Partially implemented | Partly seen on his pages | No single label set like UTubeRadar's Verified / Estimate / Editorial / Pending across every page | Shared label component (medium) | niche_ideas.py |
+| U17 | Research dates and freshness | §11, §17 | Last researched, found, last collected, figures collected (UTC) | niche pages | Implemented but not live verified | Demo E2E | None known | His check | niche.html, niche_videos.html |
+| U18 | International channels | §8 | Country on saved searches, country filter in tables, market comparison | /keywords/markets, tables | Implemented but not live verified | German search #6 ran live; its page not checked; country filter added in 38952ea | Country is the channel's own setting, often empty | His check | markets.py; 38952ea |
+| U19 | Multilingual content | §7: 19 languages, include, exclude, RTL, unknown | Filters accept any language code YouTube returns (so the 19 in the spec are covered), include, exclude, right-to-left display, unknown | /emerging, tables | Implemented but not live verified | Demo E2E | Language is the channel's own setting; videos without it are "unknown" | His check | languages.py; ee3844a |
+| U20 | Research methodology | §11, §16 | One "Method" line per niche page | /niches/{slug} | Partially implemented | Seen on his pages | No methodology page like UTubeRadar's | Short methodology page (low) | niche.html |
+| U21 | Update frequency | §17 | Daily or weekly schedule per saved search, quota estimate, confirmed manual run | /niches/{slug}/refresh | Partially implemented | Relayed audit: same totals on both niches (F14), fixed 38952ea, not rechecked | Nothing runs by itself until Task Scheduler is registered (his separate yes) | His approval for Task Scheduler, then a watched first run | niche_refresh.py; c97fb8b, 38952ea |
+| U22 | Channel and video links | §12, §13 | Direct YouTube links on every row | tables | Implemented but not live verified | Demo E2E checks links | None known | His click-check | templates |
+| U23 | Editing style templates | §15: research references only now | Saving creative references exists; no templates | /creative | Deferred to a future stage | n/a | Template rendering and production are Stage 3 | Stage 3 S3 plan | docs/STAGE3_PRODUCTION_ROADMAP.md |
+
+Counts (23): Fully implemented and live verified 1; Implemented but not live
+verified 11; Partially implemented 8; Not implemented 1; Blocked by YouTube API
+policy 1; Deferred to a future stage 1.
+
+Method: a fully built item counts 1, a partial item 0.5, the rest 0.
+
+- Live verified today: 1 of 23 = 4% (1 of 21 in scope without blocked and deferred = 5%).
+- Built, live or not: 12 of 23 = 52%; with partials at half, 16 of 23 = 70% (16 of 21 in scope = 76%).
+- So most of the UTubeRadar-inspired work is built and tested, but almost none of it
+  has been checked on his own data at the current commit.
+
+### Other parts of the vision, kept separate
+
+NexLev-inspired (9): niche finder by topic (/niches, /research), new and emerging
+channels (/emerging), similar channels and competitors (/competitors), video idea
+engine (/niches/{slug}/ideas, Next-Level Ideas), creative references (/creative)
+and own-channel analytics (built, off by default) are Implemented but not live
+verified (6). Faceless-channel detection, outlier and viral videos, and RPM or
+revenue estimates are Blocked (3): the API gives no faceless field, and automated
+labels, outlier scores and revenue estimates need approval that is not given.
+Live verified 0 of 9 = 0%; built 6 of 9 = 67%.
+
+Custom (13): live verified (6): saved searches and discovery runs (job 8),
+link-query niche mapping (09:48 PKT), quota tracking, backup before writes,
+own channels never listed as competitors (113 new channels, none his), and the
+Claude brief smoke test ($0.014056). Implemented but not live verified (6):
+relevance rules after F5, one-input research, keyword suggestions, content
+opportunities and rules titles (F8), feedback buttons, MCP read tools. Partially
+implemented (1): daily research runs only by hand until Task Scheduler is
+approved. Live verified 6 of 13 = 46%; built with partial at half 12.5 of 13 = 96%.
+
+Future SaaS (6): tester mode for a read-only demo (055fc2a) is Implemented but
+not live verified (1). Multi-user accounts, public exposure through ngrok, hosted
+deployment, billing and video production are Deferred to a future stage (5).
+Live verified 0 of 6 = 0%; built 1 of 6 = 17%.
+
+### What a non-technical creator gets today
+
+- Niche and sub-niche discovery: yes, from stored searches only. A niche shows
+  results only after a saved search for it has been run; sub-niche matching
+  (exact or related) was fixed in 38952ea and is unchecked on his data.
+- Emerging channels: yes with raw filters and dates; no "breakout" label (blocked).
+- Faceless channels: no.
+- Channel and video research: yes (tables, Video Lab, links, dates).
+- Breakout videos: no score; Video Lab can sort recent uploads by lifetime views,
+  which is not views gained in the window.
+- Advanced filters and sorting: yes; most added or changed in 38952ea, unchecked.
+- Keyword research: observed and generated keywords, no search volume (none
+  is available without Keyword Planner Basic access, his step).
+- Content opportunities and niche video ideas: yes, rules-based, no paid AI.
+  The Ideas page was wrong on his data before 38952ea (F11).
+- Competitor discovery: yes, /competitors and /emerging.
+- Creative references: saving yes; templates no (Stage 3).
+- Automated research and monitoring: schedules are stored; nothing runs on its
+  own until he approves Task Scheduler.
+
+### Roadmap for incomplete UTubeRadar items
+
+| Item | What remains | Priority | Depends on | Effort |
+|---|---|---|---|---|
+| All "not live verified" (U1, U3, U5, U7, U8, U10, U11, U17-U19, U22) | His browser check on his data at 38952ea | High | His PC: pull, restart, pytest, e2e | His time, about 30 minutes |
+| U21 Update frequency | Register Task Scheduler, watch one run | High | His separate approval; Milestone I closed | Small |
+| U15 Competition assessment | Qualitative written assessment from stored evidence, with links | Medium | None | Medium |
+| U14 Market overview | Written overview from stored counts and examples | Medium | None | Medium |
+| U16 Evidence labels | One label set on every research page | Medium | None | Medium |
+| U13 Top video | Best stored video per channel row | Low | None | Small |
+| U20 Methodology | Short methodology page | Low | None | Small |
+| U4 Category families | Optional family grouping | Low | His decision | Small |
+| U12 First upload | Optional backfill of the real first video | Low | His quota approval | Medium |
+| U6, U9, U14 numeric parts | Monthly views, median views, breakout | Blocked | Google derived-metrics approval | Unknown |
+| U23 Templates | Production features | Deferred | Stage 3 | Large |
+
+### Pages for his live check (after git pull and dashboard restart)
+
+1. /niches: cards, search, status filter, sort (U1, U3-U6).
+2. /niches/technology?group=technology and /niches/firearms-and-survival?group=firearms-survival (U2, U14, U17, U20).
+3. Each niche's /channels: subscriber, view, video-count, created-date, country and language filters, sorts, the "&" title (U7, U8, U10-U12, U18, U19, U22).
+4. Each niche's /videos with 60, 90, 180 and 365 days, length and views filters (U5, U13, U17).
+5. Each niche's /ideas: keywords present, no "no search ran" message (F11).
+6. Each niche's /refresh: different run counts per niche (U21, F14).
+7. /keywords/markets for "beste smartwatch 2026" (U18).
+
 ## Stage 3: future development only (roadmap, not built now)
 
 Plan: docs/STAGE3_PRODUCTION_ROADMAP.md (documentation only).
