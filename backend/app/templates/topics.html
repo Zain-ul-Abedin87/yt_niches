@@ -28,6 +28,6 @@
 {% endfor %}
 </div>
 {% else %}
-{{ empty("No topics yet.", "Type a video idea above (for example \"best PCP air rifle\") to start one.") }}
+{% set topic_example = "best PCP air rifle" if group_slug == "firearms-survival" else ("best budget smartwatch" if group_slug == "technology" else "a video idea from your niche") %}{{ empty("No topics yet.", "Type a video idea above (for example \"" ~ topic_example ~ "\") to start one.") }}
 {% endif %}
 {% endblock %}

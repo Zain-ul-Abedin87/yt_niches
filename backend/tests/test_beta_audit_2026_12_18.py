@@ -185,7 +185,7 @@ def test_bug10_ideas_page_has_no_contradicting_evidence_banner(session, live):
     from backend.app.services import niche_ideas as NI
     for i, ch in enumerate(session.scalars(select(Channel).where(Channel.handle.in_(["@wristtech", "@gadgetdesk"])))):
         session.add(Video(youtube_video_id=f"GADGETREV{i}", channel_id=ch.id, published_at=datetime.now(timezone.utc),
-                          title=f"Gadget review: smart ring battery life {i}"))
+                          title=f"Smart ring gadget review: battery life {i}"))  # seed word inside one title segment (OPEN-04)
     session.commit()
     res = NI.niche_ideas(session, live["tech"], live["tg"])
     assert res.observed, "fixture should give observed keywords"

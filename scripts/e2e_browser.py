@@ -1075,14 +1075,14 @@ def check_tester_mode(run, browser, db, out):
     fwd = {"X-Forwarded-For": "203.0.113.7"}  # what a tunnel adds; makes the request a tester's
     try:
         ctx = browser.new_context(extra_http_headers=fwd)
-        page = ctx.new_page()
-        r = page.goto(base + "/")
-        run.record("Tester mode", "no password: refused with 401", r.status == 401, f"HTTP {r.status}",
-                   run.shot(page, "tester_no_password"))
+        r = ctx.request.get(base + "/")  # see the wrong-password note below: headed Chromium aborts the page load
+        run.record("Tester mode", "no password: refused with 401", r.status == 401, f"HTTP {r.status}")
         ctx.close()
         ctx = browser.new_context(extra_http_headers=fwd, http_credentials={"username": "t", "password": "wrong-one-123"})
-        page = ctx.new_page()
-        r = page.goto(base + "/")
+        # Headed Chromium gives up on a rejected Basic login with net::ERR_INVALID_AUTH_CREDENTIALS instead of
+        # returning the 401 page (headless returns it), so ask with the context's request API, which always
+        # reports the status.
+        r = ctx.request.get(base + "/")
         run.record("Tester mode", "wrong password: refused", r.status == 401, f"HTTP {r.status}")
         ctx.close()
         ctx = browser.new_context(extra_http_headers=fwd, http_credentials={"username": "t", "password": TESTER_PW})

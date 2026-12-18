@@ -5,8 +5,10 @@
 <label class="grow">Research input <input name="q" value="{{ q }}" maxlength="300" required style="width:100%" placeholder="Channel link, video, keyword or niche"></label>
 <label>Published <select name="window">{% for k, (label, _) in windows.items() %}<option value="{{ k }}" {{ 'selected' if k == window else '' }}>{{ label }}</option>{% endfor %}</select></label>
 <label>From <input type="date" name="start" value="{{ start }}"></label><label>To <input type="date" name="end" value="{{ end }}"></label>
+<label title="The channel's own country (YouTube snippet.country, set by the channel). Two-letter codes, comma separated, or unknown. Not the search market.">Channel country <input name="country" value="{{ country }}" size="8" placeholder="US, unknown"></label>
 <label>Order <select name="sort">{% for k, label in sorts.items() %}<option value="{{ k }}" {{ 'selected' if k == sort else '' }}>{{ label }}</option>{% endfor %}</select></label>
 <button class="primary">{{ icon('search') }} Show (stored data, free)</button></form>
+{% if country and not error %}<p class="muted" id="video-country-note">Channel country is what each channel declares on YouTube. Many leave it blank: those count as "unknown" and never match a country code.</p>{% endif %}
 {% if error %}<p class="msg warn">{{ icon('alert') }}<span>{{ error }}</span></p>{% endif %}
 {% if ctx %}
 <p class="muted">{{ ctx.input.label }}{% if ctx.seed_channel %}: {{ ctx.seed_channel.title }}{% endif %}.

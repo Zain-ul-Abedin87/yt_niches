@@ -465,13 +465,38 @@ Where it ran: cloud container, headless Chromium, live-shaped synthetic DB (back
 | BUG-13 (P2) | Tester lockout dodged with a new X-Forwarded-For per guess | Done here |
 | UX1 | "No YouTube API key" banner shown to testers on every page | Done here (hidden for testers) |
 | F12, F13, F14, F15, Video Lab crash | Earlier reports | Not reproduced at a2faf1e |
-| OPEN-02…08 | Video Lab country filter, tester isolation, junk n-gram phrases, folded inputs, duplicate toggle forms, CLI hint on /opportunities | Pending (PRIVATE_BETA_PRIORITY_GAPS.md) |
-| His Windows run | pytest, e2e --headed, scripts/audit_browser.py on a copy of data\yti.db | Pending: the condition for GO |
+| OPEN-02…08 | Video Lab country filter, tester isolation, junk n-gram phrases, folded inputs, duplicate toggle forms, CLI hint on /opportunities | Done in the Windows run except OPEN-03 (tester isolation) |
+| His Windows run | pytest, e2e --headed, scripts/audit_browser.py on a copy of data\yti.db | Done 18 Dec 2026, see Windows acceptance below |
 
 Results here: pytest 1020 passed, 1 skipped (Windows-only), e2e 250/250, audit_browser 90/90,
 security probes 18/18 after fixes. UTubeRadar parity (cloud browser): 15 PASS, 6 PARTIAL, 1 policy, 1 deferred;
 weighted 18 of 21 in scope (86%). Live verified on his data at this commit: 0 of 23. U2's earlier live check
 no longer counts, because its code changed (BUG-02, BUG-03).
+
+## Windows acceptance (18 Dec 2026, owner's PC, base cb22e18 plus fixes)
+
+Full reports: docs/audit/2026-12-18-windows/ (start with WINDOWS_ACCEPTANCE_REPORT.md). Ran on his Windows 11 PC,
+headed Chromium, on isolated copies of his real database (`data\audit_copy.db`, `data\audit_final*.db`, kept for
+review). `data\yti.db` unchanged (same SHA-256 before and after). No quota, AI credits, ngrok or merges used.
+
+| Item | What | Status |
+|---|---|---|
+| His Windows run | pytest, e2e --headed, audit_browser --headed on a copy of his data | **Done**: pytest 1021/1021 at cb22e18, 1062/1062 at the final code; e2e 250/250; real-data audit 89 PASS, 1 PARTIAL (no German-language channels in his data), 0 FAIL |
+| OPEN-02 | Video Lab channel-country filter, with `unknown` | Done, browser-checked on his data |
+| OPEN-04 | Junk keyword and sub-niche phrases | Done (helper-word edges, title segments, did-you-mean); a few weak real phrases remain (W-06) |
+| OPEN-05, 06, 08 | Folded inputs, duplicate toggle forms, CLI hint and long idea form | Done |
+| W-01 (P1) | Remembered research input crossed research groups | Done |
+| W-02 (P1) | Video idea form failed on references typed on one line and wiped the form | Done |
+| W-03, W-04 | Keyword evidence form wording and lost input; did-you-mean missing after a partial match | Done |
+| W-11, W-12 | Topics example in the wrong group; missing favicon | Done |
+| Sidebar | 15 creator pages in 5 groups; "More tools" and "Owner admin" fold | Done |
+| AI failures | 9 tests on real anthropic error classes (fallback, plain note, no key shown, ledger, budget released) | Done (mocked; no paid call) |
+| OPEN-03 | Testers can't save their own research | Open: proposal in TESTER_MODE_ASSESSMENT.md, about half a day |
+| W-05…W-10 | P3 polish (wording, timestamps, a11y label, export button) | Open |
+
+Parity (implemented / browser / real data, weighted): UTubeRadar 78 / 78 / 76% (in scope 86 / 86 / 83%), NexLev
+67 / 56 / 50%, vidIQ 35 / 31 / 31%. Release: protected read-only demo **GO**; interactive tester testing
+**NO-GO until the tester-copy work is done**.
 
 ## Stage 3: future development only (roadmap, not built now)
 

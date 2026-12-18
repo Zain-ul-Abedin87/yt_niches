@@ -68,22 +68,27 @@ from .services.audience import (
 templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
 templates.env.tests["weburl"] = is_web_url  # {% if url is weburl %}: only http(s) becomes a link
 
-# The 15 main sections, in this order (owner's spec, 17 Dec). "More tools" keeps every other page reachable.
+# The 15 main sections, in this order (owner's spec, 17 Dec), now under four short headings so the menu reads as
+# steps. The two entry points a new creator needs first sit above them; "More tools" keeps every other page
+# reachable, and the owner's admin pages fold away under "Owner admin" (NAV_FOLDED).
 NAV_GROUPS = [
-    ("Research", [("/", "Overview"), ("/my-channels", "My Channels"), ("/competitors", "Competitors"),
-                  ("/emerging", "Discover Channels"), ("/videos", "Video Research"),
-                  ("/keywords", "Keyword Research"), ("/topics", "Topic Research"),
-                  ("/audience", "Audience Research"), ("/topics/gaps", "Content Opportunities"),
-                  ("/assistant", "AI Research Assistant"), ("/opportunities", "Video Ideas"),
-                  ("/saved", "Saved Research"), ("/reports", "Reports"), ("/automation", "Automation"),
-                  ("/settings", "Settings")]),
-    ("More tools", [("/start", "Start here"), ("/niches", "Explore Niches"), ("/research", "Research from one input"), ("/suggestions", "Suggestions"), ("/groups", "Research groups"),
-                    ("/compare", "Compare channels"), ("/briefs", "Saved Briefs"),
+    ("Start research", [("/research", "Research from one input"), ("/niches", "Explore Niches")]),
+    ("Your channels", [("/", "Overview"), ("/my-channels", "My Channels"), ("/competitors", "Competitors")]),
+    ("Find", [("/emerging", "Discover Channels"), ("/videos", "Video Research"),
+              ("/keywords", "Keyword Research"), ("/topics", "Topic Research"),
+              ("/audience", "Audience Research")]),
+    ("Plan videos", [("/topics/gaps", "Content Opportunities"), ("/assistant", "AI Research Assistant"),
+                     ("/opportunities", "Video Ideas"), ("/saved", "Saved Research"), ("/reports", "Reports")]),
+    ("Run", [("/automation", "Automation"), ("/settings", "Settings")]),
+    ("More tools", [("/start", "Start here"), ("/suggestions", "Suggestions"), ("/compare", "Compare channels"),
                     ("/keyword-lists", "Keyword Lists"), ("/trends", "Trends"),
                     ("/creative", "Creative References"), ("/research-workflow", "Research workflow"),
-                    ("/quota", "API Quota"), ("/ai-admin", "AI settings")]),
+                    ("/briefs", "Saved Briefs")]),
+    ("Owner admin", [("/groups", "Research groups"), ("/quota", "API Quota"), ("/ai-admin", "AI settings")]),
 ]
-MAIN_SECTIONS = [label for _, label in NAV_GROUPS[0][1]]
+MAIN_GROUPS = ("Your channels", "Find", "Plan videos", "Run")
+NAV_FOLDED = ("More tools", "Owner admin")
+MAIN_SECTIONS = [label for g, items in NAV_GROUPS if g in MAIN_GROUPS for _, label in items]
 NAV_ICONS = {
     "/": "home", "/my-channels": "user", "/competitors": "target", "/videos": "globe", "/emerging": "sprout",
     "/topics": "hash", "/topics/gaps": "bulb", "/audience": "message", "/reports": "file", "/briefs": "file", "/opportunities": "bulb", "/keyword-evidence": "list", "/keyword-lists": "list", "/research-workflow": "search", "/start": "flag",
@@ -280,7 +285,7 @@ def _page(request: Request, template: str, ctx: dict, session: Session) -> HTMLR
     G.ensure_default_groups(session)
     cur = ctx.get("current_group", _scope(request, session))
     base = {"groups": G.list_groups(session), "current_group": cur,
-            "group_slug": cur.slug if cur is not None else G.SCOPE_ALL, "nav": NAV, "nav_groups": NAV_GROUPS,
+            "group_slug": cur.slug if cur is not None else G.SCOPE_ALL, "nav": NAV, "nav_groups": NAV_GROUPS, "nav_folded": NAV_FOLDED,
             "nav_icons": NAV_ICONS, "active_href": active_href(request.url.path), "asset_v": ASSET_VERSION,
             "review_count": _review_count(session, cur),
             "help": page_help(request.url.path), "path": request.url.path, "msg": request.query_params.get("msg"),
@@ -517,9 +522,28 @@ def start_here(request: Request, session: Session = Depends(get_session)):
 CTX_COOKIE = "yti_ctx"
 
 
+def _group_key(request: Request) -> str:
+    """The chosen research group's slug as this request sees it (?group= first, then the saved choice)."""
+    raw = request.query_params.get("group")
+    if raw is None:
+        raw = request.cookies.get(GROUP_COOKIE, "")
+    return "" if (raw or "all") == "all" else raw
+
+
 def current_research_input(request: Request) -> str:
-    """The one input the owner last researched (kept in a cookie so other pages can offer it)."""
-    return (request.cookies.get(CTX_COOKIE) or "")[:300]
+    """The one input the owner last researched in the chosen research group (kept in a cookie so other
+    pages can offer it). An input typed in another group is not offered: a firearms phrase must never
+    pre-fill Keyword Research while Technology is chosen."""
+    raw = request.cookies.get(CTX_COOKIE) or ""
+    grp, sep, q = raw.partition("|")
+    if not sep or grp != _group_key(request):
+        return ""
+    return q[:300]
+
+
+def remember_research_input(resp, request: Request, q: str) -> None:
+    resp.set_cookie(CTX_COOKIE, f"{_group_key(request)}|{q[:300]}", max_age=30 * 86400, samesite="lax",
+                    httponly=True)
 
 
 @router.get("/research", response_class=HTMLResponse)
@@ -534,13 +558,13 @@ def research_start(request: Request, q: str = "", session: Session = Depends(get
             error = str(exc)
     resp = _page(request, "research.html", {"q": q, "ctx": ctx, "error": error, "kinds": KIND_LABELS}, session)
     if ctx is not None:
-        resp.set_cookie(CTX_COOKIE, q, max_age=30 * 86400, samesite="lax", httponly=True)
+        remember_research_input(resp, request, q)
     return resp
 
 
 @router.get("/research/videos", response_class=HTMLResponse)
 def research_video_lab(request: Request, q: str = "", window: str = "7d", start: str = "", end: str = "",
-                       sort: str = "newest", session: Session = Depends(get_session)):
+                       sort: str = "newest", country: str = "", session: Session = Depends(get_session)):
     from .services.research_context import build_context
     from .services.video_lab import SORTS, WINDOWS, WindowError, video_lab
     q = (q or "").strip()[:300] or current_research_input(request)
@@ -548,12 +572,13 @@ def research_video_lab(request: Request, q: str = "", window: str = "7d", start:
     if q:
         try:
             ctx = build_context(session, q, scope=_scope(request, session))
-            rows = video_lab(session, ctx, window, start=start, end=end, sort=sort if sort in SORTS else "newest")
+            rows = video_lab(session, ctx, window, start=start, end=end, sort=sort if sort in SORTS else "newest",
+                             country=country.strip()[:40])
         except (ValueError, WindowError) as exc:
             error = str(exc)
     return _page(request, "research_videos.html", {
         "q": q, "ctx": ctx, "rows": rows, "error": error, "window": window, "start": start, "end": end,
-        "sort": sort, "windows": WINDOWS, "sorts": SORTS}, session)
+        "sort": sort, "windows": WINDOWS, "sorts": SORTS, "country": country.strip()[:40]}, session)
 
 
 @router.get("/research/ideas", response_class=HTMLResponse)
@@ -1192,7 +1217,9 @@ def opportunities_page(request: Request, status: str = "", session: Session = De
     from .models import SEARCH_INTENTS
     return _page(request, "opportunities.html", {"items": items, "status": st or "",
                                                  "statuses": OPPORTUNITY_STATUSES, "intents": SEARCH_INTENTS,
-                                                 "form_group": grp.slug if grp is not None else ""}, session)
+                                                 "form_group": request.query_params.get("f_group", grp.slug if grp is not None else ""),
+                                                 "form": {k[2:]: v[:1000] for k, v in request.query_params.items()
+                                                          if k.startswith("f_")}}, session)
 
 
 @router.get("/opportunities/compare", response_class=HTMLResponse)
@@ -1254,15 +1281,16 @@ OPP_FORM_TEXT = ("target_audience", "audience_problem", "competitor_coverage", "
 
 
 def _form_evidence(text: str) -> list[dict]:
-    """One reference per line: kind:ref, optionally :link (e.g. audience_question:12 or video:abc12345678)."""
+    """References as kind:ref, optionally kind:ref:link, one per line or separated by spaces or commas
+    (e.g. "video:abc12345678 keyword_evidence:4"). Creators type them on one line as often as on several;
+    before, a second reference on the same line was read as the first one's link."""
     out = []
-    for line in (text or "").splitlines():
-        line = line.strip()
-        if not line:
+    for token in re.split(r"[\s,;]+", (text or "").strip()):
+        if not token:
             continue
-        parts = line.split(":", 2)
+        parts = token.split(":", 2)
         if len(parts) < 2 or not parts[0].strip() or not parts[1].strip():
-            raise ValueError(f"evidence line {line!r}: write it as kind:ref, e.g. audience_question:12")
+            raise ValueError(f"evidence {token!r}: write it as kind:number, e.g. audience_question:12 or video:VIDEO_ID")
         out.append({"kind": parts[0].strip(), "ref": parts[1].strip(),
                     "source_url": parts[2].strip() if len(parts) > 2 and parts[2].strip() else None})
     return out
@@ -1285,7 +1313,9 @@ async def ui_create_opportunity(request: Request, session: Session = Depends(get
         return _back(f"/opportunities/{o.id}", f"Saved opportunity {o.id}: {I.opportunity_support(o)['label']}")
     except Exception as exc:
         session.rollback()
-        return _back("/opportunities", str(exc))
+        # Keep what was typed so a failed save never makes the creator start again.
+        typed = {f"f_{k}": str(val)[:1000] for k, val in f.items() if str(val).strip() or k == "group"}
+        return _back("/opportunities?" + urlencode(typed), f"Not saved: {exc}. Your entries are kept below.")
 
 
 @router.post("/ui/opportunities/{opp_id}/edit")
@@ -1331,7 +1361,9 @@ def keyword_evidence_page(request: Request, phrase: str = "", session: Session =
     grp = _scope(request, session)
     data = I.list_keyword_evidence(session, phrase=phrase.strip() or None,
                                    group=grp.slug if grp is not None else None)
-    return _page(request, "keyword_evidence.html", {"data": data, "phrase": phrase,
+    # A save that failed comes back with what was typed (f_* query values), so nothing has to be retyped.
+    form = {k[2:]: v[:500] for k, v in request.query_params.items() if k.startswith("f_")}
+    return _page(request, "keyword_evidence.html", {"data": data, "phrase": phrase, "form": form,
                                                     "source_types": I.SOURCE_TYPE_TEXT,
                                                     "intents": SEARCH_INTENTS,
                                                     "type_keys": KEYWORD_SOURCE_TYPES}, session)
@@ -1412,8 +1444,23 @@ def ui_add_keyword_evidence(phrase: str = Form(...), source_type: str = Form(...
         msg = f"Saved evidence #{r.id}"
     except Exception as exc:
         session.rollback()
-        msg = str(exc)
+        msg = _evidence_error_text(str(exc))
+        typed = {"phrase": phrase, "source_type": source_type, "observation": observation, "source_url": source_url,
+                 "source_name": source_name, "value_text": value_text, "search_intent": search_intent,
+                 "group": group, "region_code": region_code, "language": language, "observed_on": observed_on}
+        return _back("/keyword-evidence?" + urlencode({f"f_{k}": v[:500] for k, v in typed.items() if v}), msg)
     return _back("/keyword-evidence", msg)
+
+
+def _evidence_error_text(raw: str) -> str:
+    """Plain wording for the evidence form; the service keeps its exact field names for the CLI and tests."""
+    if "source_url" in raw:
+        return ("Not saved: add a link to the source (every source except your own YouTube Analytics needs one, "
+                "so the evidence can be checked later). Your entries are kept below.")
+    if "gives no demand figure" in raw:
+        return ('Not saved: this source type gives no figure, so leave "figure exactly as shown" empty. '
+                "Your entries are kept below.")
+    return f"Not saved: {raw}. Your entries are kept below."
 
 
 @router.post("/ui/briefs/{brief_id}/review")
@@ -1468,7 +1515,7 @@ def keywords(request: Request, phrase: str = "", market: str = "", seed: str = "
         "lookup": lookup, "lookup_error": lookup_error, "providers": providers,
         "source_text": I.SOURCE_TYPE_TEXT}, session)
     if seed_in and suggestions is not None and suggest_error is None:
-        resp.set_cookie(CTX_COOKIE, seed_in, max_age=30 * 86400, samesite="lax", httponly=True)
+        remember_research_input(resp, request, seed_in)
     return resp
 
 
@@ -1811,7 +1858,7 @@ def niche_channels_page(request: Request, slug: str, q: str = "", sub: str = "",
 def niche_videos_page(request: Request, slug: str, window: str = "7d", start: str = "", end: str = "",
                       sort: str = "newest", sub: str = "", language: str = "", min_views: str = "",
                       max_views: str = "", min_minutes: str = "", max_minutes: str = "", length: str = "",
-                      session: Session = Depends(get_session)):
+                      country: str = "", session: Session = Depends(get_session)):
     """Niche Video Lab: videos the category's saved searches found, by publish date, with stored statistics."""
     from .services import niche_tables as NT
     cat = NR.get_category(session, slug)
@@ -1822,7 +1869,7 @@ def niche_videos_page(request: Request, slug: str, window: str = "7d", start: st
     rows, error = [], None
     vf = {"min_views": min_views.strip()[:18], "max_views": max_views.strip()[:18],
           "min_minutes": min_minutes.strip()[:6], "max_minutes": max_minutes.strip()[:6],
-          "length": length if length in NT.VIDEO_LENGTHS else ""}
+          "length": length if length in NT.VIDEO_LENGTHS else "", "country": country.strip()[:40]}
     try:
         rows = NT.niche_videos(session, cat, _scope(request, session), window=window, start=start, end=end,
                                sort=sort, sub_niche=sub.strip()[:60], language=language.strip()[:60], **vf)

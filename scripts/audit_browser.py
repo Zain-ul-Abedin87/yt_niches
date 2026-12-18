@@ -20,6 +20,8 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import urlencode, urlsplit
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # the app's own tokenizer, for the F12 check
+
 ENTITY = re.compile(r"&(amp|#39|quot|lt|gt|#x27);")
 
 
@@ -54,12 +56,27 @@ class Audit:
         print(f"{status:8} {tid} {feature}: {name} -> {actual[:180]}")
 
 
+# YouTube's own thumbnail hosts. On a real database every list page shows real thumbnails, and a load
+# that is still running when the checker moves to the next page is cancelled by Chromium (ERR_ABORTED).
+# That is the navigation, not an app fault, so it is counted apart and never fails a check. Any other
+# failure on these hosts (404, DNS, blocked) still fails.
+THUMB_HOSTS = ("i.ytimg.com", "yt3.ggpht.com", "yt3.googleusercontent.com")
+IGNORED_ABORTS = {"n": 0}
+
+
+def _on_failed(log, r):
+    if urlsplit(r.url).netloc in THUMB_HOSTS and "ERR_ABORTED" in str(r.failure):
+        IGNORED_ABORTS["n"] += 1
+        return
+    log["failed"].append(f"{r.url} {r.failure}")
+
+
 def watch(page, base):
     log = {"console": [], "pageerror": [], "failed": [], "http": []}
     host = urlsplit(base).netloc
     page.on("console", lambda m: log["console"].append(m.text[:200]) if m.type == "error" else None)
     page.on("pageerror", lambda e: log["pageerror"].append(str(e)[:200]))
-    page.on("requestfailed", lambda r: log["failed"].append(f"{r.url} {r.failure}"))
+    page.on("requestfailed", lambda r: _on_failed(log, r))
     page.on("response", lambda r: log["http"].append(f"{r.status} {r.url}")
             if r.status >= 400 and urlsplit(r.url).netloc == host else None)
     return log
@@ -278,10 +295,16 @@ def run(a: Audit, browser):
     page.wait_for_load_state("load")
     txt = page.locator("main").inner_text()
     nothing = "Nothing stored matches these words yet" in txt
-    n_titles = len(re.findall(r"AI gadgets 2026", txt, re.I))
+    # Data-driven: the page should list videos that the stored search really found (their titles rarely
+    # contain the literal search words), so count how many of those stored titles appear on the page.
+    hit_titles = {r[0] for r in a.q("SELECT DISTINCT h.video_title FROM discovery_hits h JOIN discovery_queries q "
+                                    "ON q.id=h.query_id WHERE q.query_text='ai gadgets 2026' AND h.video_title IS NOT NULL")}
+    shown = sum(1 for t in hit_titles if t and t[:40] in txt)
+    need = min(5, len(hit_titles)) if hit_titles else 1
     a.record("OI-AIG", "One-input research", "'ai gadgets 2026' finds the stored search's videos",
-             "PASS" if not nothing and n_titles >= 5 else "FAIL", f"matching videos listed (stored search has {stored} results)",
-             f"'Nothing stored matches' shown: {nothing}; matching titles on page: {n_titles}", page, log, "OneInput")
+             "PASS" if not nothing and shown >= need else "FAIL",
+             f"at least {need} of the stored search's {len(hit_titles)} video titles listed ({stored} hits stored)",
+             f"'Nothing stored matches' shown: {nothing}; stored titles found on page: {shown}", page, log, "OneInput")
     go("/research/videos?" + urlencode({"q": "ai gadgets 2026", "window": "30d"}))
     rows = table(page) or []
     a.record("OI-AIG-V", "One-input research", "Research videos for 'ai gadgets 2026' (30 days)",
@@ -313,14 +336,46 @@ def run(a: Audit, browser):
                  f"{ran.group(0) if ran else 'no search count line'}; 'Too little stored evidence' shown: {too_little}; "
                  f"rows mentioning observed: {kw}", page, log, "F11")
 
-    # ---------------------------------------------------------------- F12 sub-niche status (Future tech has an exact search)
-    set_group("technology")
-    go("/niches/technology")
-    txt = page.locator("main").inner_text()
-    m = re.search(r"Future tech \(([^)]*)\)", txt)
-    a.record("F12", "Sub-niches", "Technology > Future tech is researched (saved search 'future technology' is its exact seed)",
-             "PASS" if m and m.group(1).startswith("researched") else "FAIL", "Future tech (researched)",
-             m.group(0) if m else "sub-niche line not found", page, log, "F12")
+    # ---------------------------------------------------------------- F12 sub-niche status, from the database
+    # Each sub-niche the page calls "researched" must have a saved search in the group whose words contain
+    # every meaningful word of one of its seeds or of its name, and each one called "not researched" must
+    # have none, unless a more specific sub-niche (more matched words) claims that search. Works on any data.
+    from backend.app.services.text_match import terms as _terms
+    from backend.app.services import niche_radar as _NR
+    f12_bad, f12_seen = [], []
+    for slug, gslug in (("technology", "technology"), ("firearms-and-survival", "firearms-survival")):
+        set_group(gslug)
+        go(f"/niches/{slug}")
+        txt = page.locator("main").inner_text()
+        gid = a.q("SELECT id FROM research_groups WHERE slug=?", (gslug,))
+        qtexts = [r[0] for r in a.q("SELECT q.query_text FROM discovery_queries q LEFT JOIN niches n ON n.id=q.niche_id "
+                                    "WHERE q.group_id=? OR n.group_id=?", (gid[0][0], gid[0][0]))] if gid else []
+        from sqlalchemy import create_engine as _ce
+        from sqlalchemy.orm import Session as _S
+        with _S(_ce(f"sqlite:///file:{Path(a.db).resolve().as_posix()}?mode=ro&uri=true")) as _s:
+            cat = _NR.get_category(_s, slug)
+        subs = {}
+        for m in re.finditer(r"([A-Z][\w /&-]{2,40}) \((researched|not researched yet)", txt):
+            subs[m.group(1).split("Your input ")[-1].split("coverage ")[-1].strip()] = m.group(2)
+        if cat is None:
+            break
+        words = {sn.name: [set(_terms(c)) for c in list(sn.seeds) + [sn.name] if _terms(c)] for sn in cat.sub_niches}
+        for name, status in subs.items():
+            f12_seen.append(f"{name}: {status}")
+            if name not in words:
+                continue
+            claims = []
+            for qt in qtexts:
+                qw = set(_terms(qt))
+                mine = max((len(w) for w in words[name] if w <= qw), default=0)
+                other = max((len(w) for o, ws in words.items() if o != name for w in ws if w <= qw), default=0)
+                if mine and mine >= other:
+                    claims.append(qt)
+            if (status == "researched") != bool(claims):
+                f12_bad.append(f"{name} says {status!r}, matching searches {claims}")
+    a.record("F12", "Sub-niches", "each sub-niche's researched / not researched status matches the saved searches in its group",
+             "PASS" if f12_seen and not f12_bad else "FAIL", "status agrees with the stored searches",
+             "; ".join(f12_bad) or ("; ".join(f12_seen) if f12_seen else "no sub-niche line found"), page, log, "F12")
 
     # ---------------------------------------------------------------- F13 entities on every page with titles
     pages = ["/niches/technology", "/niches/technology/channels", "/niches/technology/videos?window=all",
@@ -650,7 +705,9 @@ def sweep(a: Audit, browser):
 
     def trends_words():
         go("/trends")
-        t = main_text().lower()
+        # Video titles in the tables are YouTube data ("... goes viral", "#viralgadgets"), not the app's claims.
+        t = page.evaluate("() => { const m = document.querySelector('main').cloneNode(true);"
+                          " m.querySelectorAll('table').forEach(x => x.remove()); return m.innerText; }").lower()
         claims = [w for w in ("viral", "will trend", "predicted", "guaranteed") if w in t]
         return ("PASS" if not claims else "FAIL", "no prediction or virality claims", f"claims: {claims}")
     step("TR-1", "Trends", "Trends page makes no prediction claims", trends_words)
@@ -829,7 +886,8 @@ def report(a: Audit, started, commit, env):
         counts[r["status"]] = counts.get(r["status"], 0) + 1
     (a.out / "results.json").write_text(json.dumps(a.results, indent=1), encoding="utf-8")
     lines = [f"# Browser audit ({started})", "", f"Commit {commit}. Environment: {env}.", "",
-             "Counts: " + ", ".join(f"{k} {v}" for k, v in sorted(counts.items())), "",
+             "Counts: " + ", ".join(f"{k} {v}" for k, v in sorted(counts.items())),
+             f"Thumbnail loads cancelled by page navigation (not counted as failures): {IGNORED_ABORTS['n']}", "",
              "| ID | Feature | Check | Status | Expected | Actual | Bug | Evidence |", "|---|---|---|---|---|---|---|---|"]
     for r in a.results:
         cell = lambda s: str(s).replace("|", "/").replace("\n", " ")[:260]

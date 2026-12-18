@@ -60,16 +60,29 @@ def _int(raw: str, label: str) -> int | None:
     return int(raw)
 
 
+UNKNOWN_COUNTRY = "UNKNOWN"
+
+
 def parse_countries(raw: str, label: str = "Country") -> list[str]:
-    """Two-letter country codes (ISO 3166-1 alpha-2), comma or space separated, e.g. "US, DE"."""
+    """Two-letter country codes (ISO 3166-1 alpha-2), comma or space separated, e.g. "US, DE", plus the word
+    "unknown" for channels that declare no country on YouTube."""
     out = []
     for part in (raw or "").replace(",", " ").split():
         code = part.strip().upper()
-        if len(code) != 2 or not code.isalpha():
-            raise TableError(f"{label}: {part!r} isn't a two-letter country code such as US or DE.")
+        if code != UNKNOWN_COUNTRY and (len(code) != 2 or not code.isalpha()):
+            raise TableError(f"{label}: {part!r} isn't a two-letter country code such as US or DE (or \"unknown\").")
         if code not in out:
             out.append(code)
     return out
+
+
+def country_matches(declared: str | None, countries: list[str]) -> bool:
+    """True when the channel's own declared country (YouTube snippet.country) is one of `countries`.
+    A blank country matches only "unknown", never a real code: it is never guessed."""
+    if not countries:
+        return True
+    code = (declared or "").strip().upper()
+    return (code or UNKNOWN_COUNTRY) in countries
 
 
 def _date(raw: str, label: str) -> date | None:
@@ -253,7 +266,7 @@ def niche_channels(session: Session, cat: Category, group=None, *, q: str = "", 
         if langs and not L.keep(c.default_language, langs, None):
             continue
         # country is what the channel itself declares on YouTube (often blank): blank never matches a country
-        if countries and (c.country or "").upper() not in countries:
+        if not country_matches(c.country, countries):
             continue
         # ranges on channel views or video count leave out channels whose counts weren't collected
         if (vlo is not None or vhi is not None) and row.views is None:
@@ -347,9 +360,11 @@ def video_language(v: Video | None) -> str:
 def niche_videos(session: Session, cat: Category, group=None, *, window: str = "7d", start: str = "",
                  end: str = "", sort: str = "newest", sub_niche: str = "", language: str = "",
                  now: datetime | None = None, limit: int = 200, min_views: str = "", max_views: str = "",
-                 min_minutes: str = "", max_minutes: str = "", length: str = "") -> list[VideoRow]:
+                 min_minutes: str = "", max_minutes: str = "", length: str = "",
+                 country: str = "") -> list[VideoRow]:
     lo, hi = video_window(window, start, end, now)
     langs = L.parse_list(language, "Video language")
+    countries = parse_countries(country, "Channel country")
     if length not in VIDEO_LENGTHS:
         raise TableError(f"Unknown length {length!r}: use short, long or leave it empty.")
     vlo, vhi = _int(min_views, "Minimum views"), _int(max_views, "Maximum views")
@@ -361,7 +376,8 @@ def niche_videos(session: Session, cat: Category, group=None, *, window: str = "
     shown = _shown_channels(session, hits)
     seen: dict[str, DiscoveryHit] = {}
     for h in reversed(hits):  # oldest first: keep when each video was first found
-        if h.youtube_channel_id in shown and h.youtube_video_id not in seen:
+        if h.youtube_channel_id in shown and h.youtube_video_id not in seen \
+                and country_matches(shown[h.youtube_channel_id].country, countries):
             seen[h.youtube_video_id] = h
     stored = {v.youtube_video_id: v for v in session.scalars(
         select(Video).where(Video.youtube_video_id.in_(list(seen))))} if seen else {}

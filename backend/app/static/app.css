@@ -417,3 +417,9 @@ form[aria-busy=true] button,#content[aria-busy=true]{cursor:progress}
 .kw-evidence{margin:4px 0 0;padding-left:18px}
 .kw-quick{gap:6px;flex-wrap:wrap}
 @media (max-width:640px){.kw-actions form.inline{display:flex;width:100%}.kw-actions input[name=new_list]{flex:1;min-width:0}}
+/* folded sidebar groups (More tools, Owner admin) */
+.side details.nav-fold>summary.grp{cursor:pointer;list-style:none;display:flex;align-items:center;gap:6px}
+.side details.nav-fold>summary.grp::-webkit-details-marker{display:none}
+.side details.nav-fold>summary.grp::before{content:"\25B8";font-size:10px;transition:transform .15s}
+.side details.nav-fold[open]>summary.grp::before{transform:rotate(90deg)}
+.side details.nav-fold>summary.grp:focus-visible{outline:2px solid var(--accent,#5b8cff);outline-offset:2px}

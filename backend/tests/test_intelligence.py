@@ -235,7 +235,8 @@ def test_ui_keyword_evidence_and_opportunities_pages(session, client, monkeypatc
                                              "observation": "y", "value_text": "100",
                                              "source_url": "https://www.youtube.com/results"},
                follow_redirects=False)
-    assert "no%20demand%20figure" in r.headers["location"]
+    # Plain wording for creators, and what they typed comes back so nothing has to be retyped.
+    assert "gives%20no%20figure" in r.headers["location"] and "f_observation=y" in r.headers["location"]
     page = t.get("/keyword-evidence").text
     assert "MOCK ROW" in page and "62 (relative)" in page and "not counts" in page
     assert ">100<" not in page

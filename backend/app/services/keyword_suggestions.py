@@ -44,7 +44,45 @@ video videos channel shorts short official live news update updates part episode
 trick facts things thing everything stuff people world day week month year today now time watch must
 2020 2021 2022 2023 2024 2025 2026 2027 2028 subscribe like comment full
 easy simple quick ultimate amazing insane crazy awesome really very good great
+cool genius killer epic wow price prices cheap ultra pro max plus mini
 """.split())
+
+# Words that can't start or end a keyword phrase: helper verbs, adverbs and function words that only make
+# sense inside a sentence ("ai gadgets can", "can actually buy", "gadgets feel"), plus common German and
+# Spanish/French function words seen in foreign titles ("im vergleich"). A phrase may contain them in the middle.
+EDGE_FILLER = frozenset("""
+can could actually really feel feels felt get gets got make makes made need needs should would must just buy
+still even also ever never much more most many every all any some own worth very too only here there
+then than thus maybe probably finally literally honestly seriously instantly totally lot lots
+part pt ep vs via per under over about into onto without within after before ago
+im und der die das den dem des mit fur für von zu zum zur ein eine einer auf ist sind oder bis
+de la el le les et en y para con los las del una por que
+""".split())
+# Words that can start a phrase but not end it ("smart idea useful", "worth buying").
+END_FILLER = frozenset("useful buying buy bought using use used doing done going went try trying tried".split())
+# A leading count ("10 future technology") is a list size, not a keyword, unless a unit follows (".72 caliber").
+UNITS = frozenset("""caliber cal mm cm inch inches in lb lbs pound pounds fps gauge ga grain gr gb tb mah hz w v
+foot feet ft yard yards yd mile miles km hour hours day days minute minutes k""".split())
+
+
+def is_junk(phrase: str) -> bool:
+    """True for a title fragment that isn't a keyword a creator would search or target (OPEN-04).
+
+    Rules, in plain terms: it can't start or end on a helper word ("can", "actually", "im"); it can't end on
+    "useful" or "buying"; it can't start with a list count unless a unit follows; and a single word must have
+    four letters or more. Model numbers at the end stay ("garmin venu 4", "tech gadgets 2026")."""
+    words = [w for w in phrase.lower().split() if w]
+    if not words:
+        return True
+    first, last = words[0], words[-1]
+    if first in EDGE_FILLER or last in EDGE_FILLER or last in END_FILLER:
+        return True
+    if first.isdigit() and not (len(words) >= 2 and words[1] in UNITS):
+        return True
+    if len(words) == 1 and (len(first) < 4 or first.isdigit()):
+        return True
+    return False
+
 
 # Title patterns that may be applied to the input, each with the word that must appear in stored titles
 # from other channels in the group before the pattern is offered.
@@ -122,9 +160,13 @@ def key_of(phrase: str) -> str:
 
 
 def is_generic(phrase: str) -> bool:
+    """True when a phrase is too generic or too broken to suggest: only generic words, or a title fragment
+    (see is_junk)."""
     ts = [t for t in text_match.terms(phrase)]
     words = [w for w in phrase.lower().split() if w not in text_match.STOPWORDS]
     if not ts:
+        return True
+    if is_junk(phrase):
         return True
     return all(w in GENERIC or w.isdigit() for w in words)
 
@@ -235,7 +277,12 @@ def _did_you_mean(session: Session, seed: str, channel_ids: set[int] | None) -> 
                 vocab[w] += 1
     if not vocab:
         return []
-    words = list(vocab)
+    # Never "correct" to a filler or generic word, and keep the first letter: "amzaon" -> "amazon" is a
+    # typo fix, "lever" -> "ever" is not.
+    words = [w for w in vocab if w not in EDGE_FILLER and w not in END_FILLER and w not in GENERIC
+             and w not in text_match.STOPWORDS]
+    if not words:
+        return []
     out_words, changed = [], False
     for w in seed.lower().split():
         if len(w) < 4 or w in vocab or w in text_match.STOPWORDS:
@@ -244,11 +291,11 @@ def _did_you_mean(session: Session, seed: str, channel_ids: set[int] | None) -> 
         best = None
         try:
             from rapidfuzz import fuzz, process
-            hit = process.extractOne(w, words, scorer=fuzz.ratio, score_cutoff=75)
+            hit = process.extractOne(w, [x for x in words if x[0] == w[0]], scorer=fuzz.ratio, score_cutoff=75)
             best = hit[0] if hit else None
         except ImportError:  # pragma: no cover
             import difflib
-            m = difflib.get_close_matches(w, words, n=1, cutoff=0.75)
+            m = difflib.get_close_matches(w, [x for x in words if x[0] == w[0]], n=1, cutoff=0.75)
             best = m[0] if m else None
         if best and best != w:
             out_words.append(best)
@@ -497,9 +544,11 @@ def suggest(session: Session, seed: str, *, scope: ResearchGroup | None = None) 
     out.generated.sort(key=lambda s: s.feedback != "relevant")
 
     if out.empty:
+        # A typo can still match a channel name or one stray title, so offer close spellings whenever no
+        # suggestion came out, not only when nothing at all matched ("smartwach", "crosbow").
+        out.did_you_mean = _did_you_mean(session, ctx.input.text or seed,
+                                         others or None if scope is not None else None)
         if not ctx.found_anything:
-            out.did_you_mean = _did_you_mean(session, ctx.input.text or seed,
-                                             others or None if scope is not None else None)
             out.notes.append("Nothing stored matches these words yet.")
         else:
             out.notes.append("Too little stored evidence: no wording is shared by two or more other "

@@ -5,6 +5,7 @@
 <label>Published <select name="window">{% for k, (label, _) in windows.items() %}<option value="{{ k }}" {{ 'selected' if k == window }}>{{ label }}</option>{% endfor %}</select></label>
 <label>From <input type="date" name="start" value="{{ start }}"></label><label>To <input type="date" name="end" value="{{ end }}"></label>
 {% if c.sub_niches %}<label>Sub-niche <select name="sub"><option value="">All</option>{% for sn in c.sub_niches %}<option {{ 'selected' if sn.name == sub }}>{{ sn.name }}</option>{% endfor %}</select></label>{% endif %}
+<label title="The channel's own country (YouTube snippet.country, set by the channel). Two-letter codes, comma separated, or unknown. Not the search market.">Channel country <input name="country" value="{{ vf.country }}" size="8" placeholder="US, unknown"></label>
 <label>Video language <input name="language" value="{{ language }}" size="10" placeholder="en, de, unknown"></label>
 <label>Views from <input name="min_views" value="{{ vf.min_views }}" size="9" inputmode="numeric"></label>
 <label>to <input name="max_views" value="{{ vf.max_views }}" size="9" inputmode="numeric"></label>
@@ -14,6 +15,7 @@
 <label>Order <select name="sort">{% for k, label in sorts.items() %}<option value="{{ k }}" {{ 'selected' if k == sort }}>{{ label }}</option>{% endfor %}</select></label>
 <button class="primary">{{ icon('search') }} Show (stored data, free)</button></form>
 {% if error %}<p class="msg warn">{{ icon('alert') }}<span>{{ error }}</span></p>{% endif %}
+{% if vf.country %}<p class="muted" id="video-country-note">Channel country is what each channel declares on YouTube. Many leave it blank: those count as "unknown" and never match a country code.</p>{% endif %}
 {% if vf.min_views or vf.max_views or vf.min_minutes or vf.max_minutes or vf.length %}<p class="muted" id="video-range-note">Views and length filters only keep videos whose views or length were collected. Videos only seen in a search are left out while they're on.{% if vf.length %} YouTube's API doesn't say which videos are Shorts, so "3 minutes or less" is a length, not proof of a Short.{% endif %}</p>{% endif %}
 <p class="muted small" id="video-retention-note">Date ranges are by publish date. The list only holds videos that this niche's searches found in the last 30 days, because stored search results are removed after 30 days under YouTube's data rules, so a 365-day range shows older videos only when a recent search found them. Views are lifetime totals as YouTube reported them on the date shown.</p>
 <section class="panel" id="niche-video-table">{{ panel_head(windows[window][0], count=rows|length, icon_name="globe") }}

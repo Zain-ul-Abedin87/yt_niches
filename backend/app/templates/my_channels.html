@@ -22,14 +22,14 @@
 {% set gnames = [] %}{% for l in links.get(c.id, []) %}{% set _ = gnames.append(group_names[l.group_id]) %}{% endfor %}
 {% call channel_card(c, labels, {"groups": gnames, "latest": latest_by_channel.get(c.id)}) %}
 <span class="badge {{ '' if profiles[c.id] else 'muted' }}" title="Your written profile for this channel">Profile {{ "set" if profiles[c.id] else "not set" }}</span>
-<form class="inline" method="post" action="/ui/channels/{{ c.id }}/toggle"><button class="sm ghost">{{ "Disable" if c.is_enabled else "Enable" }}</button></form>
+<form class="inline" method="post" action="/ui/channels/{{ c.id }}/toggle" id="toggle-{{ c.id }}"><button class="sm ghost">{{ "Disable" if c.is_enabled else "Enable" }}</button></form>
 {% endcall %}
-{% if not links.get(c.id) %}<p class="msg warn">{{ c.title }} has no research group yet: run <code>cli groups repair</code>.</p>{% endif %}
+{% if not links.get(c.id) %}<p class="msg warn">{{ c.title }} has no research group yet: link it on the <a href="/groups">Research groups</a> page.</p>{% endif %}
 {% endfor %}</div>
 
 <div class="tbl" id="owned-table" hidden><table class="stack"><tr class="head"><th>Channel</th><th>Created</th><th>Country</th><th class="num">Subscribers*</th><th class="num">Views</th><th class="num">Videos</th><th>Last scan</th><th>Profile</th><th></th></tr>
 {% for c in channels %}{% set s = c.snapshots[-1] if c.snapshots else None %}
-<tr><td data-label="Channel"><div class="cell-ch">{{ avatar(c, 'sm') }}<div><a href="/channels/{{ c.id }}">{{ c.title }}</a><br><span class="muted">{{ c.handle or c.youtube_channel_id }}{% if c.niche_label %} · {{ c.niche_label }}{% endif %}{% if c.target_markets %} · {{ c.target_markets }}{% endif %}</span><br>{% for l in links.get(c.id, []) %}<span class="tag">{{ group_names[l.group_id] }}</span> {% else %}<span class="tag">no research group yet: run <code>cli groups repair</code></span>{% endfor %}</div></div></td>
+<tr><td data-label="Channel"><div class="cell-ch">{{ avatar(c, 'sm') }}<div><a href="/channels/{{ c.id }}">{{ c.title }}</a><br><span class="muted">{{ c.handle or c.youtube_channel_id }}{% if c.niche_label %} · {{ c.niche_label }}{% endif %}{% if c.target_markets %} · {{ c.target_markets }}{% endif %}</span><br>{% for l in links.get(c.id, []) %}<span class="tag">{{ group_names[l.group_id] }}</span> {% else %}<span class="tag">no research group yet: <a href="/groups">link it</a></span>{% endfor %}</div></div></td>
 <td data-label="Created">{{ c.channel_created_at.date() if c.channel_created_at else "?" }}</td>
 <td data-label="Country">{{ c.country or "not declared" }}</td>
 <td class="num" data-label="Subscribers">{% if s and s.subscriber_count_hidden %}hidden{% elif s and s.subscriber_count is not none %}{{ "{:,}".format(s.subscriber_count) }}{% else %}?{% endif %}</td>
@@ -37,7 +37,7 @@
 <td class="num" data-label="Videos">{{ s.video_count if s and s.video_count is not none else "?" }}</td>
 <td class="muted" data-label="Last scan">{{ dt(c.last_scanned_at) if c.last_scanned_at else "never" }}</td>
 <td data-label="Profile">{{ "yes" if profiles[c.id] else "not set" }}</td>
-<td><form class="inline" method="post" action="/ui/channels/{{ c.id }}/toggle"><button class="sm">{{ "Disable" if c.is_enabled else "Enable" }}</button></form></td></tr>
+<td><button class="sm" form="toggle-{{ c.id }}">{{ "Disable" if c.is_enabled else "Enable" }}</button></td></tr>
 {% endfor %}
 </table></div>
 <p class="muted">*YouTube rounds public subscriber counts down to 3 significant figures. Values are from the latest collection; "?" means not collected yet.</p>

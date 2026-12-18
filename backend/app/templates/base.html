@@ -1,5 +1,5 @@
 {% from "_ui.html" import icon, sprite %}<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><title>{% block title %}YT Intelligence{% endblock %} · YT Intelligence</title>
+<html lang="en"><head><meta charset="utf-8"><title>{% block title %}YT Intelligence{% endblock %} · YT Intelligence</title><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 16 16%27%3E%3Crect width=%2716%27 height=%2716%27 rx=%273%27 fill=%27%236d5dfc%27/%3E%3Cpath d=%27M6 4.5v7l5.5-3.5z%27 fill=%27%23fff%27/%3E%3C/svg%3E">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <script>/* Theme before first paint: saved choice, else the system setting. */
 (function(){try{var t=localStorage.getItem("yti_theme");if(t!=="light"&&t!=="dark")t=matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";document.documentElement.dataset.theme=t;}catch(e){}document.documentElement.classList.add("js");})();</script>
@@ -8,8 +8,8 @@
 <div class="app">
 <aside class="side" id="side" aria-label="Sections">
 <a class="brand" href="/"><span class="logo" aria-hidden="true">YT</span><span><b>YT Intelligence</b><small>Niche and competitor research</small></span></a>
-{% for group, items in nav_groups %}<div class="grp">{{ group }}</div>
-{% for href, label in items %}<a href="{{ href }}" class="nav{{ ' on' if href == active_href else '' }}"{% if href == active_href %} aria-current="page"{% endif %}>{{ icon(nav_icons.get(href, 'list')) }}<span>{{ label }}</span>{% if href == '/emerging' and review_count %}<span class="count" title="Channels your searches found that you haven't reviewed{{ ' in this group' if current_group else '' }}">{{ review_count }}</span>{% endif %}</a>{% endfor %}{% endfor %}
+{% for group, items in nav_groups %}{% set folded = group in nav_folded %}{% if folded %}<details class="nav-fold"{% if items|selectattr(0, "equalto", active_href)|list %} open{% endif %}><summary class="grp">{{ group }}</summary>{% else %}<div class="grp">{{ group }}</div>{% endif %}
+{% for href, label in items %}<a href="{{ href }}" class="nav{{ ' on' if href == active_href else '' }}"{% if href == active_href %} aria-current="page"{% endif %}>{{ icon(nav_icons.get(href, 'list')) }}<span>{{ label }}</span>{% if href == '/emerging' and review_count %}<span class="count" title="Channels your searches found that you haven't reviewed{{ ' in this group' if current_group else '' }}">{{ review_count }}</span>{% endif %}</a>{% endfor %}{% if folded %}</details>{% endif %}{% endfor %}
 <div class="side-foot">Local tool. Your data stays on this computer.</div>
 </aside>
 <div class="main">

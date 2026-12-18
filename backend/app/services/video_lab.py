@@ -13,7 +13,7 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from ..models import Video, VideoSnapshot
+from ..models import Channel, Video, VideoSnapshot
 from .research_context import ResearchContext, _rank, _tags
 from .semantic import get_backend
 
@@ -57,11 +57,22 @@ def _aware(d: datetime | None) -> datetime | None:
 
 
 def video_lab(session: Session, ctx: ResearchContext, window: str = "7d", *, start: str = "", end: str = "",
-              sort: str = "newest", now: datetime | None = None, limit: int = 100) -> list[LabRow]:
+              sort: str = "newest", now: datetime | None = None, limit: int = 100,
+              country: str = "") -> list[LabRow]:
+    """country: the channel's own declared country (two-letter codes, or "unknown"); ValueError when invalid."""
+    from .niche_tables import country_matches, parse_countries
     lo, hi = window_bounds(window, start, end, now)
+    countries = parse_countries(country, "Channel country")
     if not ctx.queries or not ctx.allowed_channel_ids:
         return []
-    vids = session.scalars(select(Video).where(Video.channel_id.in_(ctx.allowed_channel_ids))
+    ids_ok = list(ctx.allowed_channel_ids)
+    if countries:
+        ids_ok = [cid for cid, ctry in session.execute(select(Channel.id, Channel.country)
+                                                       .where(Channel.id.in_(ids_ok)))
+                  if country_matches(ctry, countries)]
+        if not ids_ok:
+            return []
+    vids = session.scalars(select(Video).where(Video.channel_id.in_(ids_ok))
                            .order_by(Video.published_at.desc()).limit(SCAN)).all()
     vids = [v for v in vids if v.published_at is not None and lo <= _aware(v.published_at) <= hi]
     matches = _rank(get_backend(), ctx, [(v, f"{v.title} {_tags(v.tags)}") for v in vids], limit=len(vids) or 1)

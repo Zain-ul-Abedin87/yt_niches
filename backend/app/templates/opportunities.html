@@ -1,19 +1,25 @@
 {% extends "base.html" %}{% from "_ui.html" import page_head %}{% block title %}Opportunities{% endblock %}{% block body %}
 {% call page_head("Opportunities", help) %}{% endcall %}
-<form method="get" action="/opportunities/compare" class="inline"><input name="ids" placeholder="compare ids, e.g. 3,5"><button>Compare</button></form>
+{% if items|length >= 2 %}<form method="get" action="/opportunities/compare" class="inline"><label>Compare opportunities <input name="ids" placeholder="numbers, e.g. 3,5"></label><button>Compare</button></form>{% endif %}
 <form method="get" class="inline"><select name="status"><option value="">any status</option>{% for s in statuses %}<option value="{{ s }}"{% if s == status %} selected{% endif %}>{{ s }}</option>{% endfor %}</select><button>Show</button></form>
-<details class="card"><summary>New opportunity</summary>
+{% set f = form or {} %}<details class="card" id="new-opportunity"{% if not items or form %} open{% endif %}><summary>New opportunity</summary>
 <form method="post" action="/ui/opportunities">
-<p><label>Title <input name="title" required></label> <label>Group <input name="group" value="{{ form_group }}" placeholder="firearms-survival, technology or blank for global"></label></p>
-<p><label>Evidence, one per line as kind:ref (e.g. audience_question:12, keyword_evidence:4, video:VIDEO_ID; brief IDs like Q1 need the brief number)<br><textarea name="evidence" rows="3" required></textarea></label></p>
-<p><label>Topic # <input name="topic_id" size="5"></label> <label>Audience problem note # <input name="problem_note_id" size="5"></label> <label>Saved brief # <input name="saved_brief_id" size="5"></label> <label>Your channel <input name="channel" placeholder="optional"></label>
-<label>Search intent <select name="search_intent"><option value="">not set</option>{% for i in intents %}<option>{{ i }}</option>{% endfor %}</select></label></p>
-<p><label>Target audience <input name="target_audience"></label> <label>Audience problem <input name="audience_problem"></label></p>
-<p><label>Competitor coverage (fact) <input name="competitor_coverage"></label> <label>Your coverage (fact) <input name="owned_coverage"></label></p>
-<p><label>Potential gap <input name="content_gap"></label> <label>Angle <input name="content_angle"></label> <label>Market relevance <input name="market_relevance"></label></p>
-<p><label>Evidence limitations <input name="evidence_limitations"></label> <label>Hypothesis <input name="hypothesis"></label> <label>Next action <input name="recommendation"></label></p>
-<p class="muted">No YouTube figures (views, subscribers, likes): opportunities are kept beyond 30 days. Every evidence line must name a record stored in this group.</p>
-<button>Save opportunity</button></form></details>
+<p><label>Title <input name="title" required placeholder="e.g. Budget crossbows for beginners" value="{{ f.title or '' }}"></label>
+<label>Research group <select name="group"><option value="">All research (no group)</option>{% for g in groups %}<option value="{{ g.slug }}"{% if g.slug == form_group %} selected{% endif %}>{{ g.name }}</option>{% endfor %}</select></label></p>
+<p><label>Evidence: the stored records behind it (one per line, or separated by spaces)<br><textarea name="evidence" rows="3" required placeholder="video:VIDEO_ID&#10;keyword_evidence:4&#10;audience_question:12">{{ f.evidence or '' }}</textarea></label><br>
+<span class="muted small">Write each one as <b>kind:number</b>. <b>video:</b> takes the YouTube video id (the part after watch?v=); <b>channel:</b>, <b>keyword_evidence:</b> and <b>audience_question:</b> take the number shown on that record's page. Each record must be stored in the chosen group.</span></p>
+<p><label>Angle <input name="content_angle" placeholder="how your video would be different" value="{{ f.content_angle or '' }}"></label>
+<label>Next action <input name="recommendation" placeholder="e.g. check 5 competitor videos" value="{{ f.recommendation or '' }}"></label></p>
+<details><summary>More details (optional)</summary>
+<p><label>Target audience <input name="target_audience" value="{{ f.target_audience or '' }}"></label> <label>Audience problem <input name="audience_problem" value="{{ f.audience_problem or '' }}"></label>
+<label>Search intent <select name="search_intent"><option value="">not set</option>{% for i in intents %}<option{% if f.search_intent == i %} selected{% endif %}>{{ i }}</option>{% endfor %}</select></label></p>
+<p><label>Competitor coverage (fact) <input name="competitor_coverage" value="{{ f.competitor_coverage or '' }}"></label> <label>Your coverage (fact) <input name="owned_coverage" value="{{ f.owned_coverage or '' }}"></label></p>
+<p><label>Potential gap <input name="content_gap" value="{{ f.content_gap or '' }}"></label> <label>Market relevance <input name="market_relevance" value="{{ f.market_relevance or '' }}"></label></p>
+<p><label>Evidence limitations <input name="evidence_limitations" value="{{ f.evidence_limitations or '' }}"></label> <label>Hypothesis <input name="hypothesis" value="{{ f.hypothesis or '' }}"></label></p>
+<p><label>Topic # <input name="topic_id" size="5" value="{{ f.topic_id or '' }}"></label> <label>Audience problem note # <input name="problem_note_id" size="5" value="{{ f.problem_note_id or '' }}"></label> <label>Saved brief # <input name="saved_brief_id" size="5" value="{{ f.saved_brief_id or '' }}"></label> <label>Your channel <input name="channel" placeholder="optional" value="{{ f.channel or '' }}"></label></p>
+</details>
+<p class="muted">No YouTube figures (views, subscribers, likes): opportunities are kept beyond 30 days.</p>
+<button class="primary">Save opportunity</button></form></details>
 <p class="muted">Facts come from your stored records. The hypothesis and the recommendation are ideas to check, not findings. A topic missing from your channels is not proof that people want it.</p>
 {% for o in items %}<div class="card">
 <h3>#{{ o.id }} {{ o.title }} <span class="muted">({{ o.group }}, {{ o.status }}, proposed by {{ o.created_by }})</span></h3>
@@ -34,5 +40,5 @@
 {% if o.saved_brief_id %}<p><a href="/briefs/{{ o.saved_brief_id }}">Linked research brief #{{ o.saved_brief_id }}</a></p>{% endif %}
 <p><a href="/opportunities/{{ o.id }}">History</a></p>
 <form method="post" action="/ui/opportunities/{{ o.id }}/status" class="inline"><select name="status">{% for s in statuses %}<option value="{{ s }}"{% if s == o.status %} selected{% endif %}>{{ s }}</option>{% endfor %}</select><input name="note" placeholder="note (optional)"><button>Save</button></form>
-</div>{% else %}<p class="muted">No opportunities yet. Ask Claude to propose one from a research brief, or add one with <code>yti research opportunity-add</code>.</p>{% endfor %}
+</div>{% else %}<p class="muted">No opportunities yet. Add one with the form above, or make a research brief in the AI Research Assistant and save an idea from it.</p>{% endfor %}
 {% endblock %}

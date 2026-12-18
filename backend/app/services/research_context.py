@@ -248,16 +248,22 @@ def _groups_of(session: Session, channel_ids) -> dict[int, list[int]]:
     return out
 
 
+# Title segment breaks: a phrase never runs across ":", "|", " - ", brackets, "!", "?" or a hashtag, so
+# "Survival Skills: SMART idea" gives "survival skills" and "smart idea", never "skills smart idea".
+_SEGMENT = re.compile(r"#\S+|[:|!?()\[\]{}\u2013\u2014\u2022\u00b7/\\\"\u201c\u201d]|\s[-\u2010-\u2015]\s|,\s|\.\s")
+
+
 def _phrases(title: str) -> set[str]:
-    """1- to 3-word phrases of meaningful words, in title order."""
-    ws = text_match.terms(title)
+    """1- to 3-word phrases of meaningful words, in title order, inside one title segment."""
     out = set()
-    for n in (1, 2, 3):
-        for i in range(len(ws) - n + 1):
-            chunk = ws[i:i + n]
-            if n == 1 and (len(chunk[0]) < 4 or chunk[0].isdigit()):
-                continue
-            out.add(" ".join(chunk))
+    for seg in _SEGMENT.split(title or ""):
+        ws = text_match.terms(seg)
+        for n in (1, 2, 3):
+            for i in range(len(ws) - n + 1):
+                chunk = ws[i:i + n]
+                if n == 1 and (len(chunk[0]) < 4 or chunk[0].isdigit()):
+                    continue
+                out.add(" ".join(chunk))
     return out
 
 
