@@ -43,7 +43,7 @@ column says so.
 | "Fast-growing" channels and growth figures | **no, by design** | — | — | Google derived-metrics approval | — |
 | Global niche research without an owned channel or competitor (`research workflow`, `/research-workflow`, MCP `get_research_workflow`) | yes (16 Dec) | problems, keyword evidence, opportunities | search runs and discovery | — | no |
 | Missing-evidence list and next research actions | yes | — | computed from what is stored | — | no |
-| Keyword research: YouTube search results per market, dated | yes | — | yes (100 units a search) | — | only inside the Day 1 check |
+| Keyword research: YouTube search results per market, dated | yes | — | yes (1 call from the separate 100-call search bucket; corrected 18 Dec 2026) | — | only inside the Day 1 check |
 | Keyword research: related phrases | yes | — | words from your own stored searches (no volume) | — | no |
 | Keyword research: market evidence with source and date | yes | yes (Trends website reading, Keyword Planner screen, your notes) | — | — | no |
 | Search volume and keyword difficulty | **no** | you may record what a tool showed, labelled with its source | — | Google Ads API Basic access; vidIQ credits (your yes) | — |

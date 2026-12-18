@@ -35,7 +35,7 @@
 <a class="btn" href="/niches/{{ c.slug }}/ideas">Keywords and ideas for {{ c.name }}</a>
 <a class="btn" href="/niches/{{ c.slug }}/refresh">Keep {{ c.name }} up to date</a>
 <a class="btn" href="/emerging?niche={{ c.name|urlencode }}">Discover channels in this niche</a></p>
-{% else %}{{ empty("Nothing stored for this niche yet.", "Save one of the searches below. Saving uses no quota; running a search on Keyword Research costs 100 units per page.") }}
+{% else %}{{ empty("Nothing stored for this niche yet.", "Save one of the searches below. Saving uses no quota; running a search uses 1 of the 100 daily searches in your YouTube quota.") }}
 <p class="row"><a class="btn" href="/niches/{{ c.slug }}/refresh">Keep {{ c.name }} up to date</a></p>{% endif %}
 
 <section class="panel" id="niche-seeds">{{ panel_head("Start research", icon_name="search") }}

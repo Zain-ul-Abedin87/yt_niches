@@ -767,7 +767,7 @@ def niche_research(session: Session, phrase: str, *, region_code: str | None = N
     missing = []
     if not searches:
         missing.append("No saved search shares words with this phrase. Add one (any group, or none for global "
-                       "research) and run it; that costs 100 quota units per market.")
+                       "research) and run it; each market uses 1 of the 100 daily searches in your YouTube quota.")
     elif not channels:
         missing.append("Your matching searches found no new channels within these filters.")
     return {"phrase": text, "scope": "global: no owned channel, competitor or group needed",
@@ -907,13 +907,13 @@ def research_workflow(session: Session, phrase: str, *, group=None, region_code:
     if not niche["searches_used"]:
         missing.append("No saved YouTube search in this scope shares words with the phrase.")
         actions.append({"action": f"Save and run a YouTube search for \"{text}\" in scope {scope}",
-                        "who": "you (the app runs it)", "cost": "100 quota units per market per run",
+                        "who": "you (the app runs it)", "cost": "1 of the 100 daily searches in your YouTube quota, per market per run",
                         "how": f'Searches page, or cli add-query "{text}"' + (f" --group {scope}" if grp else ""),
                         "kind": "automated discovery"})
     elif not searches_run:
         missing.append("Matching searches are saved but have never run, so nothing was discovered yet.")
         actions.append({"action": "Run the saved searches (daily run or Run now on the Searches page)",
-                        "who": "you (the app runs them)", "cost": "100 quota units per search per market",
+                        "who": "you (the app runs them)", "cost": "1 of the 100 daily searches in your YouTube quota, per search per market",
                         "how": "cli daily  /  Searches page", "kind": "automated discovery"})
     if searches_run and not niche["newly_discovered_channels"]:
         missing.append("The searches ran but found no new channels within these filters.")

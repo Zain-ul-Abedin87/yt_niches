@@ -50,7 +50,7 @@ PHRASE_PATTERNS = (
 
 PHRASE_LIMITATIONS = (
     "Built from your own words with fixed patterns. These are ideas to try, not search volume or demand.",
-    "Nothing is searched until you save a phrase as a topic search (1 search costs 100 units).",
+    "Nothing is searched until you save a phrase as a topic search (each search uses 1 of the 100 daily searches in your YouTube quota).",
 )
 
 

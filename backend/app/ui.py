@@ -1882,7 +1882,7 @@ def ui_niche_research(request: Request, slug: str, seed: str = Form(""), region:
         return _back(f"/niches/{slug}", str(exc))
     what = "Saved search" if created else "Already saved"
     return _back(f"/niches/{slug}", f'{what}: "{q.query_text}". Nothing ran yet; run it on Keyword Research '
-                                    "(100 quota units per search page).")
+                                    "(each search uses 1 of the 100 daily searches in your YouTube quota).")
 
 
 @router.post("/ui/saved-filters/save")

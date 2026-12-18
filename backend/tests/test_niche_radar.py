@@ -223,7 +223,7 @@ def test_pages_render_and_actions_never_run_a_search(session, client, fake, monk
     r = tc.post("/ui/niches/robot-vacuums/research?group=technology",
                 data={"seed": "robot mop", "region": "US", "language": "en"}, follow_redirects=False)
     msg = unquote(r.headers["location"])
-    assert "Nothing ran yet" in msg and "100 quota units" in msg
+    assert "Nothing ran yet" in msg and "100 daily searches in your YouTube quota" in msg
     session.expire_all()
     q = session.scalar(select(DiscoveryQuery).where(DiscoveryQuery.query_text == "robot mop"))
     assert q is not None and q.last_run_at is None and q.schedule == "manual"

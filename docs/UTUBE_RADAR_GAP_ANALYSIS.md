@@ -96,7 +96,7 @@ model downloads, no paid AI.
 - New pages: /niches (B), /niches/{slug} (E). New POST routes for category
   edits and "research this" (reuses /ui/queries logic).
 - Quota: nothing runs on page load. "Research this" saves searches; running
-  one shows the search cost (100 units per search.list page) first.
+  one shows the search cost first (search.list: 1 call from its own 100-call daily bucket; corrected 18 Dec 2026 against the official quota cost page, which earlier text here gave as 100 units).
 
 ## 7. Requirement status (17 Dec 2026)
 
@@ -113,7 +113,7 @@ model downloads, no paid AI.
 | §11–§15 niche pages, tables, Video Lab, keywords, creative | §11–§13 implemented (mocked) in Milestone E: channel table (search, subscriber and creation-date ranges, language, sort, 50 per page, hidden vs not collected), niche Video Lab, feedback buttons return to the table; verified on his PC at 6bc5e30 (e2e 237/237). §14–§15 implemented (mocked) in Milestone F at /niches/{slug}/ideas: keywords, content openings compared with his uploads in the chosen group only, creative references; browser steps written, his PC run pending |
 | §16 evidence labels | Implemented for niche pages: every keyword, opening and figure on /niches/{slug}/ideas says whether it is observed, generated, compared with his uploads or a raw YouTube value with its date; market-size assessment stays unavailable (no permitted volume source) |
 | §17 refresh | Implemented (mocked) in Milestone G: per-niche schedule, freshness, quota estimate before Run, run history, 30-day retention note; Task Scheduler not activated; his PC run pending |
-| §18 quota | Partially implemented |
+| §18 quota | Implemented (mocked): reviewed in docs/STAGE2_RELEASE_READINESS.md section 4; per-niche estimate before Run (G); search cost wording corrected to 1 call from the 100-a-day search bucket |
 | §19 AI cost | Implemented earlier (unchanged) |
 | §21 MCP and skill | Implemented (mocked) in Milestone G: six read tools and the skill updated; no tool runs a search |
 | §22 policy items | Blocked items listed in section 5 |

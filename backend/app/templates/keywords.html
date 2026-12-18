@@ -39,7 +39,7 @@
 {% if lookup %}{% set k = lookup %}
 <h3>"{{ k.phrase }}" <span class="muted">({{ k.group }}{% if k.market %}, {{ k.market }}{% endif %})</span></h3>
 <h4>Your YouTube searches for this phrase <span class="muted">(automated, dated runs)</span></h4>
-<ul>{% for s in k.saved_youtube_searches %}<li>#{{ s.search_id }} · {{ s.market or 'any market' }} · {{ s.language or 'any language' }} · {{ s.group }} · runs stored: {% for r in s.dated_runs_stored %}{{ r }}{% if not loop.last %}, {% endif %}{% else %}none yet{% endfor %} · <a href="{{ s.source_url }}" rel="noopener noreferrer" target="_blank">open on YouTube</a></li>{% else %}<li class="muted">Not a saved search yet. Add it below; each run costs 100 quota units.</li>{% endfor %}</ul>
+<ul>{% for s in k.saved_youtube_searches %}<li>#{{ s.search_id }} · {{ s.market or 'any market' }} · {{ s.language or 'any language' }} · {{ s.group }} · runs stored: {% for r in s.dated_runs_stored %}{{ r }}{% if not loop.last %}, {% endif %}{% else %}none yet{% endfor %} · <a href="{{ s.source_url }}" rel="noopener noreferrer" target="_blank">open on YouTube</a></li>{% else %}<li class="muted">Not a saved search yet. Add it below; each run uses 1 of the 100 daily searches in your YouTube quota.</li>{% endfor %}</ul>
 <h4>Related phrases <span class="muted">(your own saved searches that share words; not suggestions from YouTube or Google)</span></h4>
 <p>{% for r in k.longer_related_phrases_from_your_searches %}<a href="/keywords?phrase={{ r|urlencode }}">{{ r }}</a>{% if not loop.last %} · {% endif %}{% else %}<span class="muted">none</span>{% endfor %}</p>
 <h4>Market evidence <span class="muted">(manual, newest first; each row is a dated observation)</span></h4>

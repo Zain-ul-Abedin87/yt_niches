@@ -1,0 +1,107 @@
+# Stage 2 release-readiness audit (Milestone H)
+
+Written 18 Dec 2026 on claude/phase-a for docs/NICHE_RADAR_AND_DISCOVERY_EXPANSION.md
+(§23, §25 Milestone H, §26, §27). Statuses use the §26 words. "Implemented" means
+built and passing mocked tests on Python 3.12 and 3.13 in the build environment.
+It becomes "Independently verified" only after the owner's own pytest and browser
+run on his PC. Mocked tests are never live validation.
+
+## 1. Where each milestone stands
+
+| Milestone | Status | Last evidence |
+|---|---|---|
+| A gap analysis | Implemented | docs/UTUBE_RADAR_GAP_ANALYSIS.md |
+| B Niche Radar | Independently verified | his PC at 6bc5e30: pytest 907 passed, e2e 237/237 |
+| C discovery presets | Independently verified | same run |
+| D languages, RTL | Independently verified | same run |
+| E niche tables, Video Lab | Independently verified | same run |
+| F keywords, openings, references | Implemented | 13d34aa; his PC run pending |
+| G refresh, quota estimate, MCP | Implemented | c97fb8b; his PC run pending |
+| H regression and this audit | Implemented (this commit) | tests/test_stage2_regression.py; his PC run pending |
+| I live validation | Blocked: needs his quota approval | plan in section 5 |
+
+## 2. What the Milestone H regression covers
+
+tests/test_stage2_regression.py walks every niche page (detail, channels, Video
+Lab, ideas, refresh) for three default categories in both research groups:
+
+- History, researched with a German seed and a German channel.
+- Documentary, researched with a misspelled seed ("documentry battle") and an
+  Arabic channel with hidden subscribers.
+- Business, not researched.
+
+It checks, on every page: no page load calls the YouTube API; no server error;
+an owned channel found by a search never appears; the other group sees none of
+these channels; German and Arabic titles come back unchanged; the misspelled
+seed is shown as typed, not corrected; a not-researched niche says so; and the
+data parts of the pages carry no invented-metric words (viral, outlier, search
+volume, keyword difficulty, RPM, revenue, trending now, views per day, growth
+or breakout score). The explanation paragraphs that say these figures are off
+are excluded from that word check on purpose.
+
+## 3. Defect found and fixed in this audit
+
+Quota wording. Seven places told the owner that one YouTube search costs 100
+quota units. The official quota cost page
+(https://developers.google.com/youtube/v3/determine_quota_cost, read 18 Dec
+2026) says search.list has its own bucket of 100 per day and each call costs 1.
+The app's quota tracker already counted it that way (collectors/quota.py:
+search.list in the "search" bucket, search_daily_budget 100), so only the
+wording was wrong. Fixed in ui.py, research_workflow.py, research_brief.py,
+intelligence.py, keywords.html, niche.html and niche_ideas.html, plus the
+gap analysis, requirements matrix and tracker. The niche ideas page now points
+to the niche's refresh page for running a search.
+
+## 4. §18 quota review (no new code needed)
+
+| Item | What the code does |
+|---|---|
+| Search cost | 1 call from the separate 100-call daily bucket (checked above) |
+| Channel and video metadata | channels.list and videos.list batched 50 IDs a call, IDs de-duplicated first (youtube_client.py) |
+| Upload playlists | playlistItems.list, 50 per page, stops at the requested limit |
+| Repeat-run guard | a search that ran in the last 20 hours is skipped unless forced (discovery.py) |
+| Duplicate channels | a known channel gets another event, never a second row |
+| Budget check | our own ceiling is checked before calling Google; Google's quotaExceeded stops the run until midnight Pacific |
+| Retries | transport errors retried with backoff, a fixed number of times |
+| Estimate before a run | /niches/{slug}/refresh shows an upper bound and refuses Run when it doesn't fit |
+| Page loads | never call the API (regression test above) |
+
+No index, cache or extra service was added: nothing measured called for one.
+
+## 5. Milestone I: live validation plan (needs his approval)
+
+Nothing here runs until he approves it in one message. The searches are his
+to choose; the plan below is a proposal.
+
+| Step | What runs | Quota (upper bound) |
+|---|---|---|
+| 1 | 6 saved searches he picks: 3 in technology, 3 in firearms-survival, one of them not in English | 6 of the 100 daily searches |
+| 2 | channels.list and videos.list for what those searches find (at most 50 results each) | at most 12 units of the 10,000 daily |
+| 3 | He opens each niche's channels, Video Lab, ideas and refresh pages and marks wrong channels "not relevant" | none |
+
+Total upper bound: 6 searches and 12 other units. The refresh page shows the
+exact estimate before he presses Run, and he presses it himself. Nothing
+changes his database except the new search results and his own labels, which
+is what a normal run does. Take a backup first with `.venv\Scripts\python -m backend.app.cli backup`.
+
+What we would check: are the found channels on topic, are his own channels
+left out, are the groups kept apart, do non-English titles show correctly, and
+does the quota page match the estimate.
+
+## 6. Still blocked or deferred
+
+- Derived metrics, breakout and outlier labels, growth: Google approval needed.
+- Search volume, keyword difficulty, CPC, RPM, revenue: no permitted source.
+- Stored embeddings and clustering: off by his 17 Dec decision.
+- Windows Task Scheduler: not registered; needs his separate yes.
+- ngrok tunnel: not opened; needs his separate yes.
+- Stage 3 (templates, video production): roadmap only.
+
+## 7. Windows verification command
+
+```
+cd "D:\!Zain\yt_niches"
+git pull
+.venv\Scripts\python -m pytest -q
+.venv\Scripts\python scripts\e2e_browser.py
+```

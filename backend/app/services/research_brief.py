@@ -83,7 +83,7 @@ def evidence_inventory(searches: list, videos: list, pinned: list, competitors: 
     if not searches:
         missing.append("No saved search on this topic: add one on Topic Research so YouTube results can be stored.")
     elif not run:
-        missing.append("The topic's searches have not run yet: run them (Run now, 100 units each) before judging "
+        missing.append("The topic's searches have not run yet: run them (Run now; each uses 1 of the 100 daily searches in your YouTube quota) before judging "
                        "competitor coverage.")
     if not videos:
         missing.append("No stored competitor videos: competitor coverage cannot be described yet.")
