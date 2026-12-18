@@ -18,7 +18,7 @@ run on his PC. Mocked tests are never live validation.
 | F keywords, openings, references | Independently verified | his PC at e74d996: pytest 938 passed, e2e 242/242 (report data\e2e\20261218-073215) |
 | G refresh, quota estimate, MCP | Independently verified | his PC at e74d996: pytest 938 passed, e2e 242/242 (report data\e2e\20261218-073215) |
 | H regression and this audit | Independently verified | his PC at e74d996: pytest 938 passed, e2e 242/242 (report data\e2e\20261218-073215) |
-| I live validation | Partial: live run done (07:43 PKT); link-query verified and six searches linked on his PC (09:48 PKT); both niche main pages checked in his browser (09:52 PKT); title-escaping defect found and fixed here, his PC recheck and the sub-pages pending | section 5, Milestone I results |
+| I live validation | Partial: live run done (07:43 PKT); link-query verified and six searches linked on his PC (09:48 PKT); both niche main pages checked in his browser (09:52 PKT); title-escaping defect fixed in 17f1163 and verified on his PC (10:18 PKT: pytest 948 passed, e2e 242/242); browser recheck of the firearms title and the sub-pages pending | section 5, Milestone I results |
 
 ## 2. What the Milestone H regression covers
 
@@ -152,3 +152,11 @@ Defect found (real browser, live data): a video title showed as "PCP Air Rifle .
 Fix (this commit, here, mocked tests only): `DiscoveryHit.video_title` uses a `SearchSnippetText` column type that decodes HTML entities on write and on read. No migration and no change to stored rows: rows saved before the fix read correctly. The test fake now escapes search.list titles like the real API. New tests: backend/tests/test_search_snippet_titles.py (new hits, rows saved before the fix, niche page over in-process HTTP). Full suite 945 passed, 3 skipped on Python 3.12 and 3.13. Not yet verified on his PC or in a browser.
 
 Still pending: his PC run of the fix (pytest + e2e) and a recheck of the firearms page, plus the channels, videos, ideas and refresh pages of both niches.
+
+### Milestone I: title fix verified on his PC (18 Dec 2026, 10:18 PKT)
+
+- Commit: 17f1163 (fast-forward from 47e7c8c).
+- pytest on his PC: 948 passed, 0 failed (602 s). This includes the 3 new tests in backend/tests/test_search_snippet_titles.py.
+- Browser e2e on his PC: 242 passed, 0 failed (report data\e2e\20261218-101447\report.md).
+- What this proves: the decoding fix runs on his Python 3.12.10 and broke no other page. The new tests use a mocked search.list, so they are not live evidence.
+- Not yet checked: the firearms niche page in his browser after the fix (the title should read "Unboxing & Test"), and the Channels, Videos, Ideas and Refresh sub-pages of both niches. No quota was used and his database was not changed by this step.
