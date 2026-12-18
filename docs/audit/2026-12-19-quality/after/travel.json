@@ -1,0 +1,286 @@
+{
+ "scenario": "travel",
+ "input": "budget travel europe",
+ "group": "(all research)",
+ "profile_synthetic": {
+  "niche": "budget travel",
+  "format": "mixed",
+  "audience": "students travelling Europe by train",
+  "country": "United Kingdom",
+  "objectives": "practical trip planning"
+ },
+ "packs_kept": [
+  "Budget travel tips",
+  "Cheap europe",
+  "Budget trips"
+ ],
+ "packs_left_out": [
+  {
+   "phrase": "travel tips",
+   "reason": "overlaps idea 1 (\"budget travel tips\")"
+  }
+ ],
+ "facts_from_app": [
+  {
+   "topic": "Budget travel tips",
+   "sub_niche": "budget travel tips",
+   "evidence": [
+    "3 stored videos from 2 other channels use the words \"budget travel tips\"."
+   ],
+   "references": [
+    "Budget travel tips #shorts",
+    "What locals in Salzburg never tell tourists: budget travel tips",
+    "What locals in Munich never tell tourists 🇩🇪 Munich budget travel tips"
+   ]
+  },
+  {
+   "topic": "Cheap europe",
+   "sub_niche": "cheap europe",
+   "evidence": [
+    "2 stored videos from 2 other channels use the words \"cheap europe\"."
+   ],
+   "references": [
+    "10 Budget-Friendly Places in Europe to Visit in 2027 🌍| Cheap Europe Travel Guide",
+    "How to Eat Cheap in Europe: Budget Travel Food Tips"
+   ]
+  },
+  {
+   "topic": "Budget trips",
+   "sub_niche": "budget trips",
+   "evidence": [
+    "2 stored videos from 2 other channels use the words \"budget trips\"."
+   ],
+   "references": [
+    "Travel Europe for Half the Price ✈️ Smart Budget Trips",
+    "6 Countries in 15 Days | Europe Budget Trip"
+   ]
+  }
+ ],
+ "model": "claude-sonnet-5-5",
+ "cached": false,
+ "input_tokens": 2318,
+ "output_tokens": 2113,
+ "cost_usd": 0.025766,
+ "seconds": 18.5,
+ "worst_case_usd": 0.0492,
+ "note": "",
+ "claude_ideas": {
+  "I1": {
+   "idea_id": "I1",
+   "titles": [
+    "Europe by Train on a Student Budget: The Planning Checklist",
+    "7 Money Decisions to Make Before You Book Your Interrail-Style Trip",
+    "Student Rail Trip Planner: What to Sort Before You Leave the UK",
+    "The Cheapest Way to Plan a Train Trip Across Europe (Step by Step)"
+   ],
+   "hook": "Most of your train trip budget is decided before you leave home. Here is what I would sort first, in order.",
+   "thumbnail_concept": "A hand-drawn checklist over a photo of a train platform, with a ticked box beside a rail ticket",
+   "structure": [
+    "The problem: students overspend because they plan late",
+    "Step 1: set a total budget and split it by day",
+    "Step 2: pick a route and number of stops",
+    "Step 3: tickets, passes and booking timing",
+    "Step 4: sleeping and food costs",
+    "Step 5: a common mistake to avoid",
+    "Recap and a free checklist to copy"
+   ],
+   "production": [
+    "Write the checklist first and use it as the script spine",
+    "Record voice-over and a few lines on camera for the intro and recap",
+    "Use screen recordings of booking sites and a budget spreadsheet",
+    "Add your own train and station b-roll, or footage you have the right to use",
+    "Finish with on-screen text for each step"
+   ],
+   "viewer": "Students in the UK planning a train trip around Europe, from the profile; they want practical planning help.",
+   "why_it_could_work": "The words \"budget travel tips\" appear in stored videos from other channels (I1-E1), so the topic exists, and a train-and-student angle narrows it to your audience.",
+   "evidence_ids": [
+    "I1-E1"
+   ],
+   "difference_from_references": "The facts do not describe what the references cover, so this is aimed at a specific viewer, a UK student travelling by train, and is built as a planning order rather than a general list of tips.",
+   "phrases_to_test": [
+    "budget travel tips europe train",
+    "student train travel europe",
+    "europe by train budget",
+    "interrail planning student",
+    "travel tips for students europe"
+   ],
+   "limitations": [
+    "Evidence is only 3 stored videos from 2 channels",
+    "No viewer questions were stored",
+    "No demand data; interest is unknown",
+    "Reference content was not described, so overlap is unclear",
+    "Your own uploads were not compared"
+   ],
+   "next_action": "Search the phrases by hand, note what the top results cover, and pick one planning step they skip."
+  },
+  "I2": {
+   "idea_id": "I2",
+   "titles": [
+    "Is Cheap Europe Really Cheap? A Student Train Reality Check",
+    "Where Your Money Actually Goes on a Europe Train Trip",
+    "Cheap Europe by Rail: Which Cities Suit a Student Budget",
+    "Build a Cheap Europe Route Before You Book Anything"
+   ],
+   "hook": "Everyone says Europe can be cheap. I want to show you where that is true for a student on a train, and where it is not.",
+   "thumbnail_concept": "A map of Europe with a pound sign on a few cities and a cross on others",
+   "structure": [
+    "Why \"cheap Europe\" depends on the route",
+    "How to compare cities fairly",
+    "Sample daily budget breakdown using your own figures",
+    "Travel days versus stay days",
+    "Where to save and where not to",
+    "Pick a route to suit your budget"
+   ],
+   "production": [
+    "Build a simple map and cost table as graphics",
+    "Voice-over with some on-camera segments to give your view",
+    "Screen record fare and hostel searches",
+    "Use b-roll from your own trips or footage you may legally use",
+    "Check every price on screen before publishing"
+   ],
+   "viewer": "Students in the UK deciding where to go by train on a tight budget, from the profile.",
+   "why_it_could_work": "The words \"cheap europe\" appear in 2 stored videos from 2 other channels (I2-E1), which suggests the phrase is in use. A route-based angle makes it practical for planning.",
+   "evidence_ids": [
+    "I2-E1"
+   ],
+   "difference_from_references": "The references are not described in the facts. This one would focus on trains and student costs with a clear route-choice method.",
+   "phrases_to_test": [
+    "cheap europe trip",
+    "cheap europe by train",
+    "cheapest european cities students",
+    "europe on a budget student",
+    "cheap europe route"
+   ],
+   "limitations": [
+    "Only 2 stored videos from 2 channels",
+    "No viewer questions stored",
+    "Prices change, so any figures you show must be checked yourself",
+    "Demand is unknown",
+    "Your uploads were not compared"
+   ],
+   "next_action": "Pick 4 cities, gather current prices yourself, and draft the cost table."
+  },
+  "I3": {
+   "idea_id": "I3",
+   "titles": [
+    "Budget Trips by Train: How to Plan One Step by Step",
+    "Plan a Weekend Train Trip as a Student Without Overspending",
+    "Short Budget Trips From the UK by Rail: A Planning Guide",
+    "How I Would Plan a Budget Trip With Only a Rail Ticket and a Spreadsheet"
+   ],
+   "hook": "A budget trip does not start with where you go. It starts with a number. Let me show you how I turn that number into a plan.",
+   "thumbnail_concept": "A spreadsheet on a laptop beside a train ticket and a passport",
+   "structure": [
+    "Set your total budget",
+    "Choose trip length and number of stops",
+    "Compare transport options",
+    "Plan the stay and food costs",
+    "Add a buffer for surprises",
+    "Walk through a finished example",
+    "Template and next steps"
+   ],
+   "production": [
+    "Screen record a simple budget spreadsheet",
+    "Voice-over over the spreadsheet and b-roll",
+    "Short on-camera intro and outro",
+    "Use your own travel footage or footage you may legally use",
+    "Offer the spreadsheet as a description link if you make one"
+   ],
+   "viewer": "Students in the UK who want a trip plan they can copy, from the profile.",
+   "why_it_could_work": "The words \"budget trips\" appear in 2 stored videos from 2 other channels (I3-E1), and related stored phrases include \"budget travel tips\". A template format fits your practical planning goal.",
+   "evidence_ids": [
+    "I3-E1"
+   ],
+   "difference_from_references": "The facts do not say what the references show, so this would stand out by giving a copyable planning method for train trips, rather than destination ideas.",
+   "phrases_to_test": [
+    "budget trips europe",
+    "budget trip planner",
+    "student budget trip by train",
+    "how to plan a budget trip",
+    "budget trip ideas students"
+   ],
+   "limitations": [
+    "Thin evidence: 2 stored videos from 2 channels",
+    "No viewer questions",
+    "No demand data",
+    "Reference content is unknown",
+    "Your uploads were not compared"
+   ],
+   "next_action": "Build the spreadsheet template first, then test it on one real route to see if the video holds up."
+  }
+ },
+ "sent_to_claude": {
+  "creator_profile": {
+   "niche": "budget travel",
+   "format": "mixed",
+   "audience": "students travelling Europe by train",
+   "country": "United Kingdom",
+   "objectives": "practical trip planning"
+  },
+  "format": "Mixed",
+  "ideas": [
+   {
+    "idea_id": "I1",
+    "topic": "Budget travel tips",
+    "niche": "budget travel europe",
+    "sub_niche": "budget travel tips",
+    "why_it_fits": "It matches what you typed (\"budget travel europe\").",
+    "evidence": [
+     {
+      "id": "I1-E1",
+      "text": "3 stored videos from 2 other channels use the words \"budget travel tips\"."
+     }
+    ],
+    "viewer_questions_word_for_word": [],
+    "related_phrases_stored": [
+     "travel tips",
+     "budget trips",
+     "budget travel europe"
+    ],
+    "overlap_with_creator_uploads": "Not compared with your uploads: none of your stored channels is part of this research. Add your channel to see what you already cover.",
+    "faceless_reference_channels": 0
+   },
+   {
+    "idea_id": "I2",
+    "topic": "Cheap europe",
+    "niche": "budget travel europe",
+    "sub_niche": "cheap europe",
+    "why_it_fits": "It matches what you typed (\"budget travel europe\").",
+    "evidence": [
+     {
+      "id": "I2-E1",
+      "text": "2 stored videos from 2 other channels use the words \"cheap europe\"."
+     }
+    ],
+    "viewer_questions_word_for_word": [],
+    "related_phrases_stored": [
+     "budget travel europe"
+    ],
+    "overlap_with_creator_uploads": "Not compared with your uploads: none of your stored channels is part of this research. Add your channel to see what you already cover.",
+    "faceless_reference_channels": 0
+   },
+   {
+    "idea_id": "I3",
+    "topic": "Budget trips",
+    "niche": "budget travel europe",
+    "sub_niche": "budget trips",
+    "why_it_fits": "It matches what you typed (\"budget travel europe\").",
+    "evidence": [
+     {
+      "id": "I3-E1",
+      "text": "2 stored videos from 2 other channels use the words \"budget trips\"."
+     }
+    ],
+    "viewer_questions_word_for_word": [],
+    "related_phrases_stored": [
+     "trip",
+     "budget travel tips",
+     "budget travel europe"
+    ],
+    "overlap_with_creator_uploads": "Not compared with your uploads: none of your stored channels is part of this research. Add your channel to see what you already cover.",
+    "faceless_reference_channels": 0
+   }
+  ],
+  "youtube_data_shared": false
+ }
+}

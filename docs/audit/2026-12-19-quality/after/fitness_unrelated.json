@@ -1,0 +1,246 @@
+{
+ "scenario": "fitness_unrelated",
+ "input": "beginner home workout",
+ "group": "(all research)",
+ "profile_synthetic": {
+  "niche": "home fitness for beginners",
+  "format": "faceless",
+  "audience": "adults restarting exercise at home",
+  "style": "follow-along routines with on-screen timers",
+  "objectives": "safe, simple routines"
+ },
+ "packs_kept": [
+  "Body workout",
+  "Calisthenics workout"
+ ],
+ "packs_left_out": [
+  {
+   "phrase": "military calisthenics",
+   "reason": "not about your input or your profile's niche"
+  },
+  {
+   "phrase": "beginner body workout",
+   "reason": "overlaps idea 1 (\"body workout\")"
+  },
+  {
+   "phrase": "body workout home",
+   "reason": "overlaps idea 1 (\"body workout\")"
+  },
+  {
+   "phrase": "military calisthenics workout",
+   "reason": "overlaps idea 2 (\"calisthenics workout\")"
+  },
+  {
+   "phrase": "personal finance beginners",
+   "reason": "not about your input or your profile's niche"
+  },
+  {
+   "phrase": "easy exercises",
+   "reason": "not about your input or your profile's niche"
+  }
+ ],
+ "facts_from_app": [
+  {
+   "topic": "Body workout",
+   "sub_niche": "body workout",
+   "evidence": [
+    "6 stored videos from 6 other channels use the words \"body workout\".",
+    "None of the reference channels is marked faceless yet (formats are your own calls)."
+   ],
+   "references": [
+    "20 Min Full Body Workout for TOTAL BEGINNERS - Fat Burn at Home (No Repeat, No Equipment)",
+    "20 Minutes Beginner Full Body Workout | No Equipment, No Repeat",
+    "FULL BODY WORKOUT AT HOME 🔥 | No Gym No Equipment | Abs, Glutes, Legs & Arms Workout | #fitness #fyp"
+   ]
+  },
+  {
+   "topic": "Calisthenics workout",
+   "sub_niche": "calisthenics workout",
+   "evidence": [
+    "3 stored videos from 3 other channels use the words \"calisthenics workout\".",
+    "None of the reference channels is marked faceless yet (formats are your own calls)."
+   ],
+   "references": [
+    "20 Min Full Body CALISTHENICS Workout at Home - Beginner to ADVANCED (No Equipment)",
+    "15 MIN Military Calisthenics Workout | Full Body | No Equipment | Rowan Row",
+    "20 Minute Full-Body Military Calisthenics Workout (No Equipment | Bodyweight Only)"
+   ]
+  }
+ ],
+ "model": "claude-sonnet-5-5",
+ "cached": false,
+ "input_tokens": 2429,
+ "output_tokens": 1808,
+ "cost_usd": 0.022938,
+ "seconds": 15.5,
+ "worst_case_usd": 0.0494,
+ "note": "",
+ "claude_ideas": {
+  "I1": {
+   "idea_id": "I1",
+   "titles": [
+    "Restarting Exercise at Home? Follow This Simple Full Body Routine",
+    "Full Body Workout for Beginners: Just a Timer and Your Living Room",
+    "No Gear, No Gym: A Gentle Body Workout You Can Follow Along",
+    "Your First Week Back: A Safe Home Body Workout With Timers"
+   ],
+   "hook": "If it has been a long time since you exercised, start here. Press play, follow the timer, and move at your own pace.",
+   "thumbnail_concept": "A large on-screen countdown timer over a simple floor mat in a bright living room, with a clean exercise icon beside it. Text: EASY START",
+   "structure": [
+    "Quick safety note: go slow, stop if something hurts",
+    "Warm-up with a timer for each move",
+    "Main round: 5 simple moves, each with a work and rest timer",
+    "Easier option shown on screen for each move",
+    "Cool-down stretches",
+    "Short recap and a reminder to repeat the routine another day"
+   ],
+   "production": [
+    "Write the routine as a list of moves with work and rest times",
+    "Record or legally source clear exercise footage or make simple animated figures for each move",
+    "Build the on-screen timer and move names in an editor",
+    "Record a calm voice-over that names each move and gives one safety cue",
+    "Add the easier option as a text overlay for each move"
+   ],
+   "viewer": "Adults restarting exercise at home who want a simple, safe routine they can follow without a presenter on camera.",
+   "why_it_could_work": "Six stored videos from other channels use the words \"body workout\", so the wording is in use within this group (I1-E1). None of those channels is marked faceless, so a faceless timer-led version may be a different angle (I1-E2).",
+   "evidence_ids": [
+    "I1-E1",
+    "I1-E2"
+   ],
+   "difference_from_references": "The references are not marked faceless. This one would use no presenter, with voice-over, on-screen timers and easier-option overlays aimed at people restarting exercise. The stored facts do not describe how the references are made, so check them by hand.",
+   "phrases_to_test": [
+    "beginner body workout",
+    "body workout home",
+    "beginner home workout",
+    "full body workout at home for beginners",
+    "home workout no equipment beginners",
+    "beginner workout with timer"
+   ],
+   "limitations": [
+    "The facts only show that 6 videos use the words; they show nothing about demand or how well those videos do",
+    "Reference formats are your own calls and none are marked faceless, so the gap is unconfirmed",
+    "Your past uploads are about military gear and vehicles, so this topic is far from your existing channel content",
+    "Related phrases like \"min body\" and \"beginn home workout\" look like partial stored text and may be unreliable"
+   ],
+   "next_action": "Search \"beginner body workout\" and \"body workout home\" by hand, note what the top results cover, then draft a 10-move list with work and rest times."
+  },
+  "I2": {
+   "idea_id": "I2",
+   "titles": [
+    "Beginner Calisthenics at Home: Slow, Safe and Timed",
+    "Bodyweight Basics for People Restarting Exercise",
+    "Your First Calisthenics Session: Follow the Timer",
+    "Calisthenics Without the Intimidation: A Gentle Home Routine"
+   ],
+   "hook": "Calisthenics sounds hard, but you can start with moves you already know. Follow the timer and skip anything that does not feel right today.",
+   "thumbnail_concept": "A simple stick-figure doing an easy push-up from a wall or knees, next to a big countdown clock. Text: START SMALL",
+   "structure": [
+    "Why we begin with easy versions and go slow",
+    "Warm-up for shoulders, hips and wrists with timers",
+    "Round of 4 to 5 basic moves, each with an easier version on screen",
+    "Rest timers between moves",
+    "Cool-down and gentle stretches",
+    "How to repeat the routine and make it slightly harder over time"
+   ],
+   "production": [
+    "Pick beginner moves and write an easy and a standard version of each",
+    "Make or legally source clear demonstration footage or simple animated figures",
+    "Build timers and move labels as on-screen graphics",
+    "Record a calm voice-over with one safety cue per move",
+    "Add on-screen captions so viewers can follow with the sound off"
+   ],
+   "viewer": "Adults restarting exercise at home who have heard of calisthenics and want a safe, simple way to try it.",
+   "why_it_could_work": "Three stored videos from other channels use the words \"calisthenics workout\" in this group, so the topic appears within the niche (I2-E1). None of the reference channels is marked faceless, so a timer-led faceless version may stand apart (I2-E2).",
+   "evidence_ids": [
+    "I2-E1",
+    "I2-E2"
+   ],
+   "difference_from_references": "The references are not marked faceless. This one would be beginner-first, with easier versions of each move, on-screen timers and no presenter. The facts do not show what the references actually contain.",
+   "phrases_to_test": [
+    "calisthenics workout",
+    "beginner calisthenics at home",
+    "calisthenics for beginners",
+    "bodyweight workout beginners",
+    "calisthenics follow along",
+    "military calisthenics"
+   ],
+   "limitations": [
+    "Only 3 stored videos use these words, so evidence is thin",
+    "No viewer questions are stored, so what beginners want to know is unknown",
+    "Demand and performance of the references are not shown",
+    "Your uploads are about military gear and vehicles, so the topic is new to your channel",
+    "Related phrase \"military calisthenics\" may pull toward a harder style that does not suit beginners"
+   ],
+   "next_action": "Search \"calisthenics workout\" and \"beginner calisthenics at home\" by hand, then check what beginners are asking in the comments of the top results before choosing your move list."
+  }
+ },
+ "sent_to_claude": {
+  "creator_profile": {
+   "niche": "home fitness for beginners",
+   "format": "faceless",
+   "audience": "adults restarting exercise at home",
+   "style": "follow-along routines with on-screen timers",
+   "objectives": "safe, simple routines"
+  },
+  "format": "Faceless",
+  "ideas": [
+   {
+    "idea_id": "I1",
+    "topic": "Body workout",
+    "niche": "beginner home workout",
+    "sub_niche": "body workout",
+    "why_it_fits": "Your channel Survival Legacy sits in this group, and 6 other channels there use these words.",
+    "evidence": [
+     {
+      "id": "I1-E1",
+      "text": "6 stored videos from 6 other channels use the words \"body workout\"."
+     },
+     {
+      "id": "I1-E2",
+      "text": "None of the reference channels is marked faceless yet (formats are your own calls)."
+     }
+    ],
+    "viewer_questions_word_for_word": [],
+    "related_phrases_stored": [
+     "body",
+     "min body",
+     "calisthenics workout",
+     "beginner body workout",
+     "body workout home",
+     "beginn home workout"
+    ],
+    "overlap_with_creator_uploads": "Similar wording in your uploads: \"China's NEW Armor Could Replace Kevlar FOREVER!\" (partial); \"12 INSANE Tactical Gadgets And Military Gear You NEED To See\" (partial); \"5 UTVs Engineered Like Tanks — So Why Does Everyone Buy the Other 2?\" (partial). Check whether it already covers this.",
+    "faceless_reference_channels": 0
+   },
+   {
+    "idea_id": "I2",
+    "topic": "Calisthenics workout",
+    "niche": "beginner home workout",
+    "sub_niche": "calisthenics workout",
+    "why_it_fits": "Your channel Survival Legacy sits in this group, and 3 other channels there use these words.",
+    "evidence": [
+     {
+      "id": "I2-E1",
+      "text": "3 stored videos from 3 other channels use the words \"calisthenics workout\"."
+     },
+     {
+      "id": "I2-E2",
+      "text": "None of the reference channels is marked faceless yet (formats are your own calls)."
+     }
+    ],
+    "viewer_questions_word_for_word": [],
+    "related_phrases_stored": [
+     "body workout",
+     "calisthenics",
+     "military calisthenics",
+     "beginner body workout",
+     "body workout home",
+     "beginn home workout"
+    ],
+    "overlap_with_creator_uploads": "Similar wording in your uploads: \"12 INSANE Tactical Gadgets And Military Gear You NEED To See\" (partial); \"5 UTVs Engineered Like Tanks — So Why Does Everyone Buy the Other 2?\" (partial); \"I Investigated China's Tractor Industry — Here's Why They're SO Cheap\" (partial). Check whether it already covers this.",
+    "faceless_reference_channels": 0
+   }
+  ],
+  "youtube_data_shared": false
+ }
+}

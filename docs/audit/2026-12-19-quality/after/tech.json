@@ -1,0 +1,28 @@
+{
+ "scenario": "tech",
+ "input": "budget phone",
+ "group": "technology",
+ "profile_synthetic": {
+  "niche": "budget phones",
+  "format": "faceless",
+  "audience": "students and parents buying a first phone",
+  "language": "English",
+  "objectives": "explain value for money without reviews of every spec"
+ },
+ "packs_kept": [],
+ "packs_left_out": [
+  {
+   "phrase": "tech gifts",
+   "reason": "not about your input or your profile's niche"
+  },
+  {
+   "phrase": "smart watches",
+   "reason": "not about your input or your profile's niche"
+  },
+  {
+   "phrase": "black friday",
+   "reason": "not about your input or your profile's niche"
+  }
+ ],
+ "facts_from_app": []
+}

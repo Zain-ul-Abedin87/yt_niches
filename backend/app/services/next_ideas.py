@@ -19,7 +19,7 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timezone
 
 from sqlalchemy.orm import Session
 
@@ -186,11 +186,11 @@ def check(answer: dict, ctx: dict, stored_titles: list[str]) -> list[str]:
 
 
 def generate(session: Session, settings: Settings, blueprints, *, group_slug: str | None, tester: bool = False,
-             client=None, now: datetime | None = None) -> IdeasResult:
+             client=None, now: datetime | None = None, profile: dict | None = None) -> IdeasResult:
     """Claude's creative layer for the first MAX_IDEAS packs, or a plain explanation when it can't run.
     The rule-written suggestions stay on the page either way."""
     settings = F.effective(settings)
-    profile = CP.get(session, group_slug, tester=tester)
+    profile = profile if profile is not None else CP.get(session, group_slug, tester=tester)
     fmt = profile.get("format") or FMT.preference(session)
     res = IdeasResult()
     if not blueprints:
@@ -219,3 +219,47 @@ def generate(session: Session, settings: Settings, blueprints, *, group_slug: st
     res.cost_usd, res.input_tokens, res.output_tokens = r.cost_usd, r.input_tokens, r.output_tokens
     res.note = r.note or ""
     return res
+
+
+# ---- Saving a complete AI idea --------------------------------------------------------------------------
+SAVED_VERSION = 1
+
+
+def peek(settings: Settings, ctx: dict, stored_titles: list[str], now: datetime | None = None) -> dict | None:
+    """The stored (cached) answer for exactly this context, read without calling Claude and without a ledger
+    row: saving an idea the creator already paid for costs nothing. Answers that fail today's checks are
+    not returned."""
+    settings = F.effective(settings)
+    for tier, model in F.candidates(settings, TASK):
+        hit = F.cache_get(settings, AI.brief_cache_key(settings, model, tier, ctx, TASK), now)
+        if hit is not None and not check(hit["brief"], ctx, stored_titles):
+            return {"brief": hit["brief"], "model": hit.get("model", model), "at": hit.get("at", "")}
+    return None
+
+
+def creative_record(blueprint, ai_idea: dict, *, model: str, generated_at: str, q: str, group: str | None,
+                    profile: dict, now: datetime | None = None) -> dict:
+    """Everything a creator needs to reopen the idea later with no new request. YouTube data is kept as
+    video ids only (titles are looked up from the stored videos when the idea is shown, and disappear with
+    them under the retention rules); the creative text is the creator's own to keep."""
+    now = now or datetime.now(timezone.utc)
+    return {
+        "version": SAVED_VERSION,
+        "topic": blueprint.topic, "niche": blueprint.niche, "sub_niche": blueprint.subniche,
+        "angle_rules": blueprint.angle,
+        "titles": list(ai_idea.get("titles") or []), "hook": ai_idea.get("hook", ""),
+        "thumbnail_concept": ai_idea.get("thumbnail_concept", ""),
+        "structure": list(ai_idea.get("structure") or []), "production": list(ai_idea.get("production") or []),
+        "viewer": ai_idea.get("viewer", ""), "why_it_could_work": ai_idea.get("why_it_could_work", ""),
+        "difference_from_references": ai_idea.get("difference_from_references", ""),
+        "keyword_suggestions": list(ai_idea.get("phrases_to_test") or []),
+        "evidence": list(blueprint.evidence), "evidence_ids_cited": list(ai_idea.get("evidence_ids") or []),
+        "reference_video_ids": [r.video_id for r in blueprint.references if r.video_id],
+        "limitations": list(ai_idea.get("limitations") or []) + list(blueprint.limitations),
+        "next_action": ai_idea.get("next_action", ""),
+        "provenance": {"source": "AI suggestion (Claude), checked by the app before it was shown",
+                       "provider": "anthropic", "model": model, "prompt_version": PROMPT_VERSION,
+                       "generated_at": generated_at, "saved_at": now.isoformat(timespec="seconds"),
+                       "research_input": q[:300], "research_group": group or "",
+                       "profile_scope": profile.get("scope", "group"), "format": profile.get("format", "")},
+    }

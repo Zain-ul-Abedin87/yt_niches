@@ -32,7 +32,11 @@
 {% if c.niches or c.subniches %}<section class="panel section-gap" id="niche-suggestions">{{ panel_head("Niche suggestions", icon_name="layers") }}<div class="panel-b">
 <p class="muted">Each line says where it came from. Nothing here is a classification; confirm a niche by putting channels in a research group yourself.</p>
 <ul>{% for n in c.niches %}<li><strong>{{ n.name }}</strong> {{ badge(n.source_label, "ok" if n.source in ("user_provided", "user_label") else "muted") }} <span class="muted">{{ n.detail }}</span>{% if n.group_slug and not (c.group and c.group.id == n.group_id) %} <a href="/research?q={{ c.input.raw|urlencode }}&group={{ n.group_slug }}">Use this group</a>{% endif %}</li>{% endfor %}</ul>
-{% if c.subniches %}<p>Possible sub-niches {{ badge("Suggestion from shared wording", "muted") }}: {% for s in c.subniches %}<a href="/research?q={{ s|urlencode }}">{{ s }}</a>{% if not loop.last %}, {% endif %}{% endfor %}<br><span class="muted">Phrases two or more stored channels use in their titles. Not a classification and not a demand figure.</span></p>{% endif %}
+{% if c.subniches %}<p>Possible sub-niches {{ badge("Observed: shared wording", "muted") }}: {% for s in c.subniches %}<a href="/research?q={{ s|urlencode }}">{{ s }}</a>{% if not loop.last %}, {% endif %}{% endfor %}<br><span class="muted">Phrases two or more stored channels use in their titles. Not a classification and not a demand figure.</span></p>
+<form method="post" action="/ui/profile/sub-niches" class="card" id="confirm-subniches"><input type="hidden" name="q" value="{{ q }}">{% if c.role == "owned" and c.seed_channel %}<input type="hidden" name="channel_id" value="{{ c.seed_channel.id }}">{% endif %}
+<p><strong>Add to your sub-niches?</strong> Tick the ones that are really yours; nothing is added without a tick. They go to your creator profile for {% if c.role == "owned" and c.seed_channel %}{{ c.seed_channel.title }}{% elif c.group %}{{ c.group.name }}{% else %}all research{% endif %}, marked as confirmed by you.</p>
+<p>{% for s in c.subniches %}<label class="chip"><input type="checkbox" name="sub_niche" value="{{ s }}"> {{ s }}</label> {% endfor %}</p>
+<button class="sm">Add the ticked sub-niches</button></form>{% endif %}
 </div></section>{% endif %}
 
 <div class="grid-2 section-gap">

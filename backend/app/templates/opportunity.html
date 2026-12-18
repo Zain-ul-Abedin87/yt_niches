@@ -2,15 +2,34 @@
 {% call page_head("Opportunity #" ~ o.id ~ ": " ~ o.title, help) %}{% endcall %}
 <p><a href="/opportunities">All opportunities</a> · {{ o.group }} · {{ o.status }} · support: {{ o.support.label }}</p>
 {% for u in o.support.unresolved_evidence %}<p class="muted">{{ u.kind }} {{ u.ref }} {{ u.reason }}</p>{% endfor %}
+{% if creative %}{% set c = creative %}<section class="card" id="saved-ai-idea"><h3>Saved complete idea <span class="sugg-label">AI suggestion</span></h3>
+<p class="muted">Written by Claude ({{ c.provenance.model }}) on {{ (c.provenance.generated_at or "")[:16]|replace("T", " ") }} UTC, saved {{ (c.provenance.saved_at or "")[:16]|replace("T", " ") }} UTC, from the research input "{{ c.provenance.research_input }}" ({{ c.provenance.research_group }}, {{ c.provenance.profile_scope }} profile). Not data: check before use. Reopening this costs nothing.</p>
+<p><strong>Topic:</strong> {{ c.topic }} · <strong>Sub-niche:</strong> {{ c.sub_niche }}</p>
+<p><strong>Angle (rules):</strong> {{ c.angle_rules }}</p>
+<p><strong>Titles:</strong></p><ul>{% for t in c.titles %}<li>{{ t }}</li>{% endfor %}</ul>
+<p><strong>Hook:</strong> {{ c.hook }}</p>
+<p><strong>Thumbnail concept:</strong> {{ c.thumbnail_concept }}</p>
+<p><strong>Structure:</strong></p><ol>{% for t in c.structure %}<li>{{ t }}</li>{% endfor %}</ol>
+<p><strong>Production:</strong></p><ul>{% for t in c.production %}<li>{{ t }}</li>{% endfor %}</ul>
+<p><strong>Viewer:</strong> {{ c.viewer }}</p>
+<p><strong>Why it could work:</strong> {{ c.why_it_could_work }}</p>
+<p><strong>How it differs from the references:</strong> {{ c.difference_from_references }}</p>
+<p><strong>Keyword suggestions</strong> <span class="muted">(AI suggestions to test by hand; no volume data exists here):</span> {{ c.keyword_suggestions|join(" · ") }}</p>
+<p><strong>Evidence</strong> <span class="fact-label">Fact</span>:</p><ul>{% for e in c.evidence %}<li>{{ e }}</li>{% endfor %}</ul>
+<p><strong>Reference videos:</strong></p><ul>{% for r in c.references %}<li>{% if r.title %}<a href="https://www.youtube.com/watch?v={{ r.id }}" rel="noopener">{{ r.title }}</a> · {{ r.channel }}{% else %}{{ r.id }} <span class="muted">(no longer stored here)</span>{% endif %}</li>{% endfor %}</ul>
+<p><strong>Limitations:</strong></p><ul class="muted">{% for t in c.limitations %}<li>{{ t }}</li>{% endfor %}</ul>
+<p><strong>Next action:</strong> {{ c.next_action }}</p>
+</section>
+{% endif %}
 <section class="card" id="outcome"><h3>After publishing</h3>
 <p class="muted">Link the video you published from this idea. Linking fetches nothing; its counts show as they are collected. No score or verdict is given.</p>
 <form method="post" action="/ui/opportunities/{{ o.id }}/published"><label>Video link or id <input name="video" value="{{ published_video_id or '' }}" maxlength="200"></label> <button type="submit">Link</button>{% if published_video_id %} <button type="submit" name="unlink" value="1">Unlink</button>{% endif %}</form>
 {% if outcome %}
 {% if outcome.video %}<p>Published: <strong>{{ outcome.video.title }}</strong> ({{ (outcome.video.published_at|string)[:16] }} UTC){% if outcome.channel %} on {{ outcome.channel.title }}{% endif %}.</p>{% endif %}
 {% if o.hypothesis %}<p><span class="tag">HYPOTHESIS</span> {{ o.hypothesis }}</p>{% endif %}
-{% if outcome.snapshots %}<table><thead><tr><th>Collected (UTC)</th><th>Hours after publishing</th><th>Views</th><th>Likes</th><th>Comments</th></tr></thead><tbody>
+{% if outcome.snapshots %}<div class="tbl"><table><thead><tr><th>Collected (UTC)</th><th>Hours after publishing</th><th>Views</th><th>Likes</th><th>Comments</th></tr></thead><tbody>
 {% for s in outcome.snapshots %}<tr><td>{{ (s.collected_at|string)[:16] }}</td><td>{{ "%.0f"|format(s.hours_after) if s.hours_after is not none else "unknown" }}</td><td>{{ s.views if s.views is not none else "not available" }}</td><td>{{ s.likes if s.likes is not none else "not available" }}</td><td>{{ s.comments if s.comments is not none else "not available" }}</td></tr>{% endfor %}
-</tbody></table><p class="muted">Public counts as YouTube reported them when collected, not today.</p>{% endif %}
+</tbody></table></div><p class="muted">Public counts as YouTube reported them when collected, not today.</p>{% endif %}
 {% if outcome.private %}<h4>Your private analytics ({{ outcome.private_period }})</h4><table id="outcome-private"><tbody>
 {% for k, label in [("views","Views"),("estimated_minutes_watched","Minutes watched"),("average_view_duration","Average view duration (s)"),("average_view_percentage","Average % viewed"),("subscribers_gained","Subscribers gained"),("subscribers_lost","Subscribers lost"),("video_thumbnail_impressions","Thumbnail impressions"),("video_thumbnail_impressions_ctr","Impressions CTR")] %}<tr><th>{{ label }}</th><td>{{ outcome.private[k] if outcome.private[k] is not none else "not available" }}</td></tr>{% endfor %}
 </tbody></table>{% endif %}
@@ -26,7 +45,7 @@
 <p><label>Replace evidence (one kind:ref per line; leave blank to keep it)<br><textarea name="evidence" rows="3"></textarea></label></p>
 <p><label>Note for the history <input name="note"></label></p>
 <button>Save changes</button></form></details>
-<table><thead><tr><th>When</th><th>What</th><th>From</th><th>To</th><th>By</th><th>Note</th></tr></thead><tbody>
+<div class="tbl"><table><thead><tr><th>When</th><th>What</th><th>From</th><th>To</th><th>By</th><th>Note</th></tr></thead><tbody>
 {% for e in history %}<tr><td>{{ (e.changed_at|string)[:16]|replace("T", " ") }} UTC</td><td>{{ e.field }}</td><td>{{ e.old or "" }}</td><td>{{ e.new or "" }}</td><td>{{ e.changed_by }}</td><td>{{ e.note or "" }}</td></tr>{% else %}<tr><td colspan="6" class="muted">No history recorded (opportunities saved before 16 Dec 2026 start their history at their next change).</td></tr>{% endfor %}
-</tbody></table>
+</tbody></table></div>
 {% endblock %}

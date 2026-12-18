@@ -57,6 +57,7 @@ then than thus maybe probably finally literally honestly seriously instantly tot
 part pt ep vs via per under over about into onto without within after before ago
 im und der die das den dem des mit fur für von zu zum zur ein eine einer auf ist sind oder bis
 de la el le les et en y para con los las del una por que
+kaise kya ke ki ka se mein hai hain aur ko banaye banate banane banaen banayein banaiye karein kare
 """.split())
 # Words that can start a phrase but not end it ("smart idea useful", "worth buying").
 END_FILLER = frozenset("useful buying buy bought using use used doing done going went try trying tried".split())

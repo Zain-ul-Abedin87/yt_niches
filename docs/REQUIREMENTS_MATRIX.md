@@ -71,6 +71,12 @@ column says so.
 | Google derived-metrics application | prepared | you fill blanks | — | you submit; Google decides | — |
 | Public privacy page | prepared (`public_site/`) | — | — | you publish it | — |
 | vidIQ | not in the app | Claude connector on your yes | — | paid credits | — |
+| Idea evidence gate: vague, fragment, off-topic, thin and overlapping packs left out with a reason (18 Dec, quality pass) | yes | — | rules, no AI | — | browser on a copy; 9 real-data scenarios incl. 2 unrelated niches |
+| Function words of PT/FR/IT/DE and romanized Hindi/Urdu dropped from phrases (18 Dec) | yes | — | yes | — | tests + real-data dry run |
+| Creator profile per channel inside a group (inherits the group's until saved) | yes | you write it | — | — | browser on a copy |
+| Observed sub-niches confirmed by tick before saving to a profile | yes | your tick | — | — | browser on a copy |
+| Save a complete Claude idea with evidence and provenance; reopen at no cost | yes | your click | — | Claude budget for the first answer | browser on a copy; ledger unchanged on save and reopen |
+| Own-channel OAuth analytics, live | built | your Google consent | — | **owner console setup and consent** | **no** (see OAUTH_OWNER_GUIDE.md) |
 
 ## Rules every row follows
 - No invented figures: no search volume, difficulty, RPM, demographics, revenue or growth unless a provider

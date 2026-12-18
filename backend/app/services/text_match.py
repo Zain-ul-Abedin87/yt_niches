@@ -55,7 +55,15 @@ when which who why will with you your best top new full guide review reviews vid
 """.split()) | frozenset(
     # Spanish function words (Phase 2: a Spanish search turned "de la" and "el" into phrases). Only words that
     # are not also English content words; "sin", "son", "con" and "más" stay out on purpose.
-    "el la los las del de que en un una unos unas por para su sus es lo al y se qué cómo".split())
+    "el la los las del de que en un una unos unas por para su sus es lo al y se qué cómo".split()) | frozenset(
+    # Quality pass (19 Dec 2026): function words of Portuguese, French, Italian and German titles, and of
+    # romanized Hindi/Urdu titles ("channel kaise banaye"). Words that are also English content words stay out
+    # on purpose: German "die"/"den"/"man", Portuguese "pão"... none of those are listed.
+    """os um uma dos das na nas nos em com pra pelo pela seu sua
+    le les des du et pour dans sur au aux une ce ces qui est pas avec
+    il di della delle dei gli nel nella che
+    und das mit für fur von zu zum zur im ist ein eine einer auf oder
+    kaise kya ke ki ka se mein hai hain aur ko""".split())
 
 _WORD = re.compile(r"[^\W_]+", re.UNICODE)
 _SPLIT = re.compile(r"(?<=[^\W\d_])(?=\d)|(?<=\d)(?=[^\W\d_])")

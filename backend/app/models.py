@@ -776,6 +776,9 @@ class Opportunity(Base):
     # Feedback loop (Phase 3): the YouTube id of the video the owner published from this idea, typed by them.
     published_video_id: Mapped[str | None] = mapped_column(String(16))
     published_linked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # A complete AI-written idea the creator chose to save (titles, hook, structure, production, provenance).
+    # Creative text only: reference videos are kept as ids in evidence_json, never as copied YouTube text.
+    creative_json: Mapped[str | None] = mapped_column(Text)
 
     group: Mapped[ResearchGroup | None] = relationship()
 

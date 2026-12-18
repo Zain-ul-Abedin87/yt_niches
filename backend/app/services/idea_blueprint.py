@@ -33,6 +33,110 @@ BASE_LIMITS = (
 )
 
 
+# ---- Evidence-pack quality gate --------------------------------------------------------------------------
+# A pack is built only from a phrase that (1) says something on its own, (2) is about what the creator asked or
+# declared, (3) has enough stored evidence and (4) doesn't repeat an idea already kept. A pack that fails is left
+# out with a plain reason, so Claude is never asked to write around weak evidence. Rules only, query time only:
+# nothing is scored, stored or shown as a number.
+MIN_VIDEOS = 2        # stored videos from other channels that use the phrase (the app's documented minimum)
+MIN_CHANNELS = 2      # other channels that use it
+# Words that carry no topic on their own ("smart idea", "real story", "first time").
+VAGUE = frozenset("""
+idea ideas smart thing things stuff way ways reason reasons story stories life hack hacks list one two three first
+last next big small little real true free bad worst better secret secrets truth know need want learn learning
+start started ending end results result change changes kind type types bit lot complete beginner beginners basic basics
+day days week weeks month months hour hours minute minutes min mins repeat repeats no not without
+""".split())
+# A two-word phrase starting with one of these is a sentence fragment ("using ai", "getting started").
+LEAD_FRAGMENT = frozenset("using use doing getting trying knowing min mins minute minutes".split())
+
+
+@dataclass
+class Rejected:
+    phrase: str
+    reason: str
+
+
+def _phrase_words(phrase: str) -> list[str]:
+    return [w for w in phrase.lower().split() if w]
+
+
+def vague_reason(phrase: str) -> str | None:
+    from .keyword_suggestions import EDGE_FILLER, END_FILLER, GENERIC
+    words = _phrase_words(phrase)
+    empty = VAGUE | GENERIC | EDGE_FILLER | END_FILLER | text_match.STOPWORDS
+    if not words or all(w in empty or w.isdigit() for w in words):
+        return "too vague: no word in it names a topic"
+    if len(words) == 2 and words[0] in LEAD_FRAGMENT:
+        return "a sentence fragment, not a topic"
+    return None
+
+
+def context_terms(ctx: ResearchContext, profile: dict | None = None) -> set[str]:
+    """Stems of what the creator asked for or declared: the input, the matched queries, the niche and, when a
+    profile is set, its niche and sub-niches."""
+    out = set(ctx.terms)
+    for q in ctx.queries:
+        out |= set(text_match.terms(q))
+    for n in ctx.niches[:2]:
+        out |= set(text_match.terms(n.name))
+    if profile:
+        out |= set(text_match.terms(profile.get("niche") or ""))
+        for s in profile.get("sub_niches") or []:
+            out |= set(text_match.terms(s))
+    return out
+
+
+def _topic_stems(text: str) -> set[str]:
+    """Stems that name a topic: vague and generic words ("beginners", "easy", "ideas") don't make two phrases
+    about the same thing."""
+    from .keyword_suggestions import GENERIC
+    weak = {text_match._stem(w) for w in VAGUE | GENERIC}
+    return {t for t in text_match.terms(text) if t not in weak}
+
+
+def _relevant(ctx: ResearchContext, phrase: str, examples: list[Video], terms: set[str]) -> bool:
+    mine = _topic_stems(phrase)
+    from .keyword_suggestions import GENERIC
+    weak = {text_match._stem(w) for w in VAGUE | GENERIC}
+    terms = {t for t in terms if t not in weak}
+    if any(text_match.near_word(a, b) for a in mine for b in terms):
+        return True
+    # A phrase in other words ("roman empire" for "history documentary") counts when its own reference
+    # videos match the input closely.
+    close = sum(1 for v in examples if text_match.match_band(ctx.query, v.title or "") == "close")
+    return close >= 2
+
+
+def screen(ctx: ResearchContext, sources: list, profile: dict | None = None) -> tuple[list, list[Rejected]]:
+    """Keep the sources whose phrase passes the four checks; return the rest with a reason."""
+    terms = context_terms(ctx, profile)
+    kept, rejected, kept_stems, kept_refs = [], [], [], []
+    for src in sources:
+        phrase, n_videos, n_channels, examples = src[0], src[1], src[2], src[3]
+        reason = vague_reason(phrase)
+        if reason is None and not _relevant(ctx, phrase, examples, terms):
+            reason = "not about your input or your profile's niche"
+        if reason is None and (n_videos < MIN_VIDEOS or n_channels < MIN_CHANNELS):
+            reason = (f"too little evidence: {n_videos} stored video{'s' if n_videos != 1 else ''} from "
+                      f"{n_channels} channel{'s' if n_channels != 1 else ''} (needs {MIN_VIDEOS} from {MIN_CHANNELS})")
+        if reason is None:
+            stems = set(text_match.terms(phrase))
+            ids = {v.id for v in examples}
+            for k, (ks, kr) in enumerate(zip(kept_stems, kept_refs)):
+                inter = len(stems & ks)
+                if stems <= ks or ks <= stems or inter / max(1, len(stems | ks)) >= 0.5 or len(ids & kr) >= 2:
+                    reason = f"overlaps idea {k + 1} (\"{kept[k][0]}\")"
+                    break
+        if reason:
+            rejected.append(Rejected(phrase, reason))
+            continue
+        kept.append(src)
+        kept_stems.append(set(text_match.terms(phrase)))
+        kept_refs.append({v.id for v in examples})
+    return kept, rejected
+
+
 @dataclass
 class Reference:
     title: str
@@ -180,17 +284,23 @@ def _related_keywords(ctx: ResearchContext, phrase: str) -> list[str]:
 
 
 def build_ideas(session: Session, ctx: ResearchContext, *, limit: int = 5,
-                pref: str | None = None) -> list[IdeaBlueprint]:
+                pref: str | None = None, profile: dict | None = None,
+                rejected: list | None = None) -> list[IdeaBlueprint]:
     """Ideas from the context's content opportunities, or from its shared phrases when no channel of
-    the owner's is part of the context. Returns [] when the context found nothing to build on."""
+    the owner's is part of the context. Returns [] when nothing
+    passes; `rejected`, when given, receives every pack left out with its reason."""
     sources: list[tuple[str, int, int, list[Video], list, str]] = []
     for o in ctx.opportunities:
         sources.append((o.phrase, o.other_videos, o.other_channels, o.examples, o.related_own, "opportunity"))
-    if not sources:
-        for p in ctx.phrases:
-            if len(p.phrase.split()) < 2:
-                continue
-            sources.append((p.phrase, p.videos, p.channels, ctx.phrase_examples.get(p.phrase, []), [], "phrase"))
+    out_rej: list[Rejected] = []
+    sources, out_rej = screen(ctx, sources, profile)
+    if not ctx.opportunities:   # no channel of yours in this research: shared phrases are the candidates
+        phrase_src = [(p.phrase, p.videos, p.channels, ctx.phrase_examples.get(p.phrase, []), [], "phrase")
+                      for p in ctx.phrases if len(p.phrase.split()) >= 2]
+        sources, more = screen(ctx, phrase_src, profile)
+        out_rej += more
+    if rejected is not None:
+        rejected.extend(out_rej)
     if not sources:
         return []
     niche = ctx.niches[0].name if ctx.niches else "Not confirmed yet"

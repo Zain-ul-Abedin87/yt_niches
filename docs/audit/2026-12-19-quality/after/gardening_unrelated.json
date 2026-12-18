@@ -1,0 +1,132 @@
+{
+ "scenario": "gardening_unrelated",
+ "input": "vegetable gardening for beginners",
+ "group": "(all research)",
+ "profile_synthetic": {
+  "niche": "vegetable gardening",
+  "sub_niches": "small space gardening, raised beds",
+  "format": "faceless",
+  "audience": "first-time gardeners with a small yard",
+  "objectives": "first season success"
+ },
+ "packs_kept": [
+  "Gardening ideas"
+ ],
+ "packs_left_out": [],
+ "facts_from_app": [
+  {
+   "topic": "Gardening ideas",
+   "sub_niche": "gardening ideas",
+   "evidence": [
+    "2 stored videos from 2 other channels use the words \"gardening ideas\".",
+    "None of the reference channels is marked faceless yet (formats are your own calls)."
+   ],
+   "references": [
+    "Amazing DIY Vertical Vegetable Garden 🌿😍 | Plastic Bottle Gardening Ideas | Grow Your Own",
+    "🤯🌱 Smart Gardening Idea! Bamboo Raised Bed with Organic Layering & Soil Filling 🌿 #shorts #gardening"
+   ]
+  }
+ ],
+ "model": "claude-sonnet-5-5",
+ "cached": false,
+ "input_tokens": 1843,
+ "output_tokens": 1036,
+ "cost_usd": 0.014046,
+ "seconds": 9.2,
+ "worst_case_usd": 0.0484,
+ "note": "",
+ "claude_ideas": {
+  "I1": {
+   "idea_id": "I1",
+   "titles": [
+    "7 Small Yard Veggie Garden Layouts a Beginner Can Copy",
+    "Your First Raised Bed: What to Plant So Season One Works",
+    "Tiny Yard, Real Harvest: A Beginner's Planting Plan",
+    "Stop Overplanting: Start Small in Your First Vegetable Garden",
+    "From Bare Dirt to First Salad: A Small Yard Garden Walkthrough"
+   ],
+   "hook": "If you have a small yard and have never grown a vegetable, you do not need a big plan. You need a small one that works this season.",
+   "thumbnail_concept": "Top-down view of a single tidy raised bed with a few labeled seedlings in rows, with a hand-drawn arrow pointing to one corner. Text: START SMALL",
+   "structure": [
+    "Hook: small yard, first season, one simple goal",
+    "Idea 1: one raised bed sized for a beginner",
+    "Idea 2: pick a few easy crops and why they suit first-timers",
+    "Idea 3: a simple layout using the space well",
+    "Idea 4: common first-season mistakes to avoid, such as planting too much",
+    "Recap: a short checklist to follow",
+    "Closing: ask viewers which idea they will try first"
+   ],
+   "production": [
+    "Write a voice-over script in plain language, one idea per section",
+    "Record the narration yourself or use a voice you have the rights to use, with no presenter on camera",
+    "Make simple bed layout graphics in a free design or slide tool",
+    "Use b-roll you filmed yourself or footage you have a license to use, such as raised beds and seedlings",
+    "Add on-screen text for each idea and a final checklist"
+   ],
+   "viewer": "First-time gardeners with a small yard who want their first season to go well (from the creator profile).",
+   "why_it_could_work": "Two stored videos from other channels use the words \"gardening ideas\" (I1-E1), so the wording appears in this space. None of the references is marked faceless (I1-E2), so a clear faceless take may stand out, though this is not proven.",
+   "evidence_ids": [
+    "I1-E1",
+    "I1-E2"
+   ],
+   "difference_from_references": "The references are not described in detail in the facts, so the difference is by design: this video is narrowed to first-season success, small yards and raised beds, and is faceless. It should not be a broad list of gardening ideas.",
+   "phrases_to_test": [
+    "vegetable garden ideas for beginners",
+    "small yard vegetable garden ideas",
+    "raised bed vegetable garden for beginners",
+    "first vegetable garden mistakes",
+    "what to plant first vegetable garden",
+    "small space vegetable garden layout"
+   ],
+   "limitations": [
+    "Only 2 reference videos are stored, which is thin evidence.",
+    "The facts have no viewer questions, so what beginners ask is unknown.",
+    "Demand and search interest are unknown.",
+    "The facts do not show what the references cover or how they perform.",
+    "Your own uploads were not compared, so overlap with your channel is unknown.",
+    "\"Gardening ideas\" is broad, and the related phrases stored are short fragments."
+   ],
+   "next_action": "Search the suggested phrases by hand on YouTube, note the top results and what they leave out for small-yard beginners, then pick one angle and outline the script."
+  }
+ },
+ "sent_to_claude": {
+  "creator_profile": {
+   "niche": "vegetable gardening",
+   "sub_niches": [
+    "small space gardening",
+    "raised beds"
+   ],
+   "format": "faceless",
+   "audience": "first-time gardeners with a small yard",
+   "objectives": "first season success"
+  },
+  "format": "Faceless",
+  "ideas": [
+   {
+    "idea_id": "I1",
+    "topic": "Gardening ideas",
+    "niche": "vegetable gardening for beginners",
+    "sub_niche": "gardening ideas",
+    "why_it_fits": "It matches what you typed (\"vegetable gardening for beginners\").",
+    "evidence": [
+     {
+      "id": "I1-E1",
+      "text": "2 stored videos from 2 other channels use the words \"gardening ideas\"."
+     },
+     {
+      "id": "I1-E2",
+      "text": "None of the reference channels is marked faceless yet (formats are your own calls)."
+     }
+    ],
+    "viewer_questions_word_for_word": [],
+    "related_phrases_stored": [
+     "ideas",
+     "vegetable garden beginn"
+    ],
+    "overlap_with_creator_uploads": "Not compared with your uploads: none of your stored channels is part of this research. Add your channel to see what you already cover.",
+    "faceless_reference_channels": 0
+   }
+  ],
+  "youtube_data_shared": false
+ }
+}

@@ -1,0 +1,320 @@
+{
+ "scenario": "history_faceless",
+ "input": "history documentary",
+ "group": "(all research)",
+ "profile_synthetic": {
+  "niche": "history documentaries",
+  "sub_niches": "ancient history, forgotten events",
+  "format": "faceless",
+  "style": "narrated documentary, archive images and maps, 15-20 minutes",
+  "objectives": "grow a faceless documentary channel"
+ },
+ "packs_kept": [
+  "Faceless history",
+  "Ai history",
+  "History channel"
+ ],
+ "packs_left_out": [
+  {
+   "phrase": "using ai",
+   "reason": "a sentence fragment, not a topic"
+  },
+  {
+   "phrase": "faceless youtube",
+   "reason": "not about your input or your profile's niche"
+  },
+  {
+   "phrase": "ai history documentary",
+   "reason": "overlaps idea 2 (\"ai history\")"
+  }
+ ],
+ "facts_from_app": [
+  {
+   "topic": "Faceless history",
+   "sub_niche": "faceless history",
+   "evidence": [
+    "5 stored videos from 5 other channels use the words \"faceless history\".",
+    "None of the reference channels is marked faceless yet (formats are your own calls)."
+   ],
+   "references": [
+    "Dmytro P. | Faceless History & Documentary Video Editor (intro)",
+    "How I Make Faceless History Documentary Videos Using Free TOOLS ($2000/month)",
+    "Create Faceless History Videos in ONE CLICK With AI 🤯 | YouTube Automation"
+   ]
+  },
+  {
+   "topic": "Ai history",
+   "sub_niche": "ai history",
+   "evidence": [
+    "3 stored videos from 3 other channels use the words \"ai history\".",
+    "None of the reference channels is marked faceless yet (formats are your own calls)."
+   ],
+   "references": [
+    "I Made Viral Zero History Style Videos Using AI FULL TUTORIAL | AI History Documentary Kaise Banaye",
+    "Ai History Documentary Video Kaise Banaye ? How to Make Ai History Video Free (Full Tutorial)",
+    "An AI History Channel Nobody Else Is Making"
+   ]
+  },
+  {
+   "topic": "History channel",
+   "sub_niche": "history channel",
+   "evidence": [
+    "3 stored videos from 3 other channels use the words \"history channel\".",
+    "None of the reference channels is marked faceless yet (formats are your own calls)."
+   ],
+   "references": [
+    "Make History Documentary Videos with AI | Faceless History Channel #shorts",
+    "An AI History Channel Nobody Else Is Making",
+    "Faceless History Channel on Autopilot (Free Tools, Full Workflow)"
+   ]
+  }
+ ],
+ "model": "claude-sonnet-5-5",
+ "cached": false,
+ "input_tokens": 2533,
+ "output_tokens": 2242,
+ "cost_usd": 0.027486,
+ "seconds": 19.5,
+ "worst_case_usd": 0.0498,
+ "note": "",
+ "claude_ideas": {
+  "I1": {
+   "idea_id": "I1",
+   "titles": [
+    "How a History Channel With No Host Actually Gets Made",
+    "The Forgotten Event I Told Without Showing My Face",
+    "Voice, Maps and Old Photos: Building a Documentary From Nothing",
+    "A Faceless History Documentary, Start to Finish"
+   ],
+   "hook": "There is no host in this video, no face on screen. Just a voice, a map and a story most people were never taught.",
+   "thumbnail_concept": "An old map of an ancient region with a dark empty chair silhouette beside it. Text: NO HOST",
+   "structure": [
+    "Cold open: a short, striking scene from a forgotten event told only with narration and archive images",
+    "Say plainly that the video has no presenter and why that suits history",
+    "Tell the full story in three parts, each opened with a map",
+    "Show briefly how the images, maps and script were put together",
+    "Return to the event and give its lasting meaning",
+    "Invite viewers to name the next forgotten event they want covered"
+   ],
+   "production": [
+    "Pick one forgotten event from your sub-niches and write a 15-20 minute narration script",
+    "Record the voice-over in a quiet room with a steady pace",
+    "Collect archive images and maps that are public domain or licensed, and note each source",
+    "Build animated map moves and slow image pans in your editor",
+    "Add a short on-screen credits list for image sources"
+   ],
+   "viewer": "guess: History fans who like narrated documentaries and are curious how faceless channels are made.",
+   "why_it_could_work": "Five stored videos from other channels use the words \"faceless history\", so the phrase is in use (I1-E1). None of the references is marked faceless, so a clearly faceless take may stand out (I1-E2).",
+   "evidence_ids": [
+    "I1-E1",
+    "I1-E2"
+   ],
+   "difference_from_references": "The references only share the wording. This video would show a real faceless documentary being told, built on your archive and map style, instead of copying any reference title or format.",
+   "phrases_to_test": [
+    "faceless history",
+    "faceless history documentary",
+    "history documentary no face",
+    "faceless youtube history",
+    "forgotten history documentary"
+   ],
+   "limitations": [
+    "Only a word match across 5 stored videos; no data on demand or watch time",
+    "No reference is marked faceless, so we do not know how faceless channels perform here",
+    "Your uploads were not compared, so overlap with your own videos is unknown",
+    "No viewer questions are stored"
+   ],
+   "next_action": "Search the phrases by hand on YouTube, note what the top results show, and pick one forgotten event to script."
+  },
+  "I2": {
+   "idea_id": "I2",
+   "titles": [
+    "Can AI Tell Ancient History Honestly?",
+    "I Checked an AI Version of a Forgotten Event Against the Sources",
+    "Where AI Gets History Wrong, and How to Spot It",
+    "AI Helped Me Research This Lost Chapter of the Past"
+   ],
+   "hook": "I asked an AI to tell me the story of a forgotten event. Then I checked every claim against the sources.",
+   "thumbnail_concept": "A split image: a clean AI-looking ancient city on the left and a worn archive photograph on the right. Text: REAL OR AI?",
+   "structure": [
+    "Open with the question put to the AI and its confident answer",
+    "Show the AI's claims on screen one by one",
+    "Check each claim against archive material and maps",
+    "Point out what the AI got right, wrong or made up",
+    "Tell the verified story of the event",
+    "Close with simple rules for checking AI history"
+   ],
+   "production": [
+    "Choose an ancient or forgotten event and run it through an AI tool, saving the screen text",
+    "Check each claim with reliable books or archives and note the sources",
+    "Record narration and use screen captures of the AI answer as visuals",
+    "Add archive images and maps for the verified part",
+    "Label clearly any AI-made images you use"
+   ],
+   "viewer": "guess: History viewers curious about AI and worried about accuracy.",
+   "why_it_could_work": "Three stored videos from other channels use the words \"ai history\", so the topic is being discussed (I2-E1). No reference is marked faceless, leaving room for a faceless angle (I2-E2).",
+   "evidence_ids": [
+    "I2-E1",
+    "I2-E2"
+   ],
+   "difference_from_references": "Instead of just using AI to make history content, this video tests AI claims against sources and gives the verified story, in your archive and map style.",
+   "phrases_to_test": [
+    "ai history",
+    "using ai for history",
+    "ai history documentary",
+    "ai history mistakes",
+    "ai history accuracy"
+   ],
+   "limitations": [
+    "Only 3 stored videos use the phrase; the evidence is thin",
+    "We do not know what those videos are about or how they perform",
+    "No viewer questions are stored",
+    "Audience interest in AI accuracy is my assumption"
+   ],
+   "next_action": "Run one forgotten event through an AI tool and count how many claims you can verify before committing to the script."
+  },
+  "I3": {
+   "idea_id": "I3",
+   "titles": [
+    "The History Channel Never Told This Story",
+    "What Big History Channels Skip: One Forgotten Event",
+    "Beyond the Usual Episodes: A Lost Chapter of the Ancient World",
+    "Why This Event Is Missing From Most History Shows"
+   ],
+   "hook": "Big history channels cover the same few wars again and again. This event barely gets a mention.",
+   "thumbnail_concept": "A torn page from an old history book showing a blank patch on a map. Text: LEFT OUT",
+   "structure": [
+    "Open with the well-known stories that dominate history TV",
+    "Name the gap: one event that gets little coverage",
+    "Set the scene with a map of the time and place",
+    "Tell the event in clear chronological parts",
+    "Explain why it was forgotten",
+    "Connect it to what is better known and close"
+   ],
+   "production": [
+    "Pick one event from your forgotten-events sub-niche and confirm it has solid sources",
+    "Write a 15-20 minute narration with a clear gap-and-answer framing",
+    "Record the voice-over",
+    "Gather archive images and maps you may legally use",
+    "Edit with map reveals and slow pans; avoid using any channel's name or logo in the visuals"
+   ],
+   "viewer": "guess: Viewers of general history channels who want deeper, less common stories.",
+   "why_it_could_work": "Three stored videos from other channels use the words \"history channel\", so viewers may use that wording (I3-E1). No reference is marked faceless, so a faceless take is untested here (I3-E2).",
+   "evidence_ids": [
+    "I3-E1",
+    "I3-E2"
+   ],
+   "difference_from_references": "References only share the phrase. This video focuses on one specific forgotten event and the reason it was overlooked, rather than general history channel content.",
+   "phrases_to_test": [
+    "history channel",
+    "history channel forgotten events",
+    "history documentary forgotten",
+    "stories history channels skip",
+    "lost history documentary"
+   ],
+   "limitations": [
+    "Only 3 stored videos match the phrase; evidence is thin",
+    "The phrase may refer to a specific brand rather than a type of channel",
+    "Naming or comparing to specific channels needs care and is not supported by the facts",
+    "No viewer questions or your upload overlap data are available"
+   ],
+   "next_action": "Search the phrases by hand, see what the results actually are, and shortlist three forgotten events to compare."
+  }
+ },
+ "sent_to_claude": {
+  "creator_profile": {
+   "niche": "history documentaries",
+   "sub_niches": [
+    "ancient history",
+    "forgotten events"
+   ],
+   "format": "faceless",
+   "style": "narrated documentary, archive images and maps, 15-20 minutes",
+   "objectives": "grow a faceless documentary channel"
+  },
+  "format": "Faceless",
+  "ideas": [
+   {
+    "idea_id": "I1",
+    "topic": "Faceless history",
+    "niche": "history documentary",
+    "sub_niche": "faceless history",
+    "why_it_fits": "It matches what you typed (\"history documentary\").",
+    "evidence": [
+     {
+      "id": "I1-E1",
+      "text": "5 stored videos from 5 other channels use the words \"faceless history\"."
+     },
+     {
+      "id": "I1-E2",
+      "text": "None of the reference channels is marked faceless yet (formats are your own calls)."
+     }
+    ],
+    "viewer_questions_word_for_word": [],
+    "related_phrases_stored": [
+     "faceless",
+     "ai history",
+     "history channel",
+     "faceless youtube",
+     "ai history documentary",
+     "history documentary"
+    ],
+    "overlap_with_creator_uploads": "Not compared with your uploads: none of your stored channels is part of this research. Add your channel to see what you already cover.",
+    "faceless_reference_channels": 0
+   },
+   {
+    "idea_id": "I2",
+    "topic": "Ai history",
+    "niche": "history documentary",
+    "sub_niche": "ai history",
+    "why_it_fits": "It matches what you typed (\"history documentary\").",
+    "evidence": [
+     {
+      "id": "I2-E1",
+      "text": "3 stored videos from 3 other channels use the words \"ai history\"."
+     },
+     {
+      "id": "I2-E2",
+      "text": "None of the reference channels is marked faceless yet (formats are your own calls)."
+     }
+    ],
+    "viewer_questions_word_for_word": [],
+    "related_phrases_stored": [
+     "faceless history",
+     "using ai",
+     "history channel",
+     "ai history documentary",
+     "history documentary"
+    ],
+    "overlap_with_creator_uploads": "Not compared with your uploads: none of your stored channels is part of this research. Add your channel to see what you already cover.",
+    "faceless_reference_channels": 0
+   },
+   {
+    "idea_id": "I3",
+    "topic": "History channel",
+    "niche": "history documentary",
+    "sub_niche": "history channel",
+    "why_it_fits": "It matches what you typed (\"history documentary\").",
+    "evidence": [
+     {
+      "id": "I3-E1",
+      "text": "3 stored videos from 3 other channels use the words \"history channel\"."
+     },
+     {
+      "id": "I3-E2",
+      "text": "None of the reference channels is marked faceless yet (formats are your own calls)."
+     }
+    ],
+    "viewer_questions_word_for_word": [],
+    "related_phrases_stored": [
+     "faceless history",
+     "ai history",
+     "ai history documentary",
+     "history documentary"
+    ],
+    "overlap_with_creator_uploads": "Not compared with your uploads: none of your stored channels is part of this research. Add your channel to see what you already cover.",
+    "faceless_reference_channels": 0
+   }
+  ],
+  "youtube_data_shared": false
+ }
+}

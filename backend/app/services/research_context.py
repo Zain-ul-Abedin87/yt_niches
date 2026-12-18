@@ -540,7 +540,8 @@ def build_context(session: Session, raw: str, *, scope: ResearchGroup | None = N
             if not is_generic(shown.get(r.phrase, r.phrase))]
     ctx.phrases = rows[:limit]
     ctx.phrase_examples = {r.phrase: list(ph_examples[r.phrase]) for r in rows[:limit * 2]}
-    ctx.subniches = [r.phrase for r in rows if len(r.phrase.split()) >= 2][:6]
+    from .idea_blueprint import vague_reason   # lazy: idea_blueprint imports this module
+    ctx.subniches = [r.phrase for r in rows if len(r.phrase.split()) >= 2 and not vague_reason(r.phrase)][:6]
 
     # 8. Saved searches that already cover this wording.
     qs = session.scalars(select(DiscoveryQuery)).all()

@@ -623,7 +623,7 @@ def research_video_lab(request: Request, q: str = "", window: str = "7d", start:
         "formats": FMT.formats_of(session, [r.video.channel_id for r in rows])}, session)
 
 
-def _ideas_page(request: Request, session: Session, q: str, ai=None) -> HTMLResponse:
+def _ideas_page(request: Request, session: Session, q: str, ai=None, saved_ai: dict | None = None) -> HTMLResponse:
     from .services import ai_assistant as AI
     from .services import ai_finops as AF
     from .services import creator_profile as CP
@@ -633,11 +633,13 @@ def _ideas_page(request: Request, session: Session, q: str, ai=None) -> HTMLResp
     q = (q or "").strip()[:300] or current_research_input(request)
     tester = getattr(request.state, "tester", False)
     ctx, ideas, error, ai_cost = None, [], None, None
+    rejected: list = []
     if q:
         try:
             ctx = build_context(session, q, scope=_scope(request, session))
-            ideas = build_ideas(session, ctx, pref=CP.get(session, ctx.group.slug if ctx.group else None,
-                                                           tester=tester).get("format") or None)
+            prof_ctx = _profile_for_ctx(session, ctx, tester)
+            ideas = build_ideas(session, ctx, pref=prof_ctx.get("format") or None, profile=prof_ctx,
+                                rejected=rejected)
         except ValueError as exc:
             error = str(exc)
     st = None
@@ -645,11 +647,12 @@ def _ideas_page(request: Request, session: Session, q: str, ai=None) -> HTMLResp
         s = AF.effective(get_settings())
         st = AI.status(s)
         if st.claude_ready:
-            prof = CP.get(session, ctx.group.slug if ctx.group else None)
+            prof = _profile_for_ctx(session, ctx)
             nctx = NI.build_context(s, ideas, prof, prof.get("format") or "faceless")
             ai_cost = AI.max_cost_estimate(s, nctx, task=NI.TASK)
-    profile = CP.get(session, ctx.group.slug if ctx and ctx.group else None, tester=tester)
+    profile = _profile_for_ctx(session, ctx, tester) if ctx else CP.get(session, None, tester=tester)
     return _page(request, "research_ideas.html", {"q": q, "ctx": ctx, "ideas": ideas, "error": error,
+                                                  "rejected": rejected, "saved_ai": saved_ai,
                                                   "ai": ai, "ai_status": st, "ai_cost": ai_cost,
                                                   "ai_max": NI.MAX_IDEAS, "profile": profile,
                                                   "profile_set": CP.is_set(profile)}, session)
@@ -676,22 +679,112 @@ def ui_research_ideas_ai(request: Request, q: str = Form(""), session: Session =
     except ValueError as exc:
         return _back(f"/research/ideas?q={quote(q)}", str(exc))
     slug = ctx.group.slug if ctx.group else None
-    ideas = build_ideas(session, ctx, pref=CP.get(session, slug).get("format") or None)
+    prof = _profile_for_ctx(session, ctx)
+    ideas = build_ideas(session, ctx, pref=prof.get("format") or None, profile=prof)
     ai = NI.generate(session, get_settings(), ideas, group_slug=slug,
-                     tester=getattr(request.state, "tester", False))
+                     tester=getattr(request.state, "tester", False), profile=prof)
     return _ideas_page(request, session, q, ai=ai)
 
 
+def _profile_channel(session: Session, grp, raw) -> "Channel | None":
+    """An owned channel of this research group, picked on the profile page (by its id), or None."""
+    from .services import groups as G
+    try:
+        cid = int(raw or 0)
+    except (TypeError, ValueError):
+        return None
+    if not cid:
+        return None
+    return next((c for c in G.owned_channels(session, grp) if c.id == cid), None)
+
+
+def _profile_for_ctx(session: Session, ctx, tester: bool = False) -> dict:
+    """The profile that shapes ideas for this research: the input channel's own profile when it is one of your
+    channels and has one, else the group's."""
+    from .services import creator_profile as CP
+    slug = ctx.group.slug if ctx and ctx.group else None
+    if ctx is not None and ctx.role == "owned" and ctx.seed_channel is not None:
+        return CP.get(session, slug, tester=tester, channel_id=ctx.seed_channel.id)
+    return CP.get(session, slug, tester=tester)
+
+
+@router.post("/ui/research/ideas/save-ai")
+def ui_research_ideas_save_ai(request: Request, q: str = Form(""), n: int = Form(1),
+                              session: Session = Depends(get_session)):
+    """Save one complete Claude idea as a video idea. Reads the answer already made for this exact research
+    (the AI cache); it never calls Claude, so saving costs nothing. If the stored answer has expired or no
+    longer passes the checks, nothing is saved and the page says so."""
+    import json as _json
+    from .services import ai_finops as AF
+    from .services import intelligence as I
+    from .services import next_ideas as NI
+    from .services import ai_assistant as AI
+    from .services.idea_blueprint import build_ideas
+    from .services.research_context import build_context
+    q = (q or "").strip()[:300]
+    back = f"/research/ideas?q={quote(q)}"
+    if not q:
+        return _back("/research/ideas", "Type a research input first.")
+    try:
+        ctx = build_context(session, q, scope=_scope(request, session))
+    except ValueError as exc:
+        return _back(back, str(exc))
+    if ctx.group is None:
+        return _back(back, "Pick a research group at the top to save a video idea.")
+    prof = _profile_for_ctx(session, ctx)
+    ideas = build_ideas(session, ctx, pref=prof.get("format") or None, profile=prof)
+    if not 1 <= n <= min(len(ideas), NI.MAX_IDEAS):
+        return _back(back, "That idea isn't on this page any more (the stored research changed). Nothing saved.")
+    s = AF.effective(get_settings())
+    nctx = NI.build_context(s, ideas, prof, prof.get("format") or "faceless")
+    hit = NI.peek(s, nctx, AI._stored_titles(session))
+    ai_idea = next((i for i in (hit or {}).get("brief", {}).get("ideas", []) if i.get("idea_id") == f"I{n}"), None)
+    if ai_idea is None:
+        return _back(back, "No stored Claude answer for this research (it may have expired). Nothing saved; "
+                           "press the Claude button again if you want new suggestions.")
+    b = ideas[n - 1]
+    rec = NI.creative_record(b, ai_idea, model=hit["model"], generated_at=hit["at"], q=q, group=ctx.group.slug,
+                             profile=prof)
+    from .models import Opportunity
+    for prev in session.scalars(select(Opportunity).where(Opportunity.creative_json.is_not(None),
+                                                          Opportunity.group_id == ctx.group.id)):
+        try:
+            old = _json.loads(prev.creative_json)
+        except ValueError:
+            continue
+        op = old.get("provenance") or {}
+        if (op.get("generated_at") == rec["provenance"]["generated_at"] and old.get("topic") == rec["topic"]
+                and old.get("titles") == rec["titles"]):
+            return _back(f"/opportunities/{prev.id}", f"Already saved as video idea {prev.id}. Nothing saved twice.")
+    try:
+        o = I.create_opportunity(
+            session, title=b.topic[:256], group=ctx.group.slug,
+            evidence=[{"kind": "video", "ref": vid, "source_url": None} for vid in rec["reference_video_ids"]],
+            content_angle=b.angle, content_gap=b.overlap, competitor_coverage=b.evidence[0] if b.evidence else None,
+            hypothesis=rec["why_it_could_work"] or b.audience_hypothesis, recommendation=rec["next_action"],
+            evidence_limitations=" ".join(b.limitations), created_by="user")
+        o.creative_json = _json.dumps(rec, ensure_ascii=False)
+        session.commit()
+    except Exception as exc:
+        session.rollback()
+        return _back(back, f"Not saved: {exc}")
+    return _back(f"/opportunities/{o.id}", f"Saved video idea {o.id} with Claude's full idea. Reopening it "
+                                           "costs nothing.")
+
+
 @router.get("/profile", response_class=HTMLResponse)
-def profile_page(request: Request, msg: str = "", session: Session = Depends(get_session)):
+def profile_page(request: Request, msg: str = "", channel: str = "", session: Session = Depends(get_session)):
     from .services import creator_profile as CP
     from .services import formats as FMTS
+    from .services import groups as G
     grp = _scope(request, session)
     tester = getattr(request.state, "tester", False)
-    p = CP.get(session, grp.slug if grp else None, tester=tester)
+    ch = _profile_channel(session, grp, channel)
+    p = CP.get(session, grp.slug if grp else None, tester=tester, channel_id=ch.id if ch else None)
     return _page(request, "profile.html", {"profile": p, "fields": CP.FIELDS, "list_fields": CP.LIST_FIELDS,
                                            "formats": FMTS.PREFERENCE_LABELS, "is_set": CP.is_set(p),
-                                           "group": grp, "msg": msg}, session)
+                                           "group": grp, "msg": msg, "channel": ch,
+                                           "owned": G.owned_channels(session, grp)}, session)
 
 
 @router.post("/ui/profile")
@@ -699,18 +792,49 @@ async def ui_profile_save(request: Request, session: Session = Depends(get_sessi
     from .services import creator_profile as CP
     form = await request.form()
     grp = _scope(request, session)
+    ch = _profile_channel(session, grp, form.get("channel_id"))
+    cid = ch.id if ch else None
+    back = f"/profile?channel={cid}" if cid else "/profile"
     where = f"for {grp.name}" if grp else "for all research"
+    if ch:
+        where = f"for {ch.title} ({where[4:]})"
     try:
         if form.get("clear"):
-            CP.clear(session, grp.slug if grp else None)
+            CP.clear(session, grp.slug if grp else None, channel_id=cid)
             session.commit()
-            return _back("/profile", f"Profile {where} cleared.")
-        CP.save(session, grp.slug if grp else None, dict(form))
+            return _back(back, f"Profile {where} cleared.")
+        CP.save(session, grp.slug if grp else None, {k: v for k, v in form.items() if k != "channel"},
+                channel_id=cid)
         session.commit()
     except CP.ProfileError as exc:
         session.rollback()
-        return _back("/profile", str(exc))
-    return _back("/profile", f"Saved your creator profile {where}.")
+        return _back(back, str(exc))
+    return _back(back, f"Saved your creator profile {where}.")
+
+
+@router.post("/ui/profile/sub-niches")
+async def ui_profile_confirm_subniches(request: Request, session: Session = Depends(get_session)):
+    """Add the sub-niches the creator ticked (observed shared wording) to their profile. Nothing is added
+    without a tick; the creator can still edit or remove them on the profile page."""
+    from .services import creator_profile as CP
+    form = await request.form()
+    grp = _scope(request, session)
+    ch = _profile_channel(session, grp, form.get("channel_id"))
+    names = form.getlist("sub_niche")
+    q = str(form.get("q") or "")[:300]
+    back = f"/research?q={quote(q)}" if q else "/profile"
+    if not names:
+        return _back(back, "Tick at least one suggested sub-niche to add it.")
+    try:
+        p = CP.confirm_sub_niches(session, grp.slug if grp else None, [str(n) for n in names],
+                                  channel_id=ch.id if ch else None)
+        session.commit()
+    except CP.ProfileError as exc:
+        session.rollback()
+        return _back(back, str(exc))
+    target = ch.title if ch else (grp.name if grp else "all research")
+    return _back(back, f"Added {len(names)} sub-niche(s) to your profile for {target}: "
+                       f"{', '.join(p['sub_niches'][-len(names):])}.")
 
 
 @router.post("/ui/research/lookup")
@@ -1413,7 +1537,28 @@ def opportunity_page(request: Request, opp_id: int, session: Session = Depends(g
     return _page(request, "opportunity.html", {"o": I.opportunity_dict(o), "intents": SEARCH_INTENTS,
                                                "history": I.opportunity_history(session, opp_id),
                                                "outcome": OUT.outcome(session, o),
+                                               "creative": _saved_creative(session, o),
                                                "published_video_id": o.published_video_id}, session)
+
+
+def _saved_creative(session: Session, o) -> dict | None:
+    """A saved AI idea, with reference titles read from the stored videos now (a video removed under the
+    retention rules shows as no longer stored)."""
+    import json as _json
+    from .models import Channel, Video
+    if not getattr(o, "creative_json", None):
+        return None
+    try:
+        rec = _json.loads(o.creative_json)
+    except ValueError:
+        return None
+    ids = rec.get("reference_video_ids") or []
+    vids = {v.youtube_video_id: v for v in session.scalars(select(Video).where(Video.youtube_video_id.in_(ids or ["-"])))}
+    chans = {c.id: c.title for c in session.scalars(select(Channel).where(
+        Channel.id.in_({v.channel_id for v in vids.values()} or {-1})))}
+    rec["references"] = [{"id": i, "title": vids[i].title if i in vids else None,
+                          "channel": chans.get(vids[i].channel_id, "") if i in vids else ""} for i in ids]
+    return rec
 
 
 @router.post("/ui/opportunities/{opp_id}/published")

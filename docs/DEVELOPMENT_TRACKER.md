@@ -567,3 +567,17 @@ Report: `docs/audit/2026-12-19-phase3/PHASE3_REPORT.md`.
 | Idea-to-published-video feedback loop | Done | migration b4d6f8a0c2e3 |
 | OAuth analytics, live | BLOCKED: owner console setup and consent | code ready, mocked tests |
 | Full regression | 1126 passed | `logs/phase2/pytest_full_2.txt` |
+
+## Quality pass: creator intelligence (18 Dec 2026)
+
+Report: `docs/audit/2026-12-19-quality/QUALITY_REPORT.md`.
+
+| Item | Status | Evidence |
+|---|---|---|
+| Evidence gate: vague, fragment, off-topic, thin, overlapping packs left out with reasons; Claude not called without a pack | Done | tests, 9 real-data scenarios |
+| Multilingual function words (PT, FR, IT, DE, romanized Hindi/Urdu) | Done | tests |
+| Unrelated-niche checks (home workout, vegetable gardening) | Done | 2 YouTube searches on the copy |
+| Save complete AI idea (titles, hook, thumbnail, structure, production, keyword suggestions, evidence, references, limitations, next action, provenance); reopen with no call | Done | migration c6e8a0b2d4f6, browser Q-save-ai / Q-reopen-free |
+| Per-channel creator profiles inside one group | Done | browser Q-profile-no-overwrite |
+| Observed sub-niches confirmed before saving | Done | browser Q-subniche-* |
+| OAuth owner guide | Done; live analytics still BLOCKED on your consent | docs/OAUTH_OWNER_GUIDE.md |

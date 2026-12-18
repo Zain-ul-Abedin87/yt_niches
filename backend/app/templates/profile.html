@@ -3,7 +3,9 @@
 {% call page_head("Creator profile", help) %}{% endcall %}
 <p class="muted" id="profile-scope">This profile belongs to <strong>{{ group.name if group else "All research" }}</strong>. Each research group keeps its own, so switching groups at the top never mixes them.
 {% if profile.updated_at %}Last saved {{ profile.updated_at.replace("T", " ")[:16] }} UTC.{% else %}Not saved yet.{% endif %}</p>
-<form method="post" action="/ui/profile" class="card" id="profile-form">
+{% if owned %}<form method="get" action="/profile" class="row" id="profile-channel-pick"><label>Profile for <select name="channel" onchange="this.form.submit()"><option value="">the whole research group</option>{% for c in owned %}<option value="{{ c.id }}"{% if channel and channel.id == c.id %} selected{% endif %}>{{ c.title }} (its own profile)</option>{% endfor %}</select></label><noscript><button class="sm">Show</button></noscript></form>
+<p class="muted" id="profile-channel-note">{% if channel %}{% if profile.inherited %}{{ channel.title }} has no profile of its own yet: the group's is shown. Saving creates one for this channel only; the group's and other channels' profiles stay as they are.{% else %}This is {{ channel.title }}'s own profile. Ideas researched from this channel use it.{% endif %}{% else %}Each of your channels in this group can have its own profile, so one channel's audience and style never overwrite another's.{% endif %}</p>{% endif %}
+<form method="post" action="/ui/profile" class="card" id="profile-form">{% if channel %}<input type="hidden" name="channel_id" value="{{ channel.id }}">{% endif %}
 {% for name, (label, limit) in fields.items() %}
 {% if name == "format" %}
 <label>{{ label }} <select name="format">{% for k, l in formats.items() %}<option value="{{ k }}" {{ 'selected' if profile.format == k else '' }}>{{ l }}</option>{% endfor %}</select></label>
@@ -13,6 +15,7 @@
 <label>{{ label }} <input name="{{ name }}" maxlength="{{ limit }}" value="{{ profile[name]|join(', ') if name in list_fields else profile[name] }}" size="34"></label>
 {% endif %}
 {% endfor %}
+{% if profile.confirmed_sub_niches %}<p class="muted" style="flex-basis:100%">Confirmed by you from observed shared wording: {{ profile.confirmed_sub_niches|join(", ") }}. The others are your own.</p>{% endif %}
 <div class="row" style="flex-basis:100%"><button class="primary">{{ icon('check') }} Save profile</button>
 {% if is_set %}<button name="clear" value="1" class="sm">Clear this profile</button>{% endif %}</div>
 </form>

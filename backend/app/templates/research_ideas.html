@@ -10,6 +10,10 @@
 <p class="muted">{{ ctx.input.label }}{% if ctx.seed_channel %}: {{ ctx.seed_channel.title }}{% endif %}. {% if ctx.group %}Inside {{ ctx.group.name }}.{% else %}All research.{% endif %} Built from stored data with no paid call.</p>
 <p class="muted"><span class="fact-label">Fact</span> = counted from what this app stored, or your own classification. <span class="sugg-label">Suggestion</span> = written by fixed rules from the phrase; not data, not AI, check before use.</p>
 {% for n in ctx.notes %}<p class="msg">{{ icon('note') }}<span>{{ n }}</span></p>{% endfor %}
+{% if profile.scope == "channel" %}<p class="muted" id="profile-used">Using the profile of {{ ctx.seed_channel.title }} (its own, not the group's).</p>{% endif %}
+{% if rejected %}<details class="card" id="left-out"{% if not ideas %} open{% endif %}><summary>{{ rejected|length }} possible idea{{ "s" if rejected|length != 1 else "" }} left out: the evidence wasn't good enough</summary>
+<p class="muted">An idea is built only from wording that names a topic, is about your input or your profile's niche, has stored evidence from {{ 2 }}+ other channels and doesn't repeat another idea. Claude is never asked to write around weak evidence.</p>
+<ul>{% for r in rejected %}<li><strong>{{ r.phrase }}</strong>: {{ r.reason }}</li>{% endfor %}</ul></details>{% endif %}
 {% if ideas %}
 <section class="panel section-gap" id="ai-ideas"><div class="panel-b">
 <p>{% if profile_set %}Shaped by your <a href="/profile">creator profile</a> ({{ profile.format|replace("_", " ") }}{% if profile.niche %}, {{ profile.niche }}{% endif %}).{% else %}No <a href="/profile">creator profile</a> for this research group yet: ideas use only the research facts and your format.{% endif %}</p>
@@ -62,6 +66,9 @@
 <p><strong>Phrases to test by hand</strong> <span class="muted">(suggestions; no volume data exists here):</span> {{ a.phrases_to_test|join(" · ") }}</p>
 <p><strong>Limitations:</strong></p><ul class="muted">{% for t in a.limitations %}<li>{{ t }}</li>{% endfor %}</ul>
 <p><strong>Next action:</strong> {{ a.next_action }}</p>
+{% if ctx.group %}<form method="post" action="/ui/research/ideas/save-ai" class="row save-ai-idea"><input type="hidden" name="q" value="{{ q }}"><input type="hidden" name="n" value="{{ loop.index }}">
+<button class="primary sm">{{ icon('plus') }} Save this complete idea</button> <span class="muted">Keeps Claude's titles, hook, thumbnail, structure, production, keyword suggestions, limitations and next action with the evidence and where it came from. Uses the answer already made: no new cost, now or when you reopen it.</span></form>
+{% else %}<p class="muted">Pick a research group at the top to save this idea.</p>{% endif %}
 </div>
 {% endif %}
 <p><strong>Still to check:</strong></p><ul>{% for s in i.research_needed %}<li>{{ s }}</li>{% endfor %}</ul>
@@ -84,7 +91,8 @@
 {% endfor %}
 <p class="muted">No idea here promises views, growth or virality, and no search volume, revenue or outlier score is shown: this app has none. Titles of other channels are shown only as references, never as titles to copy.</p>
 {% else %}
-<div class="panel section-gap">{{ empty("No idea can be built from what's stored yet.", "Ideas need a phrase that two or more stored channels use. A saved search finds more channels; it uses YouTube quota and runs only when you start it.", "/keywords", "Open Keyword Research") }}</div>
+{% if rejected %}<div class="panel section-gap" id="insufficient">{{ empty("No idea passed the evidence checks.", "Every possible idea above was left out, each with its reason. Try a more specific input, add your channel's niche to your creator profile, or run a saved search for these words (it uses YouTube quota and runs only when you start it).", "/profile", "Open your creator profile") }}</div>
+{% else %}<div class="panel section-gap">{{ empty("No idea can be built from what's stored yet.", "Ideas need a phrase that two or more stored channels use. A saved search finds more channels; it uses YouTube quota and runs only when you start it.", "/keywords", "Open Keyword Research") }}</div>{% endif %}
 {% endif %}
 {% endif %}
 {% endblock %}

@@ -111,3 +111,17 @@ Implementation percentages did not move much: the fixes in this run make existin
 clean phrases, forms that keep input, group isolation) rather than add competitor features. The big change is
 verification: before this run nothing had been checked on the owner's real data at this commit; now most of the
 in-scope research features have been.
+
+## Update after the quality pass (18 Dec 2026, evening)
+
+The percentages above stay as they are: this pass improves rows that already counted rather than adding new
+competitor rows. Evidence: `docs/audit/2026-12-19-quality/QUALITY_REPORT.md`.
+
+| Row | Before | After | Evidence |
+|---|---|---|---|
+| N4 Video idea engine | PASS (rules) | PASS, with weak packs left out and their reasons shown; a complete Claude idea can be saved and reopened at no cost | browser Q-left-out, Q-save-ai, Q-reopen-free |
+| N1 Niche finder by topic | PASS | PASS; observed sub-niches are confirmed by tick, kept apart from your own and from AI text | browser Q-subniche-* |
+| V10 Video ideas | PASS | PASS; tested on 2 unrelated niches (home workout, vegetable gardening) besides your own | 9 live scenarios, $0.1836 |
+| V2 Keyword research | PARTIAL (no volume, policy) | PARTIAL (no volume, policy); fewer fragments in 5 more languages | tests |
+
+TubeBuddy and Viewstats stay outside these counts, as before.

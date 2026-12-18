@@ -35,7 +35,7 @@ This is your decision. Nothing is exposed yet.
 3. A welcome page with a 20-minute test plan and what feedback to send you.
 
 Testers can save channel formats, notes, keyword lists, research topics, video ideas, their own niche categories,
-competitor marks and rules-made briefs. YouTube searches, collections, AI, settings and admin pages are switched
+competitor marks and rules-made briefs. Since 18 Dec they can also keep a separate profile for each channel in a group and confirm observed sub-niches by ticking them (nothing is added without a tick). Ideas that lack evidence are listed as left out, each with its reason. Saving a Claude-written idea is owner-only, because AI stays off for testers. YouTube searches, collections, AI, settings and admin pages are switched
 off and hidden from their menus. A button they can't use doesn't appear.
 
 ## 5. Collecting feedback

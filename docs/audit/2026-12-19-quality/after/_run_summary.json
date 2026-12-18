@@ -1,0 +1,117 @@
+{
+ "spent_usd": 0.183602,
+ "rows": [
+  {
+   "scenario": "tech",
+   "input": "budget phone",
+   "kept": 0,
+   "left_out": 3,
+   "cost_usd": 0.0,
+   "status": "no ideas: every pack was left out (reasons saved); Claude was not called"
+  },
+  {
+   "scenario": "survival",
+   "input": "survival knife",
+   "kept": 1,
+   "left_out": 1,
+   "cost_usd": 0.01366,
+   "status": "ok",
+   "model": "claude-sonnet-5-5",
+   "in": 1940,
+   "out": 978,
+   "seconds": 19.0,
+   "ai_ideas": 1
+  },
+  {
+   "scenario": "history_faceless",
+   "input": "history documentary",
+   "kept": 3,
+   "left_out": 3,
+   "cost_usd": 0.027486,
+   "status": "ok",
+   "model": "claude-sonnet-5-5",
+   "in": 2533,
+   "out": 2242,
+   "seconds": 19.5,
+   "ai_ideas": 3
+  },
+  {
+   "scenario": "travel",
+   "input": "budget travel europe",
+   "kept": 3,
+   "left_out": 1,
+   "cost_usd": 0.025766,
+   "status": "ok",
+   "model": "claude-sonnet-5-5",
+   "in": 2318,
+   "out": 2113,
+   "seconds": 18.5,
+   "ai_ideas": 3
+  },
+  {
+   "scenario": "business_education",
+   "input": "personal finance for beginners",
+   "kept": 3,
+   "left_out": 2,
+   "cost_usd": 0.026652,
+   "status": "ok",
+   "model": "claude-sonnet-5-5",
+   "in": 2526,
+   "out": 2160,
+   "seconds": 18.7,
+   "ai_ideas": 3
+  },
+  {
+   "scenario": "new_channel",
+   "input": "start a youtube channel",
+   "kept": 2,
+   "left_out": 7,
+   "cost_usd": 0.021046,
+   "status": "ok",
+   "model": "claude-sonnet-5-5",
+   "in": 2218,
+   "out": 1661,
+   "seconds": 14.8,
+   "ai_ideas": 2
+  },
+  {
+   "scenario": "spanish_profile",
+   "input": "history documentary",
+   "kept": 3,
+   "left_out": 3,
+   "cost_usd": 0.032008,
+   "status": "ok",
+   "model": "claude-sonnet-5-5",
+   "in": 2504,
+   "out": 2700,
+   "seconds": 22.0,
+   "ai_ideas": 3
+  },
+  {
+   "scenario": "fitness_unrelated",
+   "input": "beginner home workout",
+   "kept": 2,
+   "left_out": 6,
+   "cost_usd": 0.022938,
+   "status": "ok",
+   "model": "claude-sonnet-5-5",
+   "in": 2429,
+   "out": 1808,
+   "seconds": 15.5,
+   "ai_ideas": 2
+  },
+  {
+   "scenario": "gardening_unrelated",
+   "input": "vegetable gardening for beginners",
+   "kept": 1,
+   "left_out": 0,
+   "cost_usd": 0.014046,
+   "status": "ok",
+   "model": "claude-sonnet-5-5",
+   "in": 1843,
+   "out": 1036,
+   "seconds": 9.2,
+   "ai_ideas": 1
+  }
+ ]
+}

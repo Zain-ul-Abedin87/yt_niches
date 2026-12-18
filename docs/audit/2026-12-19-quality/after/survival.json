@@ -1,0 +1,134 @@
+{
+ "scenario": "survival",
+ "input": "survival knife",
+ "group": "firearms-survival",
+ "profile_synthetic": {
+  "niche": "survival gear",
+  "format": "faceless",
+  "audience": "beginner campers and preppers",
+  "style": "calm, practical, 10-12 minute videos",
+  "objectives": "trustworthy buying advice"
+ },
+ "packs_kept": [
+  "Survival skills"
+ ],
+ "packs_left_out": [
+  {
+   "phrase": "smart idea",
+   "reason": "too vague: no word in it names a topic"
+  }
+ ],
+ "facts_from_app": [
+  {
+   "topic": "Survival skills",
+   "sub_niche": "survival skills",
+   "evidence": [
+    "5 stored videos from 3 other channels use the words \"survival skills\".",
+    "None of the reference channels is marked faceless yet (formats are your own calls)."
+   ],
+   "references": [
+    "Survival Skills: SMART idea and USEFUL in forest  #survival #camping #bushcraft #outdoors",
+    "Survival Skills: SMART Ideas and USEFUL Tricks in the Forest #bushcraft #camping #outdoors #survival",
+    "Survival Skills: SMART idea and USEFUL in forest  #survival #camping #bushcraft #outdoors #shorts"
+   ]
+  }
+ ],
+ "model": "claude-sonnet-5-5",
+ "cached": false,
+ "input_tokens": 1940,
+ "output_tokens": 978,
+ "cost_usd": 0.01366,
+ "seconds": 19.0,
+ "worst_case_usd": 0.0485,
+ "note": "",
+ "claude_ideas": {
+  "I1": {
+   "idea_id": "I1",
+   "titles": [
+    "Survival Knife Buyer's Checklist: What a Beginner Actually Needs",
+    "Before You Buy a Survival Knife: 6 Questions to Ask First",
+    "The Knife Skills Every New Camper Should Learn Before Buying Gear",
+    "Survival Knife Mistakes Beginners Make (and How to Avoid Them)"
+   ],
+   "hook": "Most beginners buy a survival knife first and learn what it's for later. Let's flip that, so you only pay for what you will really use.",
+   "thumbnail_concept": "A plain knife laid on a wooden table next to a small checklist with three ticks",
+   "structure": [
+    "Why the knife is the first gear people buy and the first they regret",
+    "The basic jobs a knife does in camp: cutting cord, preparing kindling, food prep, repairs",
+    "Which features matter for those jobs: blade shape, steel type, handle grip, tang",
+    "Which features are mostly marketing",
+    "A simple way to match a knife to your own trips and budget",
+    "Basic safety and care habits",
+    "Recap checklist and what to practice first"
+   ],
+   "production": [
+    "Write a calm voice-over script and record it in a quiet room",
+    "Use b-roll of knives and camp tasks that you film yourself or have the right to use",
+    "Build simple on-screen graphics for the checklist and feature comparisons",
+    "Add a text overlay for each question and a one-slide summary at the end",
+    "Edit to a steady pace that fits 10 to 12 minutes"
+   ],
+   "viewer": "Beginner campers and preppers who want trustworthy buying advice before they spend money on a first survival knife. This comes from your profile.",
+   "why_it_could_work": "Other channels in your group use the words \"survival skills\" across 5 stored videos (I1-E1), and your stored related phrases include \"survival knife\". Linking skills to a buying decision fits your trustworthy buying advice goal.",
+   "evidence_ids": [
+    "I1-E1",
+    "I1-E2"
+   ],
+   "difference_from_references": "The references are only known to use the words \"survival skills\". This video would be a faceless, calm buying guide built around skills first and product choice second. The stored facts don't show what the reference videos actually cover.",
+   "phrases_to_test": [
+    "survival knife for beginners",
+    "how to choose a survival knife",
+    "best survival knife features",
+    "survival skills for beginners",
+    "knife skills camping",
+    "survival knife mistakes"
+   ],
+   "limitations": [
+    "The evidence only shows that 5 videos from 3 channels use the words \"survival skills\"; it says nothing about demand or how those videos perform",
+    "No viewer questions are stored, so you don't know what people actually ask",
+    "None of the reference channels is marked faceless, so the faceless angle is untested",
+    "Your past uploads in the input are about guns, so it is unclear whether your audience wants knife content",
+    "The topic is broad and may need narrowing"
+   ],
+   "next_action": "Search the phrases by hand, open the 5 stored reference videos to see what they actually cover, and check your own uploads to confirm no knife video already exists before outlining."
+  }
+ },
+ "sent_to_claude": {
+  "creator_profile": {
+   "niche": "survival gear",
+   "format": "faceless",
+   "audience": "beginner campers and preppers",
+   "style": "calm, practical, 10-12 minute videos",
+   "objectives": "trustworthy buying advice"
+  },
+  "format": "Faceless",
+  "ideas": [
+   {
+    "idea_id": "I1",
+    "topic": "Survival skills",
+    "niche": "survival knife",
+    "sub_niche": "survival skills",
+    "why_it_fits": "Your channel Survival Legacy sits in this group, and 3 other channels there use these words.",
+    "evidence": [
+     {
+      "id": "I1-E1",
+      "text": "5 stored videos from 3 other channels use the words \"survival skills\"."
+     },
+     {
+      "id": "I1-E2",
+      "text": "None of the reference channels is marked faceless yet (formats are your own calls)."
+     }
+    ],
+    "viewer_questions_word_for_word": [],
+    "related_phrases_stored": [
+     "skills",
+     "survival gear",
+     "survival knife"
+    ],
+    "overlap_with_creator_uploads": "Similar wording in your uploads: \"The Only 10 Best .22 LR Rifles Worth Buying in 2026 (Ranked by Experts)\" (close); \"SIG SAUER Is Planning Something CRAZY for 2027! 12 NEW Guns\" (partial); \"GLOCK Is Planning Something CRAZY for 2027! 10 New PISTOLS\" (partial). Check whether it already covers this.",
+    "faceless_reference_channels": 0
+   }
+  ],
+  "youtube_data_shared": false
+ }
+}

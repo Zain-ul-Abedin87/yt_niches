@@ -36,8 +36,10 @@ class ProfileError(ValueError):
     pass
 
 
-def _key(group_slug: str | None) -> str:
-    k = KEY + (group_slug or ALL)
+def _key(group_slug: str | None, channel_id: int | None = None) -> str:
+    """One key per group, and one per channel inside it: a channel's profile never overwrites the group's or
+    another channel's."""
+    k = KEY + (group_slug or ALL) + (f":ch{int(channel_id)}" if channel_id else "")
     if len(k) > 64:  # app_settings.key is 64 characters
         import hashlib
         k = KEY + hashlib.sha256(k.encode("utf-8")).hexdigest()[:40]
@@ -52,20 +54,36 @@ def empty(session: Session, *, tester: bool = False) -> dict:
     for k in LIST_FIELDS:
         p[k] = []
     p["updated_at"] = ""
+    p["confirmed_sub_niches"] = []   # sub-niches the creator confirmed from observed shared wording
+    p["scope"] = "group"
+    p["inherited"] = False
     return p
 
 
-def get(session: Session, group_slug: str | None, *, tester: bool = False) -> dict:
+def _load(session: Session, key: str) -> dict | None:
+    row = session.get(AppSetting, key)
+    if row is None or not row.value:
+        return None
+    try:
+        return json.loads(row.value)
+    except ValueError:
+        return {}
+
+
+def get(session: Session, group_slug: str | None, *, tester: bool = False, channel_id: int | None = None) -> dict:
+    """The profile for a group, or for one channel inside it. A channel without its own profile shows the
+    group's, marked inherited (read-only until saved as the channel's own)."""
     p = empty(session, tester=tester)
-    row = session.get(AppSetting, _key(group_slug))
-    if row is not None and row.value:
-        try:
-            stored = json.loads(row.value)
-        except ValueError:
-            stored = {}
-        for k in list(FIELDS) + ["updated_at"]:
-            if k in stored:
-                p[k] = stored[k]
+    stored = _load(session, _key(group_slug, channel_id)) if channel_id else None
+    if channel_id and stored is not None:
+        p["scope"] = "channel"
+    else:
+        stored = _load(session, _key(group_slug))
+        p["inherited"] = bool(channel_id)
+    for k in list(FIELDS) + ["updated_at", "confirmed_sub_niches"]:
+        if stored and k in stored:
+            p[k] = stored[k]
+    p["channel_id"] = channel_id
     return p
 
 
@@ -82,7 +100,7 @@ def _split(text: str) -> list[str]:
     return out[:20]
 
 
-def save(session: Session, group_slug: str | None, form: dict) -> dict:
+def save(session: Session, group_slug: str | None, form: dict, *, channel_id: int | None = None) -> dict:
     """Validate and store. Unknown keys are ignored; over-long text is refused, not cut."""
     p = {}
     for k, (label, limit) in FIELDS.items():
@@ -92,16 +110,41 @@ def save(session: Session, group_slug: str | None, form: dict) -> dict:
         p[k] = _split(raw) if k in LIST_FIELDS else " ".join(raw.split())
     if p["format"] not in FMT.PREFERENCES:
         raise ProfileError("Format must be Faceless, On camera, Mixed or All formats.")
+    prev = _load(session, _key(group_slug, channel_id)) or {}
+    # confirmed sub-niches stay confirmed while their name is still in the list
+    p["confirmed_sub_niches"] = [c for c in prev.get("confirmed_sub_niches", [])
+                                 if c.lower() in {x.lower() for x in p["sub_niches"]}]
     p["updated_at"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
-    row = session.get(AppSetting, _key(group_slug)) or AppSetting(key=_key(group_slug))
+    key = _key(group_slug, channel_id)
+    row = session.get(AppSetting, key) or AppSetting(key=key)
     row.value = json.dumps(p, ensure_ascii=False)
     session.add(row)
     session.flush()
     return p
 
 
-def clear(session: Session, group_slug: str | None) -> None:
-    row = session.get(AppSetting, _key(group_slug))
+def confirm_sub_niches(session: Session, group_slug: str | None, names: list[str], *,
+                       channel_id: int | None = None) -> dict:
+    """Add sub-niches the creator ticked from the observed suggestions. They become the creator's own (marked
+    confirmed); nothing is added without the tick. Other fields are kept as they are."""
+    cur = get(session, group_slug, channel_id=channel_id)
+    form = {k: (", ".join(cur[k]) if k in LIST_FIELDS else cur[k]) for k in FIELDS}
+    clean = [" ".join(n.split())[:80] for n in names if n and n.strip()][:10]
+    form["sub_niches"] = ", ".join(cur["sub_niches"] + [c for c in clean if c.lower() not in
+                                                         {x.lower() for x in cur["sub_niches"]}])
+    if len(form["sub_niches"]) > FIELDS["sub_niches"][1]:
+        raise ProfileError("Too many sub-niches: remove some on the profile page first.")
+    p = save(session, group_slug, form, channel_id=channel_id)
+    p["confirmed_sub_niches"] = list(dict.fromkeys(cur.get("confirmed_sub_niches", []) + [
+        c for c in clean if c.lower() in {x.lower() for x in p["sub_niches"]}]))
+    row = session.get(AppSetting, _key(group_slug, channel_id))
+    row.value = json.dumps(p, ensure_ascii=False)
+    session.flush()
+    return p
+
+
+def clear(session: Session, group_slug: str | None, *, channel_id: int | None = None) -> None:
+    row = session.get(AppSetting, _key(group_slug, channel_id))
     if row is not None:
         session.delete(row)
         session.flush()
