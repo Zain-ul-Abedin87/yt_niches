@@ -4,7 +4,7 @@ $root = Resolve-Path (Join-Path $PSScriptRoot "..\..")
 $pidFile = Join-Path $root "data\release\pids.json"
 $pids = @{}
 if (Test-Path $pidFile) { (Get-Content $pidFile -Raw | ConvertFrom-Json).PSObject.Properties | ForEach-Object { $pids[$_.Name] = $_.Value } }
-function Code($url) { try { (Invoke-WebRequest $url -UseBasicParsing -TimeoutSec 10 -Headers @{"ngrok-skip-browser-warning"="1"}).StatusCode } catch { if ($_.Exception.Response) { [int]$_.Exception.Response.StatusCode } else { "down" } } }
+function Code($url) { $h = @{}; if ($url -like "https://*") { $h["ngrok-skip-browser-warning"] = "1" }; try { (Invoke-WebRequest $url -UseBasicParsing -TimeoutSec 10 -Headers $h).StatusCode } catch { if ($_.Exception.Response) { [int]$_.Exception.Response.StatusCode } else { "down" } } }
 foreach ($k in $pids.Keys | Sort-Object) {
     $alive = [bool](Get-Process -Id $pids[$k] -ErrorAction SilentlyContinue)
     Write-Output ("{0,-8} pid {1,-6} {2}" -f $k, $pids[$k], $(if ($alive) { "running" } else { "NOT RUNNING" }))
