@@ -15,9 +15,9 @@ run on his PC. Mocked tests are never live validation.
 | C discovery presets | Independently verified | same run |
 | D languages, RTL | Independently verified | same run |
 | E niche tables, Video Lab | Independently verified | same run |
-| F keywords, openings, references | Implemented | 13d34aa; his PC run pending |
-| G refresh, quota estimate, MCP | Implemented | c97fb8b; his PC run pending |
-| H regression and this audit | Implemented (this commit) | tests/test_stage2_regression.py; his PC run pending |
+| F keywords, openings, references | Independently verified | his PC at e74d996: pytest 938 passed, e2e 242/242 (report data\e2e\20261218-073215) |
+| G refresh, quota estimate, MCP | Independently verified | his PC at e74d996: pytest 938 passed, e2e 242/242 (report data\e2e\20261218-073215) |
+| H regression and this audit | Independently verified | his PC at e74d996: pytest 938 passed, e2e 242/242 (report data\e2e\20261218-073215) |
 | I live validation | Blocked: needs his quota approval | plan in section 5 |
 
 ## 2. What the Milestone H regression covers
@@ -105,3 +105,10 @@ git pull
 .venv\Scripts\python -m pytest -q
 .venv\Scripts\python scripts\e2e_browser.py
 ```
+
+### Milestone I status (18 Dec 2026, 07:34 PKT)
+
+- Plan approved by him ("Plan aage chalao"). No live search has run for Milestone I yet.
+- His `list-queries` shows only three saved searches: #1 "glock", #2 "amzaon" (typo), #3 "walmart", all US/en. None is a technology search and none is non-English, so six searches matching the plan (3 technology, 3 firearms-survival, at least one non-English) do not exist yet.
+- Next: he types the six searches himself with `add-query ... --group ... --schedule manual` (stores a row, no YouTube call), then takes a backup and runs exactly those six with `discover --query`.
+- His quota before the run: search 1/100, other 11/9000 (Pacific day).
