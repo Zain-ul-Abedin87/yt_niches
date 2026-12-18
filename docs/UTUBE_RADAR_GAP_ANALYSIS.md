@@ -118,4 +118,4 @@ model downloads, no paid AI.
 | §21 MCP and skill | Implemented (mocked) in Milestone G: six read tools and the skill updated; no tool runs a search |
 | §22 policy items | Blocked items listed in section 5 |
 | §23 tests | Mocked and synthetic only so far; live validation needs the owner's quota approval |
-| §24 production | Future development (Stage 3) |
+| §24 production | Future development (Stage 3); roadmap in docs/STAGE3_PRODUCTION_ROADMAP.md |

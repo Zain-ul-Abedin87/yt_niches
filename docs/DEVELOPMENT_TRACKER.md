@@ -107,6 +107,8 @@ Working notes for Stage 2:
 
 ## Stage 3: future development only (roadmap, not built now)
 
+Plan: docs/STAGE3_PRODUCTION_ROADMAP.md (documentation only).
+
 Template Studio, editing templates, Claude skills and scene libraries, Video
 Creation Studio, long-form automation, multilingual production, automated
 editing, rendering and QA.
