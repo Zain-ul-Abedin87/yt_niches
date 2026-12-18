@@ -1,5 +1,8 @@
 # Inviting 3–5 trusted creators to test (owner guide)
 
+> **Current release (19 Dec 2026):** the running setup (tester1–tester3 behind one protected ngrok address) is
+> described in `docs/RELEASE_OPERATIONS.md`; send testers `docs/TESTER_GUIDE.md`.
+
 Each tester gets their own copy of your research. It holds only the groups you choose, has its own password,
 and keeps their saves. Nothing they do reaches `data/yti.db`. Technical details: `docs/TESTER_ACCESS.md`.
 

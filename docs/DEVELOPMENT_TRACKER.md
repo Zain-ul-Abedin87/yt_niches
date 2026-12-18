@@ -581,3 +581,16 @@ Report: `docs/audit/2026-12-19-quality/QUALITY_REPORT.md`.
 | Per-channel creator profiles inside one group | Done | browser Q-profile-no-overwrite |
 | Observed sub-niches confirmed before saving | Done | browser Q-subniche-* |
 | OAuth owner guide | Done; live analytics still BLOCKED on your consent | docs/OAUTH_OWNER_GUIDE.md |
+
+## Protected internal private beta (19 Dec 2026)
+
+Report: `docs/audit/2026-12-19-release/RELEASE_REPORT.md`. Operations: `docs/RELEASE_OPERATIONS.md`. Tester guide:
+`docs/TESTER_GUIDE.md`.
+
+| Item | Status | Evidence |
+|---|---|---|
+| Owner DB backup, migration to c6e8a0b2d4f6, counts unchanged | Done | report section 2 |
+| Owner dashboard on 127.0.0.1:8000, latest code | Done | visible smoke 13 pages |
+| tester1–3 workspaces (both groups, 18 sample AI ideas, no secrets) | Done | secret scan, integrity |
+| One protected ngrok endpoint (edge basic-auth) -> local router -> per-tester copy | Done | external 37/37 twice |
+| Separate-network test | Not possible from this PC | noted |

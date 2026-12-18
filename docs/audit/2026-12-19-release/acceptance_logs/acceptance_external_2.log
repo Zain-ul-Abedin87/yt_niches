@@ -1,0 +1,39 @@
+[PASS] S-reject no credentials: HTTP 401
+[PASS] S-reject wrong password: HTTP 401
+[PASS] S-reject unknown name: HTTP 401
+[PASS] S-reject tester1 name with tester2 password: HTTP 401
+[PASS] S-reject tester2 name with tester1 password: HTTP 401
+[PASS] T-login: /start
+[PASS] S-blocked /settings: HTTP 403
+[PASS] S-blocked /automation: HTTP 403
+[PASS] S-blocked /my-channels/private: HTTP 403
+[PASS] S-blocked /groups: HTTP 403
+[PASS] S-blocked /docs: HTTP 404
+[PASS] S-blocked /openapi.json: HTTP 404
+[PASS] S-blocked /api/channels: HTTP 404
+[PASS] S-paid/admin POST /ui/research/ideas/ai: HTTP 403
+[PASS] S-paid/admin POST /ui/research/ideas/save-ai: HTTP 403
+[PASS] S-paid/admin POST /ui/research/lookup: HTTP 403
+[PASS] S-paid/admin POST /ui/queries: HTTP 403
+[PASS] S-paid/admin POST /ui/settings: HTTP 403
+[PASS] T-profile-saved: tester1 niche saved
+[PASS] T-research: research page has results
+[PASS] T-subniche-confirm: ticked one observed sub-niche
+[PASS] T-recent-videos: Video Lab 30-day window
+[PASS] T-recent-filter: 6-hour window filter
+[PASS] T-faceless: faceless preference applied to ideas
+[PASS] T-keywords: keyword research shows phrases
+[PASS] T-no-ai-button: Claude button hidden for testers
+[PASS] T-rules-idea-saved: idea 19
+[PASS] T-saved-persists: after refresh
+[PASS] T-sample-ai-ideas: samples listed
+[PASS] T-sample-opens: full idea, labelled as example
+[PASS] T-mobile /research: scrollWidth 375
+[PASS] T-mobile /research/ideas: scrollWidth 375
+[PASS] T-mobile /profile: scrollWidth 375
+[PASS] T-console: 0 console errors
+[PASS] T-no-5xx: no 5xx
+[PASS] I-profile-isolated: tester2 doesn't see tester1's profile
+[PASS] I-idea-isolated: tester1's idea 19 on tester2: HTTP 303
+
+37 PASS, 0 FAIL
