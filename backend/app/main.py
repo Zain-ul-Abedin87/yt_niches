@@ -47,6 +47,16 @@ def create_app(run_migrations: bool = True) -> FastAPI:
     # Stylesheet, script and icons for the dashboard (no build step, no third-party files).
     app.mount("/static", StaticFiles(directory=str(Path(__file__).parent / "static")), name="static")
 
+    # Basic browser protections, mostly for a tester tunnel: no framing by another site (clickjacking), no
+    # content-type guessing, and no page address sent to outside sites in the Referer header.
+    @app.middleware("http")
+    async def security_headers(request, call_next):
+        resp = await call_next(request)
+        resp.headers.setdefault("X-Frame-Options", "DENY")
+        resp.headers.setdefault("X-Content-Type-Options", "nosniff")
+        resp.headers.setdefault("Referrer-Policy", "same-origin")
+        return resp
+
     # Developer Policies III.A.2: agree to the privacy policy before using the dashboard.
     @app.middleware("http")
     async def privacy_gate(request, call_next):

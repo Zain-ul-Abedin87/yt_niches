@@ -174,7 +174,7 @@
   // page load shows that the click registered. The page that loads next resets everything.
   document.addEventListener("submit", e => {
     const f = e.target;
-    if (e.defaultPrevented || (f.method || "get").toLowerCase() !== "get") return;
+    if (e.defaultPrevented || (f.getAttribute("method") || "get").toLowerCase() !== "get") return;
     f.setAttribute("aria-busy", "true");
     const main = document.getElementById("content");
     if (main) main.setAttribute("aria-busy", "true");

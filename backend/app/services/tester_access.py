@@ -79,9 +79,15 @@ def classify(host: str, headers, settings, local_hosts: set[str]) -> str:
 
 
 def client_key(request) -> str:
+    """The address the lockout counts wrong passwords against.
+
+    Behind one proxy (ngrok), the proxy appends the address it saw to X-Forwarded-For, so the LAST entry is
+    the real one. The first entry is whatever the caller sent: keying on it let anyone dodge the lockout by
+    sending a new X-Forwarded-For with every guess (audit 18 Dec 2026, BUG-13)."""
     fwd = request.headers.get("x-forwarded-for", "")
-    if fwd:
-        return fwd.split(",")[0].strip()
+    parts = [p.strip() for p in fwd.split(",") if p.strip()]
+    if parts:
+        return parts[-1]
     return request.client.host if request.client else "?"
 
 

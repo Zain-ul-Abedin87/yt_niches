@@ -547,6 +547,7 @@ def list_emerging(
     created_on_or_before: date | None = None, candidate_subniche: str | None = None,
     views_min: int | None = None, views_max: int | None = None,
     channel_languages: list[str] | None = None, exclude_languages: list[str] | None = None,
+    country: str | None = None,
 ) -> list[EmergingView]:
     """Channels that came from discovery. Filters use values the user picks; no thresholds of our own.
     Order: newest discovery first (our own record), then title.
@@ -567,6 +568,9 @@ def list_emerging(
     (defaultLanguage), or "unknown" when YouTube gives none; see services/languages.py. Never guessed.
     created_on_or_before: with created_on_or_after, YouTube's own channel creation date range.
     candidate_subniche: the owner's own sub-niche label on the channel (set on the review form).
+    country: the channel's own country (YouTube snippet.country, set by the channel), e.g. "US", or "unknown"
+    for channels that set none. Not the same as region, which is the market the search asked for: a US search
+    also returns channels from Canada, Germany or India.
     sort: one of EMERGING_SORTS: "found" (our own discovery date, newest first, the default), "title",
     or "created" (YouTube's own channel creation date, newest first). Never by a YouTube count."""
     from .groups import labels_of, links_of, market_context, resolve_scope, review_stage, shown_labels
@@ -585,6 +589,10 @@ def list_emerging(
         stmt = stmt.where(Channel.candidate_subniche == candidate_subniche)
     if classification:
         stmt = stmt.where(Channel.classification == classification)
+    if country:
+        c = country.strip().upper()
+        stmt = stmt.where(Channel.country.is_(None) | (Channel.country == "")) if c == "UNKNOWN" \
+            else stmt.where(func.upper(Channel.country) == c)
     if created_on_or_after:
         stmt = stmt.where(Channel.channel_created_at >= datetime.combine(
             created_on_or_after, datetime.min.time(), tzinfo=timezone.utc))

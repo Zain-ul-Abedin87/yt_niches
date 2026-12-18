@@ -289,7 +289,20 @@ def _page(request: Request, template: str, ctx: dict, session: Session) -> HTMLR
             "db_path": None if getattr(request.state, "tester", False) else _db_path(session),
             "page_help_all": PAGE_HELP, "here": _here(request),
             "datebar": _datebar(request)}
-    return templates.TemplateResponse(request, template, base | ctx)
+    resp = templates.TemplateResponse(request, template, base | ctx)
+    # A page opened with ?group= shows that group in the selector, so keep it as the saved choice too.
+    # Otherwise the page's own links (which carry no ?group=) fell back to the old choice: the Firearms
+    # overview showed its channels and its Channels link then showed none.
+    raw = request.query_params.get("group")
+    if raw is not None and request.method == "GET":
+        try:
+            g = G.resolve_scope(session, raw or None)
+        except G.GroupError:
+            g = False
+        slug = (g.slug if g else G.SCOPE_ALL) if g is not False else None
+        if slug is not None and request.cookies.get(GROUP_COOKIE, "") != slug:
+            resp.set_cookie(GROUP_COOKIE, slug, max_age=365 * 86400, samesite="lax", httponly=True)
+    return resp
 
 
 def _review_count(session: Session, grp) -> int:
@@ -854,12 +867,18 @@ def emerging(request: Request, niche: str = "", status: str = "", created_after:
              videos_min: str = "", videos_max: str = "", hidden: str = "", sort: str = "",
              language: str = "", created_before: str = "", cat_found: str = "", cat_created: str = "",
              cat_small: str = "", cat_active: str = "", views_min: str = "", views_max: str = "",
-             channel_language: str = "", exclude_language: str = "",
+             channel_language: str = "", exclude_language: str = "", country: str = "",
              session: Session = Depends(get_session)):
     grp = _scope(request, session)
     per_page = 50
+    country = country.strip()[:8]
+    if country and country.lower() != "unknown" and not re.fullmatch(r"[A-Za-z]{2}", country):
+        filter_errors_country = f'Country "{country}" is not a two-letter code (e.g. US) or "unknown"; not applied.'
+        country = ""
+    else:
+        filter_errors_country = ""
     page = max(1, page)
-    filter_errors = []
+    filter_errors = [filter_errors_country] if filter_errors_country else []
     from .services import languages as LANG
     lang_in, lang_out = [], []
     for raw, name, dest in ((channel_language, "Channel language", lang_in),
@@ -888,7 +907,8 @@ def emerging(request: Request, niche: str = "", status: str = "", created_after:
                           videos_min=vmin, videos_max=vmax, hidden_subscribers=hidden or None, sort=sort or "found",
                           language=language.strip() or None, created_on_or_before=_date(created_before),
                           views_min=tvmin, views_max=tvmax, limit=per_page + 1, offset=(page - 1) * per_page,
-                          channel_languages=lang_in or None, exclude_languages=lang_out or None)
+                          channel_languages=lang_in or None, exclude_languages=lang_out or None,
+                          country=country or None)
     has_more = len(views) > per_page
     views = views[:per_page]
     n_tracked = len(session.scalars(select(Channel.id).where(
@@ -923,7 +943,7 @@ def emerging(request: Request, niche: str = "", status: str = "", created_after:
         "language": language, "created_before": created_before, "cat_found": cat_found,
         "cat_created": cat_created, "cat_small": cat_small, "cat_active": cat_active,
         "views_min": views_min, "views_max": views_max, "channel_language": channel_language,
-        "exclude_language": exclude_language},
+        "exclude_language": exclude_language, "country": country},
         "channel_lang": LANG.channel_language, "lang_rtl": LANG.is_rtl,
         "categories": categories, "windows_set": windows.any_set(),
         "filter_errors": filter_errors, "sorts": EMERGING_SORTS, "hidden_choices": HIDDEN_CHOICES,
@@ -943,8 +963,14 @@ def videos(request: Request, q: str = "", search: int | None = None, run: int = 
            session: Session = Depends(get_session)):
     rows = []
     rng = _date_range(request)
+    grp = _scope(request, session)
     if q.strip():
-        for v in search_stored_videos(session, q):
+        found = search_stored_videos(session, q)
+        if grp is not None:  # keep research groups apart: leave out videos of channels only in other groups
+            from .services.research_context import _groups_of
+            gof = _groups_of(session, {v.channel_id for v in found})
+            found = [v for v in found if not gof.get(v.channel_id) or grp.id in gof[v.channel_id]]
+        for v in found:
             if not _dt_in_range(v.published_at, rng):
                 continue
             snap = session.scalar(select(VideoSnapshot).where(VideoSnapshot.video_id == v.id)
@@ -953,7 +979,7 @@ def videos(request: Request, q: str = "", search: int | None = None, run: int = 
     live = latest_run_results(session, search, run) if search else None
     return _page(request, "videos.html", {
         "q": q, "rows": rows, "niches": niche_names(session), "live": live, "run": run,
-        "recent": recent_searches(session), "durations": DURATION_LABELS, "orders": ORDER_LABELS,
+        "recent": recent_searches(session, group=grp), "durations": DURATION_LABELS, "orders": ORDER_LABELS,
         "search_left": build_quota().remaining_today("search"),
         "search_budget": get_settings().search_daily_budget,
         "open_topics": list(session.scalars(select(ResearchTopic).where(ResearchTopic.status == "open")
@@ -1720,6 +1746,15 @@ def niches_methodology_page(request: Request, session: Session = Depends(get_ses
         "schedule_text": NF.SCHEDULE_TEXT, "bands": NI.SUB_BANDS, "help": ""}, session)
 
 
+def _research_elsewhere(session: Session, cat, grp) -> list:
+    """Other research groups that hold stored research for this category, when the chosen group has none.
+    Without it the page said "Not researched yet" for a niche researched in another group."""
+    if grp is None:
+        return []
+    return [g for g in G.list_groups(session)
+            if g.id != grp.id and NR.build_card(session, cat, g).status == "researched"]
+
+
 @router.get("/niches/{slug}", response_class=HTMLResponse)
 def niche_page(request: Request, slug: str, session: Session = Depends(get_session)):
     cat = NR.get_category(session, slug)
@@ -1729,7 +1764,9 @@ def niche_page(request: Request, slug: str, session: Session = Depends(get_sessi
     grp = _scope(request, session)
     card = NR.build_card(session, cat, grp)
     ov = NI.overview(session, cat, grp)
+    elsewhere = _research_elsewhere(session, cat, grp) if card.status != "researched" else []
     return _page(request, "niche.html", {"c": cat, "k": card, "sub_text": NR.format_sub_niches(cat),
+                                         "elsewhere": elsewhere,
                                          "status_text": NR.STATUS_TEXT, "ov": ov, "ev": NI.label,
                                          "fresh_text": NR.FRESH_TEXT,
                                          "families": NR.family_names(NR.load_categories(session)),
@@ -1763,9 +1800,11 @@ def niche_channels_page(request: Request, slug: str, q: str = "", sub: str = "",
     except NT.TableError as exc:
         return _back(f"/niches/{cat.slug}/channels", str(exc))
     keep = [(k, v) for k, v in f.items() if v and k != "sort" or (k == "sort" and v != "found")]
+    grp = _scope(request, session)
+    elsewhere = _research_elsewhere(session, cat, grp) if not table.n_queries else []
     return _page(request, "niche_channels.html", {
         "c": cat, "t": table, "f": f, "sorts": NT.CHANNEL_SORTS, "keep": keep,
-        "lang_rtl": LANGS.is_rtl}, session)
+        "lang_rtl": LANGS.is_rtl, "elsewhere": elsewhere}, session)
 
 
 @router.get("/niches/{slug}/videos", response_class=HTMLResponse)

@@ -440,6 +440,39 @@ Live verified 0 of 6 = 0%; built 1 of 6 = 17%.
 6. Each niche's /refresh: different run counts per niche (U21, F14).
 7. /keywords/markets for "beste smartwatch 2026" (U18).
 
+## Private beta audit (18 Dec 2026, code at a2faf1e plus fixes)
+
+Full reports: docs/audit/2026-12-18/ (start with FINAL_EXECUTIVE_SUMMARY.md). Decision: **CONDITIONAL GO** for a
+read-only, owner-hosted private beta; NO-GO for anything with tester accounts or public exposure.
+
+Where it ran: cloud container, headless Chromium, live-shaped synthetic DB (backend/tests/live_shaped_data.py).
+**Not** his Windows PC, **not** his data. Status of every item below is "Done here", not "Done".
+
+| Item | What | Status |
+|---|---|---|
+| BUG-01 (P1) | One-input research ignored every channel a search found (`is_enabled` filter) | Done here, test + browser |
+| BUG-02 (P1) | `?group=` lost on the next click (overview 49, its Channels link 0) | Done here |
+| BUG-03 (P2) | Niche researched in another group said only "Not researched yet" | Done here (notice + link; seed forms folded, OPEN-01) |
+| BUG-04 (P1) | No channel-country filter on Discover Channels; "Search region" read as country | Done here (filter added, field relabelled "Search market") |
+| BUG-05 (P2) | /videos recent searches and stored results crossed groups | Done here |
+| BUG-06 (P2) | "would cost 100 units" for a search; Google's quota page says 1 per call from its own 100/day bucket | Done here |
+| BUG-07 (P3) | Phrases shown as stems | Done here |
+| BUG-08 (P2) | Same topic could be created twice | Done here |
+| BUG-09 (P2) | JS error submitting /emerging filters (field named "method") | Done here |
+| BUG-10 (P2) | Ideas banner "Too little stored evidence" above observed keywords (F11 residue) | Done here |
+| BUG-11 (P2) | No security headers | Done here |
+| BUG-12 (P2) | Live-search offer used a scrap phrase ("2026 can buy") instead of the typed keyword | Done here |
+| BUG-13 (P2) | Tester lockout dodged with a new X-Forwarded-For per guess | Done here |
+| UX1 | "No YouTube API key" banner shown to testers on every page | Done here (hidden for testers) |
+| F12, F13, F14, F15, Video Lab crash | Earlier reports | Not reproduced at a2faf1e |
+| OPEN-02…08 | Video Lab country filter, tester isolation, junk n-gram phrases, folded inputs, duplicate toggle forms, CLI hint on /opportunities | Pending (PRIVATE_BETA_PRIORITY_GAPS.md) |
+| His Windows run | pytest, e2e --headed, scripts/audit_browser.py on a copy of data\yti.db | Pending: the condition for GO |
+
+Results here: pytest 1020 passed, 1 skipped (Windows-only), e2e 250/250, audit_browser 90/90,
+security probes 18/18 after fixes. UTubeRadar parity (cloud browser): 15 PASS, 6 PARTIAL, 1 policy, 1 deferred;
+weighted 18 of 21 in scope (86%). Live verified on his data at this commit: 0 of 23. U2's earlier live check
+no longer counts, because its code changed (BUG-02, BUG-03).
+
 ## Stage 3: future development only (roadmap, not built now)
 
 Plan: docs/STAGE3_PRODUCTION_ROADMAP.md (documentation only).

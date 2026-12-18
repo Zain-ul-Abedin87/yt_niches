@@ -40,6 +40,7 @@
 <a class="btn sm" href="/research?q={{ ('https://www.youtube.com/channel/' ~ ch.youtube_channel_id)|urlencode }}">Research</a></td></tr>{% endfor %}</table></div>
 {% if t.pages > 1 %}<p class="row pager">{% for p in range(1, t.pages + 1) %}{% if p == t.page %}<strong>{{ p }}</strong>{% else %}<a href="/niches/{{ c.slug }}/channels?{{ (keep + [('page', p)])|urlencode }}">{{ p }}</a>{% endif %} {% endfor %}</p>{% endif %}
 {% elif t.n_queries %}{{ empty("No channel matches these filters.", "Clear the filters, or choose another sub-niche.") }}
+{% elif elsewhere %}{{ empty("Nothing for this category is stored in " ~ current_group.name ~ ".", "It has research in " ~ (elsewhere|map(attribute='name')|join(', ')) ~ ". Open it there.", "/niches/" ~ c.slug ~ "/channels?group=" ~ elsewhere[0].slug, "Show " ~ elsewhere[0].name) }}
 {% else %}{{ empty("Nothing researched for this category yet.", "Save one of its searches on the category page and run it on Keyword Research.", "/niches/" ~ c.slug, "Open " ~ c.name) }}{% endif %}
 </section>
 <p class="muted">Left out: your own channels, ignored channels and channels you marked not relevant (they come back with "Show again" on Research). Hidden subscriber counts are never shown as 0.</p>

@@ -12,6 +12,7 @@
 {% if not c.enabled %}{{ badge("turned off", "muted") }}{% endif %}{% if c.custom %}{{ badge("your category", "accent") }}{% else %}{{ badge("suggested category", "muted") }}{% endif %}
 {{ badge(c.family, "", "Family: an editorial grouping, not data") }}{% set fr = k.freshness() %}{% if fr == "stale" %}{{ badge("stale", "warn", fresh_text[fr]) }}{% endif %}</div>
 {% if current_group %}<p class="msg">Research of the group <strong>{{ current_group.name }}</strong> only.</p>{% endif %}
+{% if elsewhere %}<p class="msg warn" id="research-elsewhere">Nothing for this niche is stored in <strong>{{ current_group.name }}</strong>, but it has research in {% for g in elsewhere %}<a href="/niches/{{ c.slug }}?group={{ g.slug }}">{{ g.name }}</a>{% if not loop.last %}, {% endif %}{% endfor %}. Open it there to see its channels, videos and ideas.</p>{% endif %}
 
 <section class="panel" id="niche-facts">{{ panel_head("What is stored", icon_name="list") }}
 <div class="panel-b"><dl class="kv">
@@ -52,15 +53,17 @@
 <a class="btn" href="/niches/{{ c.slug }}/ideas">Keywords and ideas for {{ c.name }}</a>
 <a class="btn" href="/niches/{{ c.slug }}/refresh">Keep {{ c.name }} up to date</a>
 <a class="btn" href="/emerging?niche={{ c.name|urlencode }}">Discover channels in this niche</a></p>
+{% elif elsewhere %}{{ empty("Nothing stored for this niche in " ~ current_group.name ~ ".", "Its research is in the group named at the top of this page. Open it there instead of saving the same searches again here.") }}
 {% else %}{{ empty("Nothing stored for this niche yet.", "Save one of the searches below. Saving uses no quota; running a search uses 1 of the 100 daily searches in your YouTube quota.") }}
 <p class="row"><a class="btn" href="/niches/{{ c.slug }}/refresh">Keep {{ c.name }} up to date</a></p>{% endif %}
 
+{% if elsewhere %}<details class="filters" id="niche-seeds-elsewhere"><summary>{{ icon('search') }} Start separate research in {{ current_group.name }} anyway</summary>{% endif %}
 <section class="panel" id="niche-seeds">{{ panel_head("Start research", icon_name="search") }}
 <div class="panel-b"><p class="muted">Seeds are suggested search phrases, not evidence. Saving a search fetches nothing; you run it yourself on Keyword Research, where the quota cost is shown first.</p>
 {% for s in c.seeds %}{{ research_form(s, s) }}{% endfor %}
 {% for sn in c.sub_niches %}<h3>{{ sn.name }} <span class="muted">· {{ status_text[k.sub_status.get(sn.name, "not_researched")]|lower }}</span></h3>
 {% for s in sn.seeds %}{{ research_form(s, s) }}{% endfor %}{% endfor %}
-</div></section>
+</div></section>{% if elsewhere %}</details>{% endif %}
 
 <details class="filters" id="niche-edit"><summary>{{ icon('settings') }} Edit this category</summary>
 <div class="panel-b"><form method="post" action="/ui/niches/save" class="stack">

@@ -5,7 +5,7 @@ enabled write tools). Nothing is inferred from YouTube data.
 """
 from __future__ import annotations
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ..models import (
@@ -206,6 +206,12 @@ def create_topic(session: Session, title: str, *, niche: str | None = None, quer
     title = (title or "").strip()
     if not title:
         raise ResearchError("topic title is empty")
+    from .groups import resolve_scope
+    grp = group if hasattr(group, "slug") else (resolve_scope(session, group) if group else None)
+    same = session.scalars(select(ResearchTopic).where(func.lower(ResearchTopic.title) == title.lower(),
+                                                       ResearchTopic.status == "open")).all()
+    if any(t.group_id == (grp.id if grp is not None else None) for t in same):
+        raise ResearchError(f'An open topic called "{title}" already exists in this research group. Open it instead.')
     q, _ = add_query(session, query_text or title, niche=niche, region_code=region_code,
                      relevance_language=relevance_language, published_within_days=None, schedule="manual",
                      group=group)

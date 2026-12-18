@@ -150,8 +150,11 @@ def latest_run_results(session: Session, query_id: int, run: int = 0) -> RunResu
     return out
 
 
-def recent_searches(session: Session, limit: int = 15) -> list[DiscoveryQuery]:
-    """Saved searches that have run, most recently run first (for the 'recent searches' list)."""
-    return list(session.scalars(select(DiscoveryQuery).where(DiscoveryQuery.last_run_at.is_not(None))
-                                .order_by(DiscoveryQuery.last_run_at.desc()).limit(limit)))
+def recent_searches(session: Session, limit: int = 15, group=None) -> list[DiscoveryQuery]:
+    """Saved searches that have run, most recently run first (for the 'recent searches' list).
+    With a research group chosen: that group's searches and searches in no group (global research) only."""
+    stmt = select(DiscoveryQuery).where(DiscoveryQuery.last_run_at.is_not(None))
+    if group is not None:
+        stmt = stmt.where(DiscoveryQuery.group_id.is_(None) | (DiscoveryQuery.group_id == group.id))
+    return list(session.scalars(stmt.order_by(DiscoveryQuery.last_run_at.desc()).limit(limit)))
 

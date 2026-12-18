@@ -140,12 +140,16 @@ def _seed_pairs(cat: Category) -> list[tuple[str, str]]:
 def _keywords(session: Session, out: NicheIdeas, seeds: list[str], group) -> None:
     merged: dict[str, NicheKeyword] = {}
     hidden: set[str] = set()
+    empty_seeds: list[str] = []
+    seed_notes: list[str] = []
     for seed in seeds:
         res = KS.suggest(session, seed, scope=group)
         out.seeds_used.append(seed)
+        if res.empty:
+            empty_seeds.append(seed)
         for note in res.notes:
-            if note not in out.notes:
-                out.notes.append(note)
+            if note not in seed_notes:
+                seed_notes.append(note)
         hidden |= {KS.key_of(h.phrase) for h in res.hidden}
         for s in res.observed + res.generated:
             k = KS.key_of(s.phrase)
@@ -157,6 +161,16 @@ def _keywords(session: Session, out: NicheIdeas, seeds: list[str], group) -> Non
             # keep the version with the most evidence; observed always beats generated
             if (s.observed, s.videos, s.channels) > (have.s.observed, have.s.videos, have.s.channels):
                 have.s = s
+    # A seed without evidence says so for that seed only. Its "too little evidence" note used to sit at the top
+    # of the page, above the observed keywords the other seeds found.
+    if any(k.s.observed for k in merged.values()):
+        if empty_seeds:
+            out.notes.append("No shared wording stored yet for these seeds: " + ", ".join(f'"{x}"' for x in empty_seeds)
+                             + ". The keywords below come from the other seeds.")
+        seed_notes = [n for n in seed_notes if not n.startswith(("Too little stored evidence", "Nothing stored matches"))]
+    for note in seed_notes:
+        if note not in out.notes:
+            out.notes.append(note)
     items = list(merged.values())
     out.observed = sorted((i for i in items if i.s.observed),
                           key=lambda i: (-len(i.seeds), -i.s.videos, -i.s.channels, i.s.phrase))[:MAX_OBSERVED]

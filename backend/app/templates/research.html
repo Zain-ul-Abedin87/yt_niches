@@ -21,7 +21,7 @@
 {% for l in c.lookups %}{% if loop.first and c.input.kind in ("channel", "video") and not c.seed_channel %}
 <form method="post" action="/ui/research/lookup" class="row"><input type="hidden" name="q" value="{{ c.input.raw }}">
 <button>{{ icon('search') }} {{ l.action }}: {{ l.units }} quota unit{{ '' if l.units == 1 else 's' }}</button></form>
-{% elif l.units >= 100 %}<p class="muted">A live YouTube search for "{{ l.target }}" would cost {{ l.units }} quota units. Save it on <a href="/keywords?phrase={{ l.target|urlencode }}">Keyword Research</a> to run it; nothing runs from this page.</p>{% endif %}{% endfor %}
+{% elif "search.list" in l.action %}<p class="muted">A live YouTube search for "{{ l.target }}" would use 1 of your 100 daily searches (search.list has its own allowance), plus about 2 ordinary units to read what it returns. Save it on <a href="/keywords?phrase={{ l.target|urlencode }}">Keyword Research</a> to run it; nothing runs from this page.</p>{% endif %}{% endfor %}
 </div></section>
 
 {% if c.niches or c.subniches %}<section class="panel section-gap">{{ panel_head("Niche suggestions", icon_name="layers") }}<div class="panel-b">

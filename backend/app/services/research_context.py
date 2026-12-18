@@ -67,7 +67,8 @@ LOOKUP_COSTS = {
     "channel": ("Look up this channel on YouTube (channels.list)", 1),
     "video": ("Look up this video and its channel (videos.list + channels.list)", 2),
     "custom_url": ("Try this /c/ name as a handle (channels.list)", 1),
-    "search": ("Search YouTube for this phrase (search.list)", 100),
+    # 1 unit from the separate search allowance (100 searches a day), as the quota tracker counts it.
+    "search": ("Search YouTube for this phrase (search.list)", 1),
 }
 
 
@@ -407,7 +408,9 @@ def build_context(session: Session, raw: str, *, scope: ResearchGroup | None = N
 
     # 5. Matching stored channels (owned kept apart).
     other_group_ids = ({gid for gid in all_groups if gid != ctx.group.id} if ctx.group is not None else set())
-    chans = session.scalars(select(Channel).where(Channel.is_enabled.is_(True))
+    # Every stored channel except ones you ignored. is_enabled only means "collect it every day": channels
+    # your saved searches found are stored with it off, and they are most of what research has to work with.
+    chans = session.scalars(select(Channel).where(Channel.tracking_status != "ignored")
                             .order_by(Channel.id.desc()).limit(CHANNEL_SCAN)).all()
     chan_groups = _groups_of(session, [c.id for c in chans])
     titles_by_ch: dict[int, list[str]] = defaultdict(list)
@@ -475,6 +478,12 @@ def build_context(session: Session, raw: str, *, scope: ResearchGroup | None = N
     rows = [PhraseRow(p, n, len(ph_channels[p]), ph_own[p]) for p, n in ph_videos.items()
             if len(ph_channels[p]) >= 2 and not set(p.split()) <= query_set | {""}]
     rows.sort(key=lambda r: (-r.channels, -r.videos, -len(r.phrase.split())))
+    # Phrases are matched on word stems; show them in a real title's wording ("accessories", not "accessori").
+    from .keyword_suggestions import display_form, is_generic
+    shown = {r.phrase: display_form(r.phrase, [v.title or "" for v in ph_examples[r.phrase]]) for r in rows[:limit * 2]}
+    ph_examples = {shown.get(p, p): v for p, v in ph_examples.items()}
+    rows = [PhraseRow(shown.get(r.phrase, r.phrase), r.videos, r.channels, r.own_uploads) for r in rows
+            if not is_generic(shown.get(r.phrase, r.phrase))]
     ctx.phrases = rows[:limit]
     ctx.phrase_examples = {r.phrase: list(ph_examples[r.phrase]) for r in rows[:limit * 2]}
     ctx.subniches = [r.phrase for r in rows if len(r.phrase.split()) >= 2][:6]
@@ -507,8 +516,13 @@ def build_context(session: Session, raw: str, *, scope: ResearchGroup | None = N
     # 10. What a live search would add (never run here).
     if ctx.phrases or ctx.query:
         action, units = LOOKUP_COSTS["search"]
-        multi = [r.phrase for r in ctx.phrases if len(r.phrase.split()) >= 2]
-        ctx.lookups.append(Lookup(action, units, multi[0] if multi else (ctx.query or ctx.phrases[0].phrase)))
+        if inp.kind in ("keyword", "title") and inp.text.strip():
+            # What the person typed is what they want searched, not a phrase other channels happen to share.
+            target = " ".join(inp.text.split())[:100]
+        else:
+            multi = [r.phrase for r in ctx.phrases if len(r.phrase.split()) >= 2]
+            target = multi[0] if multi else (ctx.query or ctx.phrases[0].phrase)
+        ctx.lookups.append(Lookup(action, units, target))
     if not ctx.found_anything:
         ctx.notes.append("Nothing stored matches these words yet. A saved search would find channels; "
                          "it uses YouTube quota and runs only when you start it.")

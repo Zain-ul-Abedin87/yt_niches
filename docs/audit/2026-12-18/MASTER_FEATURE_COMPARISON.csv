@@ -1,0 +1,44 @@
+id,capability,in_original_scope,utuberadar,nexlev,vidiq,our_feature,our_page,our_status,evidence_type,evidence_ids,policy_note
+U1,Niche library,yes,yes,partial (niche finder),no,Explore Niches,/niches,PASS,cloud browser,e2e Explore Niches; U3; U4,
+U2,Category navigation,yes,yes,n/a,n/a,Niche page + 4 sub-pages,/niches/{slug},PASS,cloud browser,GN-*; SC-C,
+U3,Niche search,yes,yes,"yes (semantic, unverified)",n/a,"Search box over names, seeds, sub-niches",/niches?q=,PASS,cloud browser,U3,
+U4,Category filters,yes,yes,yes,n/a,"Family, language, freshness",/niches,PASS,cloud browser,U4,freshness mocked only
+U5,Sorting,yes,yes,yes,yes,"Card, channel (7) and video (4) sorts",tables,PASS,cloud browser,VL-VIEWS; e2e,
+U6,Niche cards,yes,yes,n/a,n/a,"Cards with counts, status, dates",/niches,PARTIAL,cloud browser,e2e,monthly views = derived metric
+U7,Channel discovery table,yes,yes,yes,n/a,Raw YouTube values with dates,/niches/{slug}/channels,PASS,cloud browser,NC-*; F13,
+U8,Recently launched channels,yes,yes,yes,n/a,Creation-date filters and presets,"channels, /emerging",PASS,cloud browser,NC-16; e2e,
+U9,Breakout label,yes,yes,yes (outlier score),yes (outliers),none,-,POLICY RESTRICTED,n/a,-,derived metric; needs Google approval
+U10,Subscriber and view filters,yes,no,yes,n/a,Min/max subs and views,"channels, /emerging",PASS,cloud browser,NC-12..14,
+U11,Video count filters,yes,no,yes,n/a,Min/max videos,channels,PASS,cloud browser,NC-15,
+U12,First upload date,yes,yes,unknown,n/a,"Earliest stored, labelled",channels,PARTIAL,cloud browser,U12-U13,true first video needs quota
+U13,Top video,yes,yes,yes,n/a,Top stored video,channels,PARTIAL,cloud browser,U12-U13,stored videos only
+U14,Market overview,yes,yes,yes (with revenue),n/a,Labelled counts,/niches/{slug},PARTIAL,cloud browser,U14-U15,no monthly/median views
+U15,Competition assessment,yes,yes (editorial),n/a,yes (score),Written level from published rules,/niches/{slug},PASS,cloud browser,U14-U15,not a score by design
+U16,Evidence labels,yes,yes,no,no,8-label set,"overview, ideas, methodology",PARTIAL,cloud browser,U20; KW-4,not yet on Video Lab
+U17,"Research dates, freshness",yes,yes,n/a,n/a,Dates on every figure,niche pages,PASS,cloud browser,VL-W*; F14,
+U18,International channels,yes,no,yes (geography revenue),n/a,"Country filters, markets page",/keywords/markets,PASS,cloud browser,U18; DC-COUNTRY2; NC-10,
+U19,Multilingual,yes,no,unknown,n/a,"Language include/exclude, unknown",filters,PASS,cloud browser,NC-17; U4,
+U20,Methodology,yes,yes,no,no,Methodology page,/niches/methodology,PASS,cloud browser,U20,
+U21,Update frequency,yes,yes (weekly),n/a,n/a,"Per-niche schedule, manual run",/niches/{slug}/refresh,PARTIAL,cloud browser,F14,Task Scheduler not approved
+U22,Channel and video links,yes,yes,yes,yes,YouTube links on every row,tables,PASS,cloud browser,U12-U13; KW-3,
+U23,Editing templates,yes,yes (paid),no,yes (video tools),none,-,DEFERRED,n/a,-,Stage 3
+N1,Niche finder by topic,yes,n/a,yes,partial,Explore Niches + one-input research,"/niches, /research",PASS,cloud browser,OI-*; SC-A,own searches only
+N2,Emerging channels,yes,n/a,yes,no,Discover Channels,/emerging,PASS,cloud browser,DC-COUNTRY2,
+N3,"Similar channels, competitors",yes,n/a,yes,yes,Competitors,/competitors,PASS,cloud browser,CM-1; CM-2,
+N4,Video idea engine,yes,n/a,yes,yes,"Ideas, opportunities (rules)",/niches/{slug}/ideas,PASS,cloud browser,F11; CO-1,
+N5,Creative references,yes,n/a,yes (swipe file),no,"Creative, saved",/creative,PASS,cloud browser (load),PG-creative,
+N6,Own-channel analytics,yes,n/a,yes,yes,"Audience (OAuth, off)",/audience,PASS,mocked,pytest,
+N7,Faceless detection,yes,n/a,yes,no,none,-,POLICY RESTRICTED,n/a,-,no API field; classification not approved
+N8,Outlier and viral videos,yes,n/a,yes,yes,Lifetime-views sort only,Video Lab,POLICY RESTRICTED,n/a,-,derived metric
+N9,RPM and revenue,yes,n/a,yes,yes,none,-,POLICY RESTRICTED,n/a,-,unsupported estimate
+X1,Keyword search volume,no,no,no,yes,none,-,POLICY RESTRICTED,n/a,-,no permitted source
+X2,Title and thumbnail scores,no,no,no,yes,none,-,NOT IMPLEMENTED,n/a,-,no evidence base
+X3,View forecast,no,no,no,yes,none,-,POLICY RESTRICTED,n/a,-,unsupported prediction
+X4,Comment insights,no,no,yes,yes,none,-,NOT IMPLEMENTED,n/a,-,"permitted API, not built"
+X5,Transcripts,no,no,yes,yes,none,-,POLICY RESTRICTED,n/a,-,no downloading
+X6,Sponsorship detection,no,no,yes,yes,none,-,NOT IMPLEMENTED,n/a,-,
+X7,Thumbnail generation,no,no,yes,yes,none,-,DEFERRED,n/a,-,Stage 3
+X8,Voiceover and video generation,no,templates only,no,yes,none,-,DEFERRED,n/a,-,Stage 3
+X9,Publishing and metadata updates,no,no,no,yes,none,-,DEFERRED,n/a,-,out of scope
+X10,Shorts vs long split,no,no,yes,no,Length filter only,Video Lab,PARTIAL,cloud browser,VL-LEN,
+X11,AI assistant,yes (custom),no,yes (ask a video),yes (coach),"AI Research Assistant, rules + budgeted Claude API",/assistant,PARTIAL,cloud browser (rules) + mocked (API),AI-1,"Opus premium-only, off"

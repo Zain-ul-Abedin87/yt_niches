@@ -21,7 +21,7 @@ FIELDS = (
     "niche", "status", "created_after", "created_before", "uploaded_after", "method", "region", "label",
     "classification", "candidate", "subniche", "found_after", "found_before", "subs_min", "subs_max",
     "videos_min", "videos_max", "views_min", "views_max", "history", "hidden", "sort", "language",
-    "cat_found", "cat_created", "cat_small", "cat_active", "channel_language", "exclude_language",
+    "cat_found", "cat_created", "cat_small", "cat_active", "channel_language", "exclude_language", "country",
 )
 
 
