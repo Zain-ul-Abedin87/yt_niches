@@ -46,13 +46,28 @@ Matches are bands (`close` / `partial`), not scores. Report raw views and dates 
 - Copy a competitor's title. Reference it, then write your own angle.
 - Turn on embeddings, derived metrics or the AI provider. Those wait on approvals.
 
-## 5. Ideas
+## 5. Browse a niche category
+
+When the owner names a broad niche (Technology, History, Automotive...) rather than a link
+or phrase, use the niche category tools. All read stored rows only:
+
+1. `list_niches(group)` to find the slug and its research status.
+2. `explore_niche(slug, group)` for seeds, sub-niches and a few stored examples.
+3. `get_niche_channels` / `get_niche_videos` for the full tables (raw counts with dates).
+4. `get_niche_ideas` for observed vs generated keywords and openings against own uploads.
+5. `get_niche_refresh_plan` for how old the research is and what a refresh would cost.
+
+A niche that is "not researched" has no evidence yet: say so and show the refresh plan's
+quota estimate. Never run the searches yourself; the owner presses Run on the niche's
+refresh page. Generated keywords are patterns, not demand.
+
+## 6. Ideas
 
 For a video idea, use the 16-part blueprint in `references/blueprint.md`. Titles, hooks
 and thumbnail concepts are written only when the owner asks and Claude is enabled for
 them; otherwise leave them out and say why.
 
-## 6. Other tools
+## 7. Other tools
 
 See `references/tools.md` for the read tools worth chaining after `research_from_input`
 and the budget and model rules.

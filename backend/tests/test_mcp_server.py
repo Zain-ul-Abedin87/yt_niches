@@ -136,3 +136,72 @@ def test_real_stdio_connection(tmp_path):
     assert tools == set(TOOL_NAMES)
     assert _payload(chans)["items"] == []
     assert _payload(quota)["writes_enabled"] is False
+
+
+# ---------------------------------------------------------------- Milestone G: niche tools (MOCKED DATA)
+
+def test_niche_tools_read_stored_rows_and_never_run_a_search(session, client, fake):
+    from backend.tests.test_niche_radar import AR, ES, _researched_tech
+    cat, q = _researched_tech(session, client, fake)
+    session.commit()
+    calls = len(fake.calls)
+
+    ls = _payload(asyncio.run(_call("list_niches", {"group": "technology", "q": "robot"})))
+    assert [i["slug"] for i in ls["items"]] == [cat.slug]
+    assert ls["items"][0]["status"] == "researched" and ls["items"][0]["searches_run"] == 1
+    assert any("not YouTube search volume" in x for x in ls["limitations"])
+    assert ls["context"]["group"] == "technology"
+    allv = _payload(asyncio.run(_call("list_niches", {"limit": 500})))
+    assert allv["paging"]["limit"] <= 100 and allv["paging"]["total"] >= 21
+
+    ex = _payload(asyncio.run(_call("explore_niche", {"slug": cat.slug, "group": "technology"})))
+    assert ex["name"] == "Robot vacuums" and ex["seeds"] == ["robot vacuum review"]
+    assert {s["name"] for s in ex["sub_niches"]} == {"Mops", "Lidar"}
+    ids = {c["channel_id"] for c in ex["channel_examples"]}
+    assert ES in ids
+    hidden = [c for c in ex["channel_examples"] if c["channel_id"] == AR]
+    assert not hidden or (hidden[0]["subscribers"] is None and hidden[0]["subscribers_hidden"] is True)
+    assert {v["video_id"] for v in ex["video_examples"]} >= {"ESESESESES1"}
+
+    ch = _payload(asyncio.run(_call("get_niche_channels", {"slug": cat.slug, "group": "technology",
+                                                            "sort": "subs_desc"})))
+    assert ch["paging"]["total"] == 3 and ch["paging"]["page"] == 1
+    assert all("stats_collected_at" in r and "created_at" in r for r in ch["items"])
+    bad = asyncio.run(_call("get_niche_channels", {"slug": cat.slug, "sort": "score"}))
+    assert bad.is_error and "sort must be one of" in str(bad.content)
+
+    vids = _payload(asyncio.run(_call("get_niche_videos", {"slug": cat.slug, "group": "technology",
+                                                           "window": "all", "sort": "views"})))
+    assert [v["video_id"] for v in vids["items"]][0] == "ESESESESES1"
+    assert all("views_collected_at" in v for v in vids["items"])
+    assert asyncio.run(_call("get_niche_videos", {"slug": cat.slug, "window": "custom"})).is_error
+
+    ideas = _payload(asyncio.run(_call("get_niche_ideas", {"slug": cat.slug, "group": "technology"})))
+    assert ideas["niche"] == "Robot vacuums" and ideas["seeds_used"]
+    assert {k["evidence"] for k in ideas["keywords"]} <= {"observed", "generated"}
+    assert all(k["channels"] is None for k in ideas["keywords"] if k["evidence"] == "generated")
+
+    plan = _payload(asyncio.run(_call("get_niche_refresh_plan", {"slug": cat.slug, "group": "technology"})))
+    assert [s["query"] for s in plan["searches"]] == ["robot vacuum review"]
+    assert plan["searches"][0]["state"] == "recent" and plan["searches"][0]["last_run_results"] == 3
+    assert plan["quota_estimate"]["searches_to_run"] == 0 and plan["quota_estimate"]["fits_today"] is True
+    assert "robot mop" in plan["seeds_not_saved"]
+    assert plan["recent_runs"][0]["searches"] == ["robot vacuum review"]
+
+    missing = asyncio.run(_call("explore_niche", {"slug": "no-such-niche"}))
+    assert missing.is_error and "list_niches" in str(missing.content)
+    # every one of these read stored rows: the fake YouTube client saw no new call
+    assert len(fake.calls) == calls
+    for name in ("list_niches", "explore_niche", "get_niche_channels", "get_niche_videos", "get_niche_ideas",
+                 "get_niche_refresh_plan"):
+        assert name in TOOL_NAMES and name not in WRITE_TOOLS
+
+
+def test_niche_tools_keep_groups_separate(session, client, fake):
+    from backend.tests.test_niche_radar import _researched_tech
+    cat, q = _researched_tech(session, client, fake, group="technology")
+    session.commit()
+    ch = _payload(asyncio.run(_call("get_niche_channels", {"slug": cat.slug, "group": "firearms-survival"})))
+    assert ch["paging"]["total"] == 0 and ch["items"] == []
+    plan = _payload(asyncio.run(_call("get_niche_refresh_plan", {"slug": cat.slug, "group": "firearms-survival"})))
+    assert plan["searches"] == [] and plan["last_researched"] is None

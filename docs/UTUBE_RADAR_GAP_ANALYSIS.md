@@ -67,9 +67,9 @@ must build it. "Blocked" means policy keeps it off.
 | Keyword suggestions with evidence | No | /keywords suggestions, observed vs generated | Implemented (mocked) in Milestone F: /niches/{slug}/ideas merges suggestions across the niche's seeds, each labelled observed or generated |
 | Creative references | Template upsell | /creative | Implemented (mocked) in Milestone F: reference channels the niche's searches found, plus its most-viewed stored videos (lifetime views with their date) as titles and thumbnails to study |
 | Evidence labels | Verified/Estimate/Editorial/Pending | Per-item evidence on opportunities; no common label set | Gap → Milestone F (one label set) |
-| Scheduled refresh | "Updated weekly" | DiscoveryQuery.schedule daily/weekly + daily research command | Have; Milestone G adds per-category schedules, run history, no Task Scheduler |
+| Scheduled refresh | "Updated weekly" | DiscoveryQuery.schedule daily/weekly + daily research command | Implemented (mocked) in Milestone G: /niches/{slug}/refresh shows each search's state, a quota estimate, run history and one schedule for all of the niche's searches; no Task Scheduler entry |
 | Quota estimate before a run | Not shown | /quota and per-query search cost | Have; Milestone G shows it per category |
-| MCP tools for niches | No | 41 MCP tools incl. research_from_input | Gap → Milestone G (list/explore niches) |
+| MCP tools for niches | No | 41 MCP tools incl. research_from_input | Implemented (mocked) in Milestone G: list_niches, explore_niche, get_niche_channels, get_niche_videos, get_niche_ideas, get_niche_refresh_plan (read only) |
 | Editing templates and video creation | Yes (paid) | None | Stage 3 roadmap only |
 
 ## 4. Algorithms, libraries and licences
@@ -112,10 +112,10 @@ model downloads, no paid AI.
 | §9 sub-niches | Partially implemented (B: sub-niches with seeds and per-sub-niche status; no clusters stored) |
 | §11–§15 niche pages, tables, Video Lab, keywords, creative | §11–§13 implemented (mocked) in Milestone E: channel table (search, subscriber and creation-date ranges, language, sort, 50 per page, hidden vs not collected), niche Video Lab, feedback buttons return to the table; verified on his PC at 6bc5e30 (e2e 237/237). §14–§15 implemented (mocked) in Milestone F at /niches/{slug}/ideas: keywords, content openings compared with his uploads in the chosen group only, creative references; browser steps written, his PC run pending |
 | §16 evidence labels | Implemented for niche pages: every keyword, opening and figure on /niches/{slug}/ideas says whether it is observed, generated, compared with his uploads or a raw YouTube value with its date; market-size assessment stays unavailable (no permitted volume source) |
-| §17 refresh | Partially implemented; per-category schedules pending (G); Task Scheduler not activated |
+| §17 refresh | Implemented (mocked) in Milestone G: per-niche schedule, freshness, quota estimate before Run, run history, 30-day retention note; Task Scheduler not activated; his PC run pending |
 | §18 quota | Partially implemented |
 | §19 AI cost | Implemented earlier (unchanged) |
-| §21 MCP and skill | Pending (G) |
+| §21 MCP and skill | Implemented (mocked) in Milestone G: six read tools and the skill updated; no tool runs a search |
 | §22 policy items | Blocked items listed in section 5 |
 | §23 tests | Mocked and synthetic only so far; live validation needs the owner's quota approval |
 | §24 production | Future development (Stage 3) |

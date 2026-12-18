@@ -883,6 +883,61 @@ def check_niche_ideas(run, browser, db):
         ctx.close()
 
 
+def check_niche_refresh(run, browser, db):
+    """Stage 2 Milestone G: the niche's refresh page shows freshness, a quota estimate and the schedule form.
+    It never presses Run: the run would call YouTube. Changing the schedule is checked (no quota) and put back."""
+    banned = ("viral", "outlier", "search volume", "rpm", "revenue", "trending now")
+    for mode, width in WIDTHS.items():
+        ctx = browser.new_context(viewport={"width": width, "height": 900})
+        page = ctx.new_page()
+        log = run.watch(page)
+        try:
+            page.goto(run.base + "/niches/e2e-drones")
+            link = page.locator('a[href="/niches/e2e-drones/refresh"]')
+            if link.count() == 0:
+                run.record("Niche refresh", f"niche page links to its refresh page ({mode})", False, "no link")
+                ctx.close()
+                continue
+            with page.expect_navigation():
+                link.first.click()
+            page.wait_for_load_state("load")
+            probs = page_problems(page, log)
+            for sec in ("#refresh-freshness", "#refresh-estimate", "#refresh-searches", "#refresh-history",
+                        "#refresh-schedule-form"):
+                if page.locator(sec).count() != 1:
+                    probs.append(f"missing {sec}")
+            states = sum(page.locator(s).count() for s in ("#refresh-run-form", "#refresh-nothing",
+                                                            "#refresh-no-room"))
+            if states != 1:
+                probs.append(f"estimate shows {states} of run form / nothing to run / no room")
+            form = page.locator("#refresh-run-form")
+            if form.count() and form.locator('input[name="confirm"][required]').count() != 1:
+                probs.append("Run form has no required confirmation box")
+            text = page.inner_text("main").lower() if page.locator("main").count() else page.content().lower()
+            probs += [f"page shows {w}" for w in banned if w in text]
+            run.record("Niche refresh", f"refresh page shows freshness and quota estimate ({mode})", not probs,
+                       "; ".join(probs), run.shot(page, f"niche_refresh_{mode}"))
+            if mode != "desktop":
+                ctx.close()
+                continue
+            before = db_rows(db, "SELECT COALESCE(SUM(units), 0) FROM quota_usage")[0][0]
+            page.select_option('#refresh-schedule-form select[name="schedule"]', "weekly")
+            with page.expect_navigation():
+                page.locator('#refresh-schedule-form button').first.click()
+            page.wait_for_load_state("load")
+            msg = page.content()
+            after = db_rows(db, "SELECT COALESCE(SUM(units), 0) FROM quota_usage")[0][0]
+            ok = "Nothing ran and no quota was used" in msg and after == before
+            run.record("Niche refresh", "changing the schedule runs nothing and uses no quota", ok,
+                       "" if ok else f"quota {before}->{after}", run.shot(page, "niche_refresh_schedule"))
+            page.select_option('#refresh-schedule-form select[name="schedule"]', "manual")
+            with page.expect_navigation():
+                page.locator('#refresh-schedule-form button').first.click()
+        except Exception as exc:
+            run.record("Niche refresh", f"step ({mode})", False, str(exc).splitlines()[0])
+        ctx.close()
+
+
 def check_button_contrast(run, browser, nav):
     """Every visible primary button shows its text (and icon) against its own fill, in both themes."""
     for theme in ("light", "dark"):
@@ -1018,6 +1073,7 @@ def main() -> int:
                      ("explore niches", lambda: check_niche_radar(run, browser, db)),
                      ("niche tables", lambda: check_niche_tables(run, browser, db)),
                      ("niche ideas", lambda: check_niche_ideas(run, browser, db)),
+                     ("niche refresh", lambda: check_niche_refresh(run, browser, db)),
                      ("saving", lambda: check_saved_and_double_submit(run, browser, db)),
                      ("tester mode", lambda: check_tester_mode(run, browser, db, out))]
             for name, step in steps:

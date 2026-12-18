@@ -1,0 +1,50 @@
+{% extends "base.html" %}{% from "_ui.html" import icon, badge, page_head, panel_head, empty %}{% from "_macros.html" import n, dt %}
+{% block title %}Keep up to date · {{ c.name }}{% endblock %}{% block body %}
+{% call page_head("Keep up to date: " ~ c.name, "How fresh this niche's research is, what one refresh would cost in YouTube quota, and what ran before. Opening this page calls nothing.", ("/niches/" ~ c.slug, c.name)) %}{% endcall %}
+{% if grp %}<p class="msg">Saved searches of the group <strong>{{ grp.name }}</strong> only.</p>{% endif %}
+{% for note in p.notes %}<p class="msg">{{ icon('note') }}<span>{{ note }}</span></p>{% endfor %}
+
+<section class="panel" id="refresh-freshness">{{ panel_head("Freshness", icon_name="list") }}
+<div class="panel-b"><dl class="kv">
+<dt>Last run of any search</dt><dd>{% if p.last_researched %}{{ dt(p.last_researched) }} UTC ({{ p.age_days(now) }} day{{ "s" if p.age_days(now) != 1 }} ago){% else %}never{% endif %}</dd>
+<dt>Saved searches</dt><dd>{{ p.searches|length }} ({{ p.to_run|length }} can run now)</dd>
+<dt>Seeds not saved yet</dt><dd>{% if p.unsaved_seeds %}{% for s in p.unsaved_seeds %}<span dir="auto">"{{ s }}"</span>{{ ", " if not loop.last }}{% endfor %} · <a href="/niches/{{ c.slug }}#niche-seeds">save them on the niche page</a>{% else %}none{% endif %}</dd>
+</dl></div></section>
+
+<section class="panel" id="refresh-estimate">{{ panel_head("Quota for one refresh", icon_name="alert") }}
+<div class="panel-b"><p class="muted small">Worked out from the unit costs this app is set to use. It is an upper bound: channels and videos already stored are not fetched again, so a run usually costs less. Today means the YouTube quota day (Pacific time).</p>
+<dl class="kv" id="refresh-estimate-figures">
+<dt>Searches to run</dt><dd>{{ p.estimate.search_calls }}</dd>
+<dt>Search quota</dt><dd><span class="refresh-search-units">{{ n(p.estimate.search_units) }}</span> unit{{ "s" if p.estimate.search_units != 1 }} · {{ n(p.estimate.search_left) }} of {{ n(p.estimate.search_budget) }} left today</dd>
+<dt>Other quota, at most</dt><dd><span class="refresh-default-units">{{ n(p.estimate.default_units_max) }}</span> unit{{ "s" if p.estimate.default_units_max != 1 }} for channel and video details · {{ n(p.estimate.default_left) }} of {{ n(p.estimate.default_budget) }} left today</dd>
+</dl>
+{% if not p.to_run %}<p class="msg" id="refresh-nothing">{{ icon('note') }}<span>Nothing to run now. Every saved search ran in the last 20 hours or is turned off.</span></p>
+{% elif not p.estimate.fits %}<p class="msg warn" id="refresh-no-room">{{ icon('alert') }}<span>Not enough quota left today for this refresh. Try again after the quota day resets.</span></p>
+{% else %}<form method="post" action="/ui/niches/{{ c.slug }}/run" class="stack" id="refresh-run-form">
+<label class="check"><input type="checkbox" name="confirm" value="1" required> I agree to use up to {{ n(p.estimate.search_units) }} search unit{{ "s" if p.estimate.search_units != 1 }} and {{ n(p.estimate.default_units_max) }} other unit{{ "s" if p.estimate.default_units_max != 1 }} of my YouTube quota</label>
+<button class="primary">{{ icon('search') }} Run {{ p.to_run|length }} search{{ "es" if p.to_run|length != 1 }} now</button></form>{% endif %}
+</div></section>
+
+<section class="panel" id="refresh-searches">{{ panel_head("Saved searches", count=p.searches|length, icon_name="search") }}
+{% if p.searches %}<div class="tbl"><table class="stack"><tr class="head"><th>Search</th><th>State</th><th>Schedule</th><th>Last run</th><th>Next due</th><th>Last results</th></tr>
+{% for s in p.searches %}<tr class="refresh-search" data-state="{{ s.state }}">
+<td data-label="Search"><a dir="auto" href="/keywords/{{ s.query.id }}">{{ s.query.query_text }}</a></td>
+<td data-label="State">{{ badge(s.state_text, "ok" if s.state == "recent" else ("warn" if s.state in ("due", "never") else ("muted" if s.state == "off" else ""))) }}</td>
+<td data-label="Schedule">{{ schedule_text.get(s.query.schedule, s.query.schedule) }}</td>
+<td data-label="Last run">{{ dt(s.last_run_at) }}</td>
+<td data-label="Next due">{{ dt(s.next_due_at) if s.query.schedule != "manual" else "when you press Run" }}</td>
+<td data-label="Last results">{{ s.last_results if s.last_run_at else "—" }}</td></tr>{% endfor %}</table></div>
+<form method="post" action="/ui/niches/{{ c.slug }}/schedule" class="row" id="refresh-schedule-form">
+<label>Schedule for all of this niche's searches <select name="schedule">{% for sc in schedules %}<option value="{{ sc }}">{{ schedule_text[sc] }}</option>{% endfor %}</select></label>
+<button>Save schedule</button></form>
+<p class="muted small">Changing the schedule runs nothing and uses no quota. Daily and weekly searches only run when the daily research job runs; this page never creates a Windows scheduled task.</p>
+{% else %}{{ empty("No saved searches.", "Save a seed on the niche page. Saving runs nothing.") }}{% endif %}
+</section>
+
+<section class="panel" id="refresh-history">{{ panel_head("Run history", count=p.history|length, icon_name="list") }}
+{% if p.history %}<ul class="rows">{% for r in p.history %}<li class="refresh-run"><div class="grow">
+<span class="title">{{ dt(r.started_at) }} UTC</span> {{ badge(r.status, "ok" if r.status == "succeeded" else ("warn" if r.status in ("partial", "running") else "")) }}
+<span class="sub">{% for t in r.searches %}<span dir="auto">"{{ t }}"</span>{{ ", " if not loop.last }}{% endfor %} · {{ r.results }} result{{ "s" if r.results != 1 }} for all searches in that run · {{ r.new_channels }} channel{{ "s" if r.new_channels != 1 }} seen for the first time{% if r.errors %} · error: {{ r.errors }}{% endif %}</span></div></li>{% endfor %}</ul>
+{% else %}<p class="muted">No run of this niche's searches is on record.</p>{% endif %}
+</section>
+{% endblock %}

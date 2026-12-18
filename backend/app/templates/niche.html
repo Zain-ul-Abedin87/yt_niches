@@ -15,7 +15,7 @@
 <section class="panel" id="niche-facts">{{ panel_head("What is stored", icon_name="list") }}
 <div class="panel-b"><dl class="kv">
 <dt>Last researched</dt><dd>{{ k.last_researched.strftime("%Y-%m-%d %H:%M") ~ " UTC" if k.last_researched else "never" }}</dd>
-<dt>Saved searches</dt><dd>{% if k.n_queries %}{{ k.n_queries }} ({{ k.n_queries_run }} run) · <a href="/keywords">open Keyword Research to run them</a>{% else %}none{% endif %}</dd>
+<dt>Saved searches</dt><dd>{% if k.n_queries %}{{ k.n_queries }} ({{ k.n_queries_run }} run) · <a href="/niches/{{ c.slug }}/refresh">see the quota and run them</a>{% else %}none{% endif %}</dd>
 <dt>Channels found</dt><dd>{% if k.status == "researched" %}{{ n(k.n_channels) }} stored (your channels, ignored and "not relevant" ones left out){% else %}none yet{% endif %}</dd>
 <dt>Languages</dt><dd>{% if k.languages %}{% for lang, cnt in k.languages %}{{ lang }} ({{ cnt }}){{ ", " if not loop.last }}{% endfor %} <span class="muted">from each channel's own YouTube language setting</span>{% else %}none stored{% endif %}</dd>
 <dt>Method</dt><dd>A search belongs here when its niche is "{{ c.name }}" or its words match one of the seeds below. Counts are stored rows, nothing estimated.</dd>
@@ -33,8 +33,10 @@
 <a class="btn" href="/niches/{{ c.slug }}/videos?window=30d">Open Video Lab for {{ c.name }}</a>
 <a class="btn" href="/niches/{{ c.slug }}/channels">All channels as a table</a>
 <a class="btn" href="/niches/{{ c.slug }}/ideas">Keywords and ideas for {{ c.name }}</a>
+<a class="btn" href="/niches/{{ c.slug }}/refresh">Keep {{ c.name }} up to date</a>
 <a class="btn" href="/emerging?niche={{ c.name|urlencode }}">Discover channels in this niche</a></p>
-{% else %}{{ empty("Nothing stored for this niche yet.", "Save one of the searches below. Saving uses no quota; running a search on Keyword Research costs 100 units per page.") }}{% endif %}
+{% else %}{{ empty("Nothing stored for this niche yet.", "Save one of the searches below. Saving uses no quota; running a search on Keyword Research costs 100 units per page.") }}
+<p class="row"><a class="btn" href="/niches/{{ c.slug }}/refresh">Keep {{ c.name }} up to date</a></p>{% endif %}
 
 <section class="panel" id="niche-seeds">{{ panel_head("Start research", icon_name="search") }}
 <div class="panel-b"><p class="muted">Seeds are suggested search phrases, not evidence. Saving a search fetches nothing; you run it yourself on Keyword Research, where the quota cost is shown first.</p>

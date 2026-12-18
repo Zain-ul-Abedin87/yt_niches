@@ -1107,3 +1107,206 @@ def research_from_input(text: str, group: str | None = None) -> dict:
 
 
 TOOL_NAMES = TOOL_NAMES + ("research_from_input",)
+
+
+# ---- Milestone G: Explore Niches categories (read only; reuse the web pages' services) -------------------
+NICHE_LIMITS = (
+    "Niche categories and their seeds are the owner's (or suggested defaults); a seed is a search phrase, "
+    "not evidence of demand.",
+    "Counts are stored rows found by the owner's saved searches: not YouTube search volume, keyword "
+    "difficulty, RPM, revenue or a trend.",
+)
+
+
+def _niche(s, slug: str):
+    from .services import niche_radar as NR
+    cat = NR.get_category(s, slug)
+    if cat is None:
+        raise ToolError(f"No niche category '{slug}'. Call list_niches for the slugs.")
+    return cat
+
+
+def _niche_card(k) -> dict:
+    c = k.category
+    return {"slug": c.slug, "name": c.name, "description": c.description, "enabled": c.enabled,
+            "custom": c.custom, "status": k.status, "status_text": k.status_text,
+            "saved_searches": k.n_queries, "searches_run": k.n_queries_run,
+            "last_researched": _iso(k.last_researched), "channels_stored": k.n_channels,
+            "sub_niches": [{"name": sn.name, "status": k.sub_status.get(sn.name)} for sn in c.sub_niches]}
+
+
+@tool
+def list_niches(group: str | None = "all", q: str = "", status: str = "", include_disabled: bool = False,
+                limit: int = DEFAULT_PAGE, offset: int = 0) -> dict:
+    """The Explore Niches categories with their research status (not researched / saved, not run / researched),
+    saved-search counts, last run and sub-niches. group: a research group slug, or 'all'. q filters by name,
+    description, sub-niche or seed; status by status key. Stored rows only, no YouTube call."""
+    from .services import niche_radar as NR
+    lim, off = _page(limit, offset)
+    with session_scope() as s:
+        grp = _scope(s, group)
+        cards = NR.explore(s, grp, q=q or "", status=status or "", show_disabled=bool(include_disabled))
+        items = [_niche_card(k) for k in cards[off:off + lim]]
+        return _envelope(grp, items, len(cards), lim, off, ["niche categories", "discovery_queries", "discovery_hits"],
+                         NICHE_LIMITS)
+
+
+@tool
+def explore_niche(slug: str, group: str | None = "all") -> dict:
+    """One niche category (slug from list_niches): description, seeds per sub-niche, research status, a few
+    stored channel and video examples with their raw values and dates, and the languages channels report.
+    Stored rows only, no YouTube call. Owned channels and channels the owner hid are left out."""
+    from .services import niche_radar as NR
+    with session_scope() as s:
+        grp = _scope(s, group)
+        cat = _niche(s, slug)
+        k = NR.build_card(s, cat, grp)
+        out = _niche_card(k)
+        out.update({
+            "context": _context(grp),
+            "seeds": list(cat.seeds),
+            "sub_niches": [{"name": sn.name, "seeds": list(sn.seeds), "status": k.sub_status.get(sn.name)}
+                           for sn in cat.sub_niches],
+            "channel_examples": [{"title": ch.title, "channel_id": ch.youtube_channel_id,
+                                  "subscribers": None if ch.subscribers_hidden else ch.subscribers,
+                                  "subscribers_hidden": ch.subscribers_hidden, "videos": ch.videos,
+                                  "created_at": _iso(ch.created_at), "language": ch.language,
+                                  "country": ch.country, "stats_collected_at": _iso(ch.stats_date)}
+                                 for ch in k.channels],
+            "video_examples": [{"video_id": v.youtube_video_id, "title": v.title, "channel": v.channel_title,
+                                "published_at": _iso(v.published_at), "seen_in_search_at": _iso(v.observed_at)}
+                               for v in k.videos],
+            "languages": [{"language": lang, "channels": n} for lang, n in k.languages],
+            "limitations": list(BASE_LIMITATIONS) + list(NICHE_LIMITS),
+        })
+        return out
+
+
+@tool
+def get_niche_channels(slug: str, group: str | None = "all", sub_niche: str = "", q: str = "",
+                       min_subscribers: int | None = None, max_subscribers: int | None = None,
+                       language: str = "", sort: str = "found", page: int = 1) -> dict:
+    """Channels this niche's saved searches found, as on the niche's channel table (50 a page): raw subscriber,
+    view and video counts with the date they were collected, first found, stored upload dates and language.
+    sort: found, subs_desc, subs_asc, created_desc, created_asc, upload_desc or name. No ranking or score;
+    owned and hidden channels are left out."""
+    from .services import niche_tables as NT
+    if sort not in NT.CHANNEL_SORTS:
+        raise ToolError(f"sort must be one of: {', '.join(NT.CHANNEL_SORTS)}")
+    with session_scope() as s:
+        grp = _scope(s, group)
+        cat = _niche(s, slug)
+        t = NT.niche_channels(s, cat, grp, q=q or "", sub_niche=sub_niche or "",
+                              min_subs="" if min_subscribers is None else str(min_subscribers),
+                              max_subs="" if max_subscribers is None else str(max_subscribers),
+                              language=language or "", sort=sort, page=max(1, int(page or 1)))
+        if t.errors:
+            raise ToolError("; ".join(t.errors))
+        items = [{"title": r.channel.title, "channel_id": r.channel.youtube_channel_id,
+                  "subscribers": None if r.subscribers_hidden else r.subscribers,
+                  "subscribers_hidden": r.subscribers_hidden, "views": r.views, "videos": r.videos,
+                  "stats_collected_at": _iso(r.stats_date), "first_found": _iso(r.first_found),
+                  "created_at": _iso(r.channel.channel_created_at),
+                  "earliest_stored_upload": _iso(r.earliest_upload), "latest_stored_upload": _iso(r.latest_upload),
+                  "language": r.language, "groups": r.labels} for r in t.rows]
+        off = (t.page - 1) * NT.PER_PAGE
+        out = _envelope(grp, items, t.total, NT.PER_PAGE, off, ["discovery_hits", "channels", "channel_snapshots"],
+                        NICHE_LIMITS + ("Use page=N for more; this table pages by 50.",))
+        out["paging"]["page"], out["paging"]["pages"] = t.page, t.pages
+        return out
+
+
+@tool
+def get_niche_videos(slug: str, group: str | None = "all", window: str = "7d", sort: str = "newest",
+                     sub_niche: str = "", language: str = "", limit: int = 50) -> dict:
+    """Videos this niche's saved searches found, as in the niche Video Lab: title, channel, publish date, when
+    the search first found it, and lifetime views as YouTube reported them on the date shown (null when not
+    collected). window: 24h, 7d, 14d, 30d or all (by publish date). sort: newest, views, longest or shortest.
+    'views' sorts by a raw lifetime value: it is not a viral, outlier or trend label."""
+    from .services import niche_tables as NT
+    if window not in NT.VIDEO_WINDOWS or window == "custom":
+        raise ToolError("window must be one of: 24h, 7d, 14d, 30d, all")
+    if sort not in NT.VIDEO_SORTS:
+        raise ToolError(f"sort must be one of: {', '.join(NT.VIDEO_SORTS)}")
+    lim = max(1, min(int(limit or 50), MAX_PAGE))
+    with session_scope() as s:
+        grp = _scope(s, group)
+        cat = _niche(s, slug)
+        try:
+            rows = NT.niche_videos(s, cat, grp, window=window, sort=sort, sub_niche=sub_niche or "",
+                                   language=language or "")
+        except ValueError as exc:
+            raise ToolError(str(exc)) from exc
+        items = [{"video_id": r.youtube_video_id, "title": r.title, "channel": r.channel.title,
+                  "channel_id": r.channel.youtube_channel_id, "published_at": _iso(r.published_at),
+                  "first_found": _iso(r.found_at), "views": r.views, "views_collected_at": _iso(r.stats_date),
+                  "duration_seconds": r.duration, "language": r.language} for r in rows[:lim]]
+        return _envelope(grp, items, len(rows), lim, 0, ["discovery_hits", "videos", "video_snapshots"], NICHE_LIMITS)
+
+
+@tool
+def get_niche_ideas(slug: str, group: str | None = "all") -> dict:
+    """Keyword suggestions and content openings for one niche, as on its Keywords and ideas page. Keywords are
+    'observed' (seen in stored titles or tags, with how many channels and videos) or 'generated' (a pattern from
+    a seed, no evidence of demand). Openings compare each seed with the owner's own uploads in ONE group (pass a
+    group slug; with 'all' nothing is compared): a word match only, never proof a topic is open or trending.
+    No search volume, difficulty, CPC or RPM exists here."""
+    from .services import niche_ideas as NI
+    with session_scope() as s:
+        grp = _scope(s, group)
+        cat = _niche(s, slug)
+        i = NI.niche_ideas(s, cat, grp)
+        kw = lambda k: {"phrase": k.s.phrase, "evidence": "observed" if k.s.observed else "generated",  # noqa: E731
+                        "basis": k.s.basis, "channels": k.s.channels if k.s.observed else None,
+                        "videos": k.s.videos if k.s.observed else None, "from_seeds": k.seeds}
+        return {
+            "context": _context(grp), "niche": cat.name, "seeds_used": i.seeds_used,
+            "keywords": [kw(k) for k in i.observed + i.generated],
+            "keywords_marked_not_relevant": i.hidden_keywords,
+            "openings": [{"seed": o.seed, "sub_niche": o.sub_niche or None, "status": o.status,
+                          "status_text": NI.OPPORTUNITY_TEXT[o.status], "reason": o.reason,
+                          "niche_videos": o.niche_videos if o.run else None,
+                          "niche_channels": o.niche_channels if o.run else None,
+                          "own_uploads": [v.youtube_video_id for v in o.own_uploads],
+                          "similar_own_uploads": [{"video_id": v.youtube_video_id, "match": b}
+                                                  for v, b in o.similar_uploads]} for o in i.opportunities],
+            "reference_channels": [{"title": c.title, "channel_id": c.youtube_channel_id,
+                                    "classification": c.classification} for c in i.references],
+            "notes": i.notes,
+            "limitations": list(BASE_LIMITATIONS) + list(NICHE_LIMITS),
+        }
+
+
+@tool
+def get_niche_refresh_plan(slug: str, group: str | None = "all") -> dict:
+    """How fresh one niche's research is and what one refresh would cost: each saved search with its state
+    (never run, can run now, due by schedule, ran in the last 20 hours, turned off), schedule, last run, next due
+    and results of its last run; an upper-bound quota estimate against what is left today; seeds not saved yet;
+    and recent runs. Reads only. This tool never runs a search: the owner runs it from the app's niche page."""
+    from .services import niche_refresh as NF
+    with session_scope() as s:
+        grp = _scope(s, group)
+        cat = _niche(s, slug)
+        p = NF.refresh_plan(s, cat, grp, get_settings())
+        e = p.estimate
+        return {
+            "context": _context(grp), "niche": cat.name, "last_researched": _iso(p.last_researched),
+            "searches": [{"id": x.query.id, "query": x.query.query_text, "state": x.state, "state_text": x.state_text,
+                          "schedule": x.query.schedule, "last_run_at": _iso(x.last_run_at),
+                          "next_due_at": _iso(x.next_due_at), "last_run_results": x.last_results if x.last_run_at else None}
+                         for x in p.searches],
+            "quota_estimate": {"searches_to_run": e.search_calls, "search_units": e.search_units,
+                               "search_units_left_today": e.search_left, "other_units_at_most": e.default_units_max,
+                               "other_units_left_today": e.default_left, "fits_today": e.fits,
+                               "basis": "Upper bound from the app's configured unit costs; already stored channels "
+                                        "and videos are not fetched again, so a run usually costs less."},
+            "seeds_not_saved": p.unsaved_seeds,
+            "recent_runs": [{"started_at": _iso(r.started_at), "status": r.status, "searches": r.searches,
+                             "results_in_that_run": r.results, "channels_first_seen": r.new_channels,
+                             "error": r.errors} for r in p.history],
+            "notes": p.notes,
+        }
+
+
+TOOL_NAMES = TOOL_NAMES + ("list_niches", "explore_niche", "get_niche_channels", "get_niche_videos",
+                           "get_niche_ideas", "get_niche_refresh_plan")

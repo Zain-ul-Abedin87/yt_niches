@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import html
 import re
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import quote, urlencode
 
@@ -1769,6 +1769,55 @@ def niche_ideas_page(request: Request, slug: str, session: Session = Depends(get
     ideas = NI.niche_ideas(session, cat, grp)
     return _page(request, "niche_ideas.html", {
         "c": cat, "i": ideas, "grp": grp, "evidence": NI.EVIDENCE_TEXT, "opp_text": NI.OPPORTUNITY_TEXT}, session)
+
+
+@router.get("/niches/{slug}/refresh", response_class=HTMLResponse)
+def niche_refresh_page(request: Request, slug: str, session: Session = Depends(get_session)):
+    """Milestone G: how fresh one niche's research is, what a refresh would cost, and its run history."""
+    from .services import niche_refresh as NF
+    cat = NR.get_category(session, slug)
+    if cat is None:
+        return _back("/niches", "That category doesn't exist (it may have been deleted).")
+    grp = _scope(request, session)
+    plan = NF.refresh_plan(session, cat, grp, get_settings())
+    return _page(request, "niche_refresh.html", {
+        "c": cat, "p": plan, "grp": grp, "schedules": NF.SCHEDULES, "schedule_text": NF.SCHEDULE_TEXT,
+        "now": datetime.now(timezone.utc)}, session)
+
+
+@router.post("/ui/niches/{slug}/schedule")
+def ui_niche_schedule(request: Request, slug: str, schedule: str = Form(...), session: Session = Depends(get_session)):
+    from .services import niche_refresh as NF
+    back = f"/niches/{slug}/refresh"
+    cat = NR.get_category(session, slug)
+    if cat is None:
+        return _back("/niches", "That category no longer exists.")
+    try:
+        n = NF.set_schedule(session, cat, _scope(request, session), schedule)
+    except ValueError as exc:
+        return _back(back, str(exc))
+    return _back(back, f"Schedule set to {NF.SCHEDULE_TEXT[schedule].lower()} on {n} saved search"
+                       f"{'' if n == 1 else 'es'}. Nothing ran and no quota was used.")
+
+
+@router.post("/ui/niches/{slug}/run")
+def ui_niche_run(request: Request, slug: str, confirm: str = Form(""), session: Session = Depends(get_session)):
+    """Run this niche's runnable saved searches once, only after the owner ticks the quota confirmation."""
+    from .services import niche_refresh as NF
+    back = f"/niches/{slug}/refresh"
+    cat = NR.get_category(session, slug)
+    if cat is None:
+        return _back("/niches", "That category no longer exists.")
+    plan = NF.refresh_plan(session, cat, _scope(request, session), get_settings())
+    ids = NF.runnable_ids(plan)
+    if not ids:
+        return _back(back, "Nothing to run: every saved search of this niche ran in the last 20 hours or is "
+                           "turned off. No quota was used.")
+    if not plan.estimate.fits:
+        return _back(back, "Not run: the estimate is more than the quota left today. No quota was used.")
+    if not confirm:
+        return _back(back, "Not run: tick the box that confirms the quota estimate first. No quota was used.")
+    return _run_queries(session, ids, back)
 
 
 @router.post("/ui/niches/save")
