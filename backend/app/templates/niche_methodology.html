@@ -1,0 +1,38 @@
+{% extends "base.html" %}{% from "_ui.html" import badge, page_head, panel_head %}
+{% block title %}How Explore Niches works{% endblock %}{% block body %}
+{% call page_head("How Explore Niches works", "Sources, rules and limits behind every niche page.", ("/niches", "Explore Niches")) %}{% endcall %}
+
+<section class="panel" id="method-sources">{{ panel_head("Where the data comes from") }}
+<div class="panel-b"><ul>
+<li>Only the YouTube Data API v3, called when you run a saved search yourself (or when the daily job you set up runs). Opening a niche page never calls YouTube.</li>
+<li>search.list returns videos and their channels; channels.list and videos.list add their public statistics. The newest stored statistics are shown with their date.</li>
+<li>Stored search results are kept 30 days, as the YouTube API policies require; older research can be partly gone.</li>
+<li>Your own channels, channels you ignore and channels you marked "not relevant" are always left out. Research groups stay apart unless you choose otherwise.</li>
+</ul></div></section>
+
+<section class="panel" id="method-mapping">{{ panel_head("Which searches belong to a niche") }}
+<div class="panel-b"><ul>
+<li>A saved search belongs to a category when it is linked to the category's niche (same name) or its words are one of the category's seeds.</li>
+<li>Inside a category, a search belongs to a sub-niche when its words are one of that sub-niche's seeds (exact), or contain every meaningful word of a seed or of the sub-niche's name (related). A linked search that matches no sub-niche stays "linked to the niche".</li>
+<li>Category names, descriptions, seeds and families are editorial starting points, not research. Families: {% for fam, names in families.items() %}<strong>{{ fam }}</strong> ({{ names|join(", ") }}){{ "; " if not loop.last }}{% endfor %}; anything else starts in "{{ own_family }}". You can change a category's family.</li>
+</ul></div></section>
+
+<section class="panel" id="method-labels">{{ panel_head("Evidence labels") }}
+<div class="panel-b"><ul class="rows">{% for key, (text, meaning, tone) in labels.items() %}<li><div class="grow">{{ badge(text, tone) }} <span class="sub">{{ meaning }}</span></div></li>{% endfor %}</ul></div></section>
+
+<section class="panel" id="method-freshness">{{ panel_head("Freshness and updates") }}
+<div class="panel-b"><ul>
+<li>A niche is "stale" when its newest run is more than {{ stale_days }} days old.</li>
+<li>Schedules: {% for k, t in schedule_text.items() %}{{ t }}{{ ", " if not loop.last }}{% endfor %}. Daily and weekly searches run only when the daily job runs; this app does not register a Windows Task Scheduler entry by itself. Until you approve and register it, every run is started by you.</li>
+<li>Each run shows an upper-bound quota estimate first and needs a ticked confirmation.</li>
+</ul></div></section>
+
+<section class="panel" id="competition">{{ panel_head("Competition assessment rules") }}
+<div class="panel-b"><p>The assessment is one of: {% for k, t in levels.items() %}"{{ t }}"{{ ", " if not loop.last }}{% endfor %}.</p>
+<ol>{% for r in rules %}<li>{{ r }}</li>{% endfor %}</ol>
+<p>Market overview subscriber ranges: {% for name, lo, hi in bands %}{{ name }}{{ ", " if not loop.last }}{% endfor %}. They are counts of stored channels, not a YouTube figure.</p></div></section>
+
+<section class="panel" id="method-unavailable">{{ panel_head("Never shown, and why") }}
+<div class="panel-b"><ul class="rows">{% for name, why in unavailable %}<li><div class="grow"><strong>{{ name }}</strong><span class="sub">{{ why }}</span></div></li>{% endfor %}
+<li><div class="grow"><strong>Viral or trending claims</strong><span class="sub">The app never says a topic is trending or a video will go viral.</span></div></li></ul></div></section>
+{% endblock %}

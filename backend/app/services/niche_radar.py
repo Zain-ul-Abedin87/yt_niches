@@ -22,7 +22,7 @@ import json
 import re
 import unicodedata
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timezone
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -47,9 +47,41 @@ STATUS_TEXT = {
     STATUS_SAVED: "Searches saved, not run yet",
     STATUS_RESEARCHED: "Researched",
 }
+STALE_DAYS = 30
+FRESH_OK, FRESH_STALE, FRESH_NEVER = "fresh", "stale", "never"
+FRESH_TEXT = {FRESH_OK: "Up to date (run in the last 30 days)",
+              FRESH_STALE: "Stale: last run more than 30 days ago",
+              FRESH_NEVER: "Never run"}
 SORTS = {"order": "Your order", "az": "A to Z", "za": "Z to A", "recent": "Last researched first"}
 STATUS_FILTERS = {"": "Any status", STATUS_RESEARCHED: "Researched", STATUS_SAVED: "Saved, not run",
                   STATUS_NOT_RESEARCHED: "Not researched yet"}
+
+
+# Category families (U2 category filtering). An editorial grouping that you can change per category; it is
+# not a YouTube category and not derived from any data. Categories that are not in this map (your own)
+# start in OWN_FAMILY until you pick another family.
+FAMILIES = {
+    "Tech and science": ["Technology", "AI", "Science", "Engineering", "Education"],
+    "Money and business": ["Finance", "Business", "Luxury"],
+    "Stories and documentary": ["History", "Documentary", "True crime", "Celebrity", "Geography"],
+    "Health and lifestyle": ["Health", "Fitness", "Lifestyle", "Travel", "Nature and plants"],
+    "Entertainment": ["Entertainment", "Gaming", "Sports"],
+    "Vehicles and outdoors": ["Automotive", "Firearms and survival"],
+}
+OWN_FAMILY = "Your own categories"
+_FAMILY_BY_NAME = {name.lower(): fam for fam, names in FAMILIES.items() for name in names}
+
+
+def default_family(name: str) -> str:
+    return _FAMILY_BY_NAME.get((name or "").strip().lower(), OWN_FAMILY)
+
+
+def family_names(cats: list["Category"] | None = None) -> list[str]:
+    out = list(FAMILIES) + [OWN_FAMILY]
+    for c in cats or []:
+        if c.family and c.family not in out:
+            out.append(c.family)
+    return out
 
 
 class NicheRadarError(ValueError):
@@ -146,6 +178,7 @@ class Category:
     custom: bool = False
     seeds: list[str] = field(default_factory=list)
     sub_niches: list[SubNiche] = field(default_factory=list)
+    family: str = ""
 
     def all_seeds(self) -> list[str]:
         out, seen = [], set()
@@ -158,7 +191,8 @@ class Category:
     def to_dict(self) -> dict:
         return {"slug": self.slug, "name": self.name, "description": self.description, "enabled": self.enabled,
                 "custom": self.custom, "seeds": list(self.seeds),
-                "sub_niches": [{"name": s.name, "seeds": list(s.seeds)} for s in self.sub_niches]}
+                "sub_niches": [{"name": s.name, "seeds": list(s.seeds)} for s in self.sub_niches],
+                "family": self.family}
 
 
 def _norm(text: str) -> str:
@@ -201,7 +235,8 @@ def _from_dict(d: dict, *, custom_default: bool) -> Category | None:
     return Category(slug=_clean_text(d.get("slug"), 64) or slugify(name), name=name,
                     description=_clean_text(d.get("description"), MAX_DESCRIPTION),
                     enabled=bool(d.get("enabled", True)), custom=bool(d.get("custom", custom_default)),
-                    seeds=_clean_seeds(d.get("seeds")), sub_niches=subs[:MAX_SUB_NICHES])
+                    seeds=_clean_seeds(d.get("seeds")), sub_niches=subs[:MAX_SUB_NICHES],
+                    family=_clean_text(d.get("family"), MAX_NAME) or default_family(name))
 
 
 def default_categories() -> list[Category]:
@@ -254,8 +289,12 @@ def format_sub_niches(cat: Category) -> str:
     return "\n".join(f"{s.name}: {', '.join(s.seeds)}" for s in cat.sub_niches)
 
 
+# Page names under /niches/ that a category slug must never take.
+RESERVED_SLUGS = {"methodology"}
+
+
 def save_category(session: Session, *, name: str, description: str = "", seeds: str = "",
-                  sub_niches: str = "", slug: str | None = None) -> Category:
+                  sub_niches: str = "", slug: str | None = None, family: str | None = None) -> Category:
     """Add a custom category (slug None) or edit one. Names are unique, ignoring case."""
     name = _clean_text(name, MAX_NAME)
     if not name:
@@ -274,15 +313,18 @@ def save_category(session: Session, *, name: str, description: str = "", seeds: 
             raise NicheRadarError("That category no longer exists.")
         cat.name, cat.description, cat.seeds, cat.sub_niches = name, _clean_text(description, MAX_DESCRIPTION), \
             seed_list, subs
+        if family is not None:
+            cat.family = _clean_text(family, MAX_NAME) or default_family(name)
     else:
         if len(cats) >= MAX_CATEGORIES:
             raise NicheRadarError(f"You already have {MAX_CATEGORIES} categories. Delete one first.")
-        new_slug, taken, n = slugify(name), {c.slug for c in cats}, 2
+        new_slug, taken, n = slugify(name), {c.slug for c in cats} | RESERVED_SLUGS, 2
         candidate = new_slug
         while candidate in taken:
             candidate, n = f"{new_slug}-{n}", n + 1
         cat = Category(slug=candidate, name=name, description=_clean_text(description, MAX_DESCRIPTION),
-                       custom=True, seeds=seed_list, sub_niches=subs)
+                       custom=True, seeds=seed_list, sub_niches=subs,
+                       family=_clean_text(family or "", MAX_NAME) or default_family(name))
         cats.append(cat)
     _store(session, cats)
     return cat
@@ -380,10 +422,22 @@ class CategoryCard:
     videos: list[VideoExample] = field(default_factory=list)
     languages: list[tuple[str, int]] = field(default_factory=list)
     sub_status: dict[str, str] = field(default_factory=dict)
+    n_videos: int = 0
+    n_scheduled: int = 0  # saved searches set to daily or weekly (they run only through the daily job)
 
     @property
     def status_text(self) -> str:
         return STATUS_TEXT[self.status]
+
+    def freshness(self, now: datetime | None = None) -> str:
+        """fresh / stale / never: stale when the newest run is older than STALE_DAYS (stored search results
+        are kept 30 days, so older research may already be partly gone)."""
+        if self.last_researched is None:
+            return FRESH_NEVER
+        now = now or datetime.now(timezone.utc)
+        last = self.last_researched if self.last_researched.tzinfo else \
+            self.last_researched.replace(tzinfo=timezone.utc)
+        return FRESH_STALE if (now - last).days > STALE_DAYS else FRESH_OK
 
 
 # ---------------------------------------------------------------- search-to-niche mapping (Milestone I, F12)
@@ -496,7 +550,8 @@ def build_card(session: Session, cat: Category, group=None, *, hidden: set[int] 
                             sub_status={s.name: STATUS_NOT_RESEARCHED for s in cat.sub_niches})
     run = [q for q in queries if q.last_run_at is not None]
     card = CategoryCard(cat, STATUS_RESEARCHED if run else STATUS_SAVED, n_queries=len(queries),
-                        n_queries_run=len(run), last_researched=max((q.last_run_at for q in run), default=None))
+                        n_queries_run=len(run), last_researched=max((q.last_run_at for q in run), default=None),
+                        n_scheduled=sum(1 for q in queries if q.enabled and q.schedule in ("daily", "weekly")))
     for sn in cat.sub_niches:
         mine = queries_for_sub_niche(cat, queries, sn.name)
         card.sub_status[sn.name] = (STATUS_RESEARCHED if any(q.last_run_at for q in mine)
@@ -544,18 +599,23 @@ def build_card(session: Session, cat: Category, group=None, *, hidden: set[int] 
         if c is None or h.youtube_video_id in seen_v:
             continue
         seen_v.add(h.youtube_video_id)
-        card.videos.append(VideoExample(h.youtube_video_id, h.video_title or h.youtube_video_id,
-                                        c.title, h.video_published_at, h.observed_at))
-        if len(card.videos) >= EXAMPLES:
-            break
+        if len(card.videos) < EXAMPLES:
+            card.videos.append(VideoExample(h.youtube_video_id, h.video_title or h.youtube_video_id,
+                                            c.title, h.video_published_at, h.observed_at))
+    card.n_videos = len(seen_v)
     return card
 
 
 def explore(session: Session, group=None, *, q: str = "", status: str = "", sort: str = "order",
-            show_disabled: bool = False) -> list[CategoryCard]:
-    """Cards for the Explore Niches page, filtered and sorted. Reads stored rows only."""
+            show_disabled: bool = False, family: str = "", language: str = "",
+            freshness: str = "") -> list[CategoryCard]:
+    """Cards for the Explore Niches page, filtered and sorted. Reads stored rows only.
+    family: the editorial family; language: keep cards whose stored channels include that channel language
+    (a two-letter code, or "unknown"); freshness: fresh / stale / never."""
     hidden = _hidden_channel_ids(session)
     cats = [c for c in load_categories(session) if show_disabled or c.enabled]
+    if family:
+        cats = [c for c in cats if _norm(c.family) == _norm(family)]
     needle = _norm(q)
     if needle:
         cats = [c for c in cats if needle in _norm(" ".join([c.name, c.description]
@@ -563,6 +623,12 @@ def explore(session: Session, group=None, *, q: str = "", status: str = "", sort
     cards = [build_card(session, c, group, hidden=hidden) for c in cats]
     if status in STATUS_TEXT:
         cards = [k for k in cards if k.status == status]
+    lang = (language or "").strip().lower()
+    if lang:
+        cards = [k for k in cards if any(code.lower().split("-")[0] == lang.split("-")[0] or code.lower() == lang
+                                         for code, _ in k.languages)]
+    if freshness in FRESH_TEXT:
+        cards = [k for k in cards if k.freshness() == freshness]
     if sort == "az":
         cards.sort(key=lambda k: _norm(k.category.name))
     elif sort == "za":

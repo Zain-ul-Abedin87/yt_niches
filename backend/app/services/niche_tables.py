@@ -124,6 +124,45 @@ class ChannelRow:
     language: str
     examples: list[tuple[str, str]] = field(default_factory=list)  # (video id, title) from the searches
     labels: list[str] = field(default_factory=list)
+    stored_videos: int = 0
+    top_video: TopVideo | None = None
+
+    @property
+    def history_complete(self) -> bool:
+        """True when this app has stored at least as many of the channel's videos as YouTube's own public
+        video count says it has, so the earliest stored upload is the channel's first public upload.
+        Otherwise the earliest stored upload is only the oldest one collected here."""
+        return bool(self.videos is not None and self.videos > 0 and self.stored_videos >= self.videos)
+
+
+@dataclass
+class TopVideo:
+    """The stored video of this channel with the highest view count in its newest stored statistics.
+    Only videos this app collected are compared; it is not necessarily the channel's most viewed video."""
+    youtube_video_id: str
+    title: str
+    views: int
+    published_at: datetime | None
+    stats_date: datetime
+
+
+def top_videos(session: Session, channel_ids: list[int]) -> dict[int, TopVideo]:
+    """Per channel, the stored video with the most views in its newest stored snapshot (no API call)."""
+    out: dict[int, TopVideo] = {}
+    if not channel_ids:
+        return out
+    newest = (select(VideoSnapshot.video_id, func.max(VideoSnapshot.id).label("sid"))
+              .group_by(VideoSnapshot.video_id).subquery())
+    rows = session.execute(
+        select(Video, VideoSnapshot).join(newest, newest.c.video_id == Video.id)
+        .join(VideoSnapshot, VideoSnapshot.id == newest.c.sid)
+        .where(Video.channel_id.in_(channel_ids), VideoSnapshot.view_count.is_not(None))).all()
+    for v, sn in rows:
+        cur = out.get(v.channel_id)
+        if cur is None or sn.view_count > cur.views:
+            out[v.channel_id] = TopVideo(v.youtube_video_id, v.title or v.youtube_video_id, int(sn.view_count),
+                                         v.published_at, sn.collected_at)
+    return out
 
 
 @dataclass
@@ -178,11 +217,14 @@ def niche_channels(session: Session, cat: Category, group=None, *, q: str = "", 
     ids = [c.id for c in chans]
     snaps = _latest_snapshots(session, ids)
     span: dict[int, tuple[datetime | None, datetime | None]] = {}
+    counts: dict[int, int] = {}
     if ids:
-        for cid, a, b in session.execute(select(Video.channel_id, func.min(Video.published_at),
-                                                func.max(Video.published_at))
-                                         .where(Video.channel_id.in_(ids)).group_by(Video.channel_id)):
+        for cid, a, b, n in session.execute(select(Video.channel_id, func.min(Video.published_at),
+                                                   func.max(Video.published_at), func.count(Video.id))
+                                            .where(Video.channel_id.in_(ids)).group_by(Video.channel_id)):
             span[cid] = (a, b)
+            counts[cid] = int(n or 0)
+    tops = top_videos(session, ids)
     labels = labels_of(session, ids) if ids else {}
     needle = _norm(q)
     rows = []
@@ -194,7 +236,7 @@ def niche_channels(session: Session, cat: Category, group=None, *, q: str = "", 
                          sn.collected_at if sn else None, first[c.youtube_channel_id],
                          span.get(c.id, (None, None))[0], span.get(c.id, (None, None))[1],
                          L.channel_language(c.default_language), examples.get(c.youtube_channel_id, []),
-                         labels.get(c.id, []))
+                         labels.get(c.id, []), counts.get(c.id, 0), tops.get(c.id))
         if needle and needle not in _norm(" ".join([c.title or "", c.handle or "",
                                                      *[t for _, t in row.examples]])):
             continue

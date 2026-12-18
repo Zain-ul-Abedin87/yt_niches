@@ -9,10 +9,14 @@
 <label class="check">Search <input type="search" name="q" value="{{ f.q }}" placeholder="niche, sub-niche or seed" maxlength="100"></label>
 <label class="check">Status <select name="status">{% for k, t in status_filters.items() %}<option value="{{ k }}" {{ 'selected' if k == f.status else '' }}>{{ t }}</option>{% endfor %}</select></label>
 <label class="check">Sort <select name="sort">{% for k, t in sorts.items() %}<option value="{{ k }}" {{ 'selected' if k == f.sort else '' }}>{{ t }}</option>{% endfor %}</select></label>
+<label class="check">Family <select name="family" id="niche-family"><option value="">Any family</option>{% for fam in families %}<option value="{{ fam }}" {{ 'selected' if fam == f.family else '' }}>{{ fam }}</option>{% endfor %}</select></label>
+<label class="check">Channel language <input name="language" id="niche-language" value="{{ f.language }}" size="6" maxlength="16" placeholder="e.g. de" title="Two-letter code YouTube reports for stored channels, or unknown"></label>
+<label class="check">Freshness <select name="fresh" id="niche-fresh"><option value="">Any</option>{% for k, t in fresh_text.items() %}<option value="{{ k }}" {{ 'selected' if k == f.fresh else '' }}>{{ t }}</option>{% endfor %}</select></label>
 <label class="check"><input type="checkbox" name="disabled" value="1" {{ 'checked' if f.disabled else '' }}> Show turned-off</label>
-<button>{{ icon('filter') }} Apply</button>{% if f.q or f.status or f.disabled or f.sort != "order" %} <a href="/niches" id="niche-clear">Clear filters</a>{% endif %}
+<button>{{ icon('filter') }} Apply</button>{% if f.q or f.status or f.disabled or f.sort != "order" or f.family or f.language or f.fresh %} <a href="/niches" id="niche-clear">Clear filters</a>{% endif %}
 </form></div>
 
+<p class="muted">Labels: {% for key in ["verified", "editorial", "rules", "pending", "stale"] %}{% set e = ev(key) %}{{ badge(e.text, e.tone, e.meaning) }} {% endfor %}· <a href="/niches/methodology" id="niche-methodology-link">How this works</a></p>
 <p class="muted" id="niche-count">{{ cards|length }} categor{{ "y" if cards|length == 1 else "ies" }} shown{% if n_researched %} · {{ n_researched }} with stored research{% endif %}.</p>
 
 {% if cards %}<div class="cards" id="niche-cards">
@@ -21,11 +25,14 @@
 <div class="ccard-h"><div class="grow"><a class="title" href="/niches/{{ c.slug }}">{{ c.name }}</a>
 <span class="sub">{{ c.description or "No description yet." }}</span></div></div>
 <div class="chips">{{ badge(k.status_text, "ok" if k.status == "researched" else ("info" if k.status == "saved_not_run" else "muted")) }}
+{% set fr = k.freshness() %}{% if fr == "stale" %}{{ badge("stale", "warn", fresh_text[fr]) }}{% endif %}{{ badge(c.family, "", "Family (editorial grouping, not data)") }}
 {% if not c.enabled %}{{ badge("turned off", "muted") }}{% endif %}{% if c.custom %}{{ badge("your category", "accent") }}{% else %}{{ badge("suggested category", "muted", "A starting suggestion, not research") }}{% endif %}</div>
 <dl class="kv">
 <dt>Last researched</dt><dd>{{ k.last_researched.strftime("%Y-%m-%d") ~ " UTC" if k.last_researched else "never" }}</dd>
 <dt>Saved searches</dt><dd>{% if k.n_queries %}{{ k.n_queries }} ({{ k.n_queries_run }} run){% else %}none{% endif %}</dd>
+<dt>Updates</dt><dd class="niche-updates">{% if k.n_scheduled %}{{ k.n_scheduled }} search(es) on a daily or weekly schedule (they run only when the daily job runs){% elif k.n_queries %}by hand only{% else %}none{% endif %}</dd>
 {% if k.status == "researched" %}<dt>Channels found</dt><dd>{{ n(k.n_channels) }} stored</dd>
+<dt>Videos found</dt><dd>{{ n(k.n_videos) }} stored</dd>
 <dt>Languages</dt><dd>{% if k.languages %}{% for lang, cnt in k.languages %}{{ lang }} ({{ cnt }}){{ ", " if not loop.last }}{% endfor %}{% else %}none stored{% endif %}</dd>{% endif %}
 <dt>Sub-niches</dt><dd>{% if c.sub_niches %}{% for s in c.sub_niches %}{{ s.name }} <span class="muted">({{ status_text[k.sub_status.get(s.name, "not_researched")]|lower }})</span>{{ ", " if not loop.last }}{% endfor %}{% else %}none yet{% endif %}</dd>
 </dl>
@@ -35,18 +42,19 @@
 {% if k.videos %}<p class="sub"><strong>Video examples</strong></p>
 <ul class="rows">{% for v in k.videos %}<li><div class="grow"><a class="title" href="https://www.youtube.com/watch?v={{ v.youtube_video_id }}" rel="noopener" target="_blank">{{ v.title }}</a>
 <span class="sub">{{ v.channel_title or "" }} · published {{ v.published_at.strftime("%Y-%m-%d") if v.published_at else "unknown" }} · seen {{ v.observed_at.strftime("%Y-%m-%d") }}</span></div></li>{% endfor %}</ul>
-{% elif k.status == "saved_not_run" %}<p class="muted">Searches are saved but haven't run yet. Run them on <a href="/keywords">Keyword Research</a>; each search page costs 100 of your daily quota units.</p>
+{% elif k.status == "saved_not_run" %}<p class="muted">Searches are saved but haven't run yet. Run them on <a href="/keywords">Keyword Research</a>; each saved search uses one call from YouTube's separate search allowance (100 calls a day), plus a few units for channel and video details.</p>
 {% elif k.status == "not_researched" %}<p class="muted">Nothing stored for this niche yet, so there's nothing to show. Save a search below to start.</p>{% endif %}
 <div class="row"><a class="btn primary" href="/niches/{{ c.slug }}">{{ icon('search') }} Explore</a></div>
 </article>{% endfor %}
 </div>
-{% elif f.q or f.status %}{{ empty("No categories match.", "Try other words or another status.", "/niches", "Show all categories") }}
+{% elif f.q or f.status or f.family or f.language or f.fresh %}{{ empty("No categories match.", "Try other words or another status.", "/niches", "Show all categories") }}
 {% else %}{{ empty("No categories turned on.", "Turn one on again, or restore the suggested ones below.") }}{% endif %}
 
 <details class="filters" id="niche-add"><summary>{{ icon('plus') }} Add your own category</summary>
 <div class="panel-b"><form method="post" action="/ui/niches/save" class="stack">
 <label>Name <input name="name" required maxlength="60"></label>
 <label>Description <input name="description" maxlength="300"></label>
+<label>Family <select name="family"><option value="">Your own categories</option>{% for fam in families %}<option value="{{ fam }}">{{ fam }}</option>{% endfor %}</select></label>
 <label>Seed searches (comma separated) <input name="seeds" maxlength="600" placeholder="e.g. airsoft review, airsoft gun"></label>
 <label>Sub-niches (one per line, "Name: seed, seed") <textarea name="sub_niches" rows="4" placeholder="Pistols: airsoft pistol review"></textarea></label>
 <button class="primary">Add category</button></form></div></details>

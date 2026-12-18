@@ -988,6 +988,58 @@ def check_niche_consistency(run, browser, db):
     ctx.close()
 
 
+def check_niche_research(run, browser, db):
+    """UTubeRadar parity B1-B8 and C: family/language/freshness filters, card schedule and video counts, first
+    upload and top stored video columns, the labelled overview, the rules-based competition panel and the
+    methodology page. Nothing here may show a figure the app has no source for."""
+    slug = "/niches/e2e-drones"
+    ctx = browser.new_context(viewport={"width": 1280, "height": 900})
+    page = ctx.new_page()
+    log = run.watch(page)
+    try:
+        page.goto(run.base + "/niches")
+        probs = page_problems(page, log)
+        for sel in ("#niche-family", "#niche-language", "#niche-fresh", "#niche-methodology-link", ".niche-updates"):
+            if page.locator(sel).count() == 0:
+                probs.append(f"missing {sel}")
+        run.record("Niche research", "Explore Niches has family, language and freshness filters", not probs,
+                   "; ".join(probs), run.shot(page, "niche_research_filters"))
+        page.click("#niche-methodology-link")
+        page.wait_for_load_state("load")
+        secs = [s for s in ("method-sources", "method-mapping", "method-labels", "method-freshness", "competition",
+                            "method-unavailable") if page.locator(f"#{s}").count() == 0]
+        run.record("Niche research", "methodology page opens from the link with every section",
+                   page.url.endswith("/niches/methodology") and not secs, f"{page.url}; missing {secs}",
+                   run.shot(page, "niche_methodology"))
+        page.goto(run.base + slug)
+        probs = page_problems(page, log)
+        level = page.locator("#competition-level").get_attribute("data-level") \
+            if page.locator("#competition-level").count() else None
+        if level not in ("not_enough", "large_dominate", "small_present", "mixed"):
+            probs.append(f"competition level {level!r}")
+        if page.locator("#niche-overview").count() == 0:
+            probs.append("no overview")
+        if page.locator("#niche-unavailable").count() == 0:
+            probs.append("no unavailable list")
+        ov = page.locator("#niche-overview").inner_text().lower() if page.locator("#niche-overview").count() else ""
+        for word in ("rpm", "revenue", "viral", "trending"):
+            if word in ov:
+                probs.append(f"overview mentions {word!r}")
+        run.record("Niche research", "niche page shows the labelled overview and a rules-based competition level",
+                   not probs, "; ".join(probs) or f"level {level}", run.shot(page, "niche_overview"))
+        page.goto(run.base + slug + "/channels")
+        probs = page_problems(page, log)
+        if page.locator(".first-upload").count() == 0:
+            probs.append("no first-upload cells")
+        if page.locator(".top-video").count() == 0:
+            probs.append("no top stored video")
+        run.record("Niche research", "channel table labels first upload and the top stored video", not probs,
+                   "; ".join(probs), run.shot(page, "niche_first_upload"))
+    except Exception as exc:
+        run.record("Niche research", "step", False, str(exc).splitlines()[0])
+    ctx.close()
+
+
 def check_button_contrast(run, browser, nav):
     """Every visible primary button shows its text (and icon) against its own fill, in both themes."""
     for theme in ("light", "dark"):
@@ -1125,6 +1177,7 @@ def main() -> int:
                      ("niche ideas", lambda: check_niche_ideas(run, browser, db)),
                      ("niche refresh", lambda: check_niche_refresh(run, browser, db)),
                      ("niche consistency", lambda: check_niche_consistency(run, browser, db)),
+                     ("niche research", lambda: check_niche_research(run, browser, db)),
                      ("saving", lambda: check_saved_and_double_submit(run, browser, db)),
                      ("tester mode", lambda: check_tester_mode(run, browser, db, out))]
             for name, step in steps:

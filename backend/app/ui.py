@@ -1686,17 +1686,38 @@ def ui_suggestions_hide(ids: list[str] = Form([]), undo: str = Form(""), session
 
 @router.get("/niches", response_class=HTMLResponse)
 def niches_page(request: Request, q: str = "", status: str = "", sort: str = "order", disabled: str = "",
+                family: str = "", language: str = "", fresh: str = "",
                 session: Session = Depends(get_session)):
     """Explore Niches: the category library with what stored research shows for each. Reads stored rows only."""
+    from .services import niche_insights as NI
     grp = _scope(request, session)
     q = (q or "").strip()[:100]
     status = status if status in NR.STATUS_FILTERS else ""
     sort = sort if sort in NR.SORTS else "order"
-    cards = NR.explore(session, grp, q=q, status=status, sort=sort, show_disabled=bool(disabled))
+    families = NR.family_names(NR.load_categories(session))
+    family = family if family in families else ""
+    language = "".join(ch for ch in (language or "").strip().lower() if ch.isalnum() or ch == "-")[:16]
+    fresh = fresh if fresh in NR.FRESH_TEXT else ""
+    cards = NR.explore(session, grp, q=q, status=status, sort=sort, show_disabled=bool(disabled),
+                       family=family, language=language, freshness=fresh)
     return _page(request, "niches.html", {
         "cards": cards, "n_researched": sum(1 for k in cards if k.status == NR.STATUS_RESEARCHED),
-        "f": {"q": q, "status": status, "sort": sort, "disabled": bool(disabled)},
+        "f": {"q": q, "status": status, "sort": sort, "disabled": bool(disabled), "family": family,
+              "language": language, "fresh": fresh},
+        "families": families, "fresh_text": NR.FRESH_TEXT, "ev": NI.label,
         "sorts": NR.SORTS, "status_filters": NR.STATUS_FILTERS, "status_text": NR.STATUS_TEXT}, session)
+
+
+@router.get("/niches/methodology", response_class=HTMLResponse)
+def niches_methodology_page(request: Request, session: Session = Depends(get_session)):
+    """How Explore Niches works: sources, mapping rules, evidence labels, freshness, competition rules and
+    what is never shown. Static text plus the app's own constants."""
+    from .services import niche_insights as NI
+    from .services import niche_refresh as NF
+    return _page(request, "niche_methodology.html", {
+        "labels": NI.LABELS, "rules": NI.RULES, "levels": NI.LEVELS, "unavailable": NI.UNAVAILABLE_ITEMS,
+        "stale_days": NR.STALE_DAYS, "families": NR.FAMILIES, "own_family": NR.OWN_FAMILY,
+        "schedule_text": NF.SCHEDULE_TEXT, "bands": NI.SUB_BANDS, "help": ""}, session)
 
 
 @router.get("/niches/{slug}", response_class=HTMLResponse)
@@ -1704,9 +1725,15 @@ def niche_page(request: Request, slug: str, session: Session = Depends(get_sessi
     cat = NR.get_category(session, slug)
     if cat is None:
         return _back("/niches", "That category doesn't exist (it may have been deleted).")
-    card = NR.build_card(session, cat, _scope(request, session))
+    from .services import niche_insights as NI
+    grp = _scope(request, session)
+    card = NR.build_card(session, cat, grp)
+    ov = NI.overview(session, cat, grp)
     return _page(request, "niche.html", {"c": cat, "k": card, "sub_text": NR.format_sub_niches(cat),
-                                         "status_text": NR.STATUS_TEXT, "help": ""}, session)
+                                         "status_text": NR.STATUS_TEXT, "ov": ov, "ev": NI.label,
+                                         "fresh_text": NR.FRESH_TEXT,
+                                         "families": NR.family_names(NR.load_categories(session)),
+                                         "help": ""}, session)
 
 
 @router.get("/niches/{slug}/channels", response_class=HTMLResponse)
@@ -1832,10 +1859,11 @@ def ui_niche_run(request: Request, slug: str, confirm: str = Form(""), session: 
 
 @router.post("/ui/niches/save")
 def ui_niche_save(slug: str = Form(""), name: str = Form(""), description: str = Form(""), seeds: str = Form(""),
-                  sub_niches: str = Form(""), session: Session = Depends(get_session)):
+                  sub_niches: str = Form(""), family: str = Form(""), session: Session = Depends(get_session)):
     try:
         cat = NR.save_category(session, name=name, description=description, seeds=seeds,
-                               sub_niches=sub_niches, slug=slug.strip() or None)
+                               sub_niches=sub_niches, slug=slug.strip() or None,
+                               family=family.strip() or None)
     except NR.NicheRadarError as exc:
         return _back(f"/niches/{quote(slug.strip())}" if slug.strip() else "/niches", str(exc))
     return _back(f"/niches/{cat.slug}", f"Saved category: {cat.name}.")

@@ -9,7 +9,8 @@
 {% block title %}{{ c.name }} · Explore Niches{% endblock %}{% block body %}
 {% call page_head(c.name, c.description or "No description yet.", ("/niches", "Explore Niches")) %}{% endcall %}
 <div class="chips">{{ badge(k.status_text, "ok" if k.status == "researched" else ("info" if k.status == "saved_not_run" else "muted")) }}
-{% if not c.enabled %}{{ badge("turned off", "muted") }}{% endif %}{% if c.custom %}{{ badge("your category", "accent") }}{% else %}{{ badge("suggested category", "muted") }}{% endif %}</div>
+{% if not c.enabled %}{{ badge("turned off", "muted") }}{% endif %}{% if c.custom %}{{ badge("your category", "accent") }}{% else %}{{ badge("suggested category", "muted") }}{% endif %}
+{{ badge(c.family, "", "Family: an editorial grouping, not data") }}{% set fr = k.freshness() %}{% if fr == "stale" %}{{ badge("stale", "warn", fresh_text[fr]) }}{% endif %}</div>
 {% if current_group %}<p class="msg">Research of the group <strong>{{ current_group.name }}</strong> only.</p>{% endif %}
 
 <section class="panel" id="niche-facts">{{ panel_head("What is stored", icon_name="list") }}
@@ -18,8 +19,24 @@
 <dt>Saved searches</dt><dd>{% if k.n_queries %}{{ k.n_queries }} ({{ k.n_queries_run }} run) · <a href="/niches/{{ c.slug }}/refresh">see the quota and run them</a>{% else %}none{% endif %}</dd>
 <dt>Channels found</dt><dd>{% if k.status == "researched" %}{{ n(k.n_channels) }} stored (your channels, ignored and "not relevant" ones left out){% else %}none yet{% endif %}</dd>
 <dt>Languages</dt><dd>{% if k.languages %}{% for lang, cnt in k.languages %}{{ lang }} ({{ cnt }}){{ ", " if not loop.last }}{% endfor %} <span class="muted">from each channel's own YouTube language setting</span>{% else %}none stored{% endif %}</dd>
-<dt>Method</dt><dd>A search belongs here when its niche is "{{ c.name }}" or its words match one of the seeds below. Counts are stored rows, nothing estimated.</dd>
+<dt>Freshness</dt><dd>{{ fresh_text[k.freshness()] }}{% if k.n_scheduled %} · {{ k.n_scheduled }} search(es) on a daily or weekly schedule; they run only when the daily job runs (no Windows Task Scheduler entry is made){% elif k.n_queries %} · runs by hand only{% endif %}</dd>
+<dt>Method</dt><dd>A search belongs here when its niche is "{{ c.name }}" or its words match one of the seeds below. Counts are stored rows, nothing estimated. <a href="/niches/methodology">How this works</a></dd>
 </dl></div></section>
+
+<section class="panel" id="niche-overview">{{ panel_head("Market overview", icon_name="layers") }}
+<div class="panel-b"><p class="muted">Counts from your stored search results only, on the dates shown. Each line says where it comes from.</p>
+<ul class="rows">{% for line in ov.lines %}{% set e = ev(line.evidence) %}<li><div class="grow">{{ badge(e.text, e.tone, e.meaning) }} {{ line.text }}</div></li>{% endfor %}</ul>
+{% if ov.sub_niches %}<p class="sub"><strong>Sub-niche coverage</strong> {{ badge(ev("your_input").text, "", ev("your_input").meaning) }}</p>
+<p>{% for name, st in ov.sub_niches %}{{ name }} <span class="muted">({{ st|lower }})</span>{{ ", " if not loop.last }}{% endfor %}</p>{% endif %}
+<details id="niche-unavailable"><summary>Not shown, and why ({{ ov.unavailable|length }})</summary><ul class="rows">
+{% for name, why in ov.unavailable %}<li><div class="grow">{{ badge(ev("unavailable").text, ev("unavailable").tone, ev("unavailable").meaning) }} <strong>{{ name }}</strong><span class="sub">{{ why }}</span></div></li>{% endfor %}</ul></details>
+</div></section>
+
+<section class="panel" id="niche-competition">{{ panel_head("Competition (what your searches returned)", icon_name="user") }}
+<div class="panel-b">{% set e = ev(ov.competition.evidence) %}<p>{{ badge(e.text, e.tone, e.meaning) }} <strong id="competition-level" data-level="{{ ov.competition.level }}">{{ ov.competition.level_text }}</strong></p>
+<ul>{% for r in ov.competition.reasons %}<li>{{ r }}</li>{% endfor %}</ul>
+<p class="muted">Not a score and not a forecast. It only describes the channels your saved searches returned; the rules are on <a href="/niches/methodology#competition">the methodology page</a>.</p>
+</div></section>
 
 {% if k.channels or k.videos %}<div class="cols">
 <section class="panel">{{ panel_head("Channel examples", count=k.channels|length, icon_name="user") }}
@@ -50,6 +67,7 @@
 <input type="hidden" name="slug" value="{{ c.slug }}">
 <label>Name <input name="name" required maxlength="60" value="{{ c.name }}"></label>
 <label>Description <input name="description" maxlength="300" value="{{ c.description }}"></label>
+<label>Family <select name="family">{% for fam in families %}<option value="{{ fam }}" {{ 'selected' if fam == c.family else '' }}>{{ fam }}</option>{% endfor %}</select></label>
 <label>Seed searches (comma separated) <input name="seeds" maxlength="600" value="{{ c.seeds|join(', ') }}"></label>
 <label>Sub-niches (one per line, "Name: seed, seed") <textarea name="sub_niches" rows="5">{{ sub_text }}</textarea></label>
 <button class="primary">Save changes</button></form>
