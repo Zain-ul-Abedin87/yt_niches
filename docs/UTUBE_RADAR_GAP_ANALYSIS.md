@@ -64,8 +64,8 @@ must build it. "Blocked" means policy keeps it off.
 | International markets | No | /keywords/markets compares search results per region | Have; Milestone D links it from niche pages |
 | Niche detail page | Yes | /research one-input page | Implemented (mocked): /niches/{slug} (B) links /niches/{slug}/channels and /niches/{slug}/videos (E) |
 | Video window 24h/7/14/30 + custom | No | Video Lab has these windows | Implemented (mocked): niche Video Lab /niches/{slug}/videos, 24h/7d/14d/30d/all/custom, publish date kept apart from the stats date, views labelled lifetime |
-| Keyword suggestions with evidence | No | /keywords suggestions, observed vs generated | Have; Milestone F scopes them per niche |
-| Creative references | Template upsell | /creative | Have; Milestone F links per niche |
+| Keyword suggestions with evidence | No | /keywords suggestions, observed vs generated | Implemented (mocked) in Milestone F: /niches/{slug}/ideas merges suggestions across the niche's seeds, each labelled observed or generated |
+| Creative references | Template upsell | /creative | Implemented (mocked) in Milestone F: reference channels the niche's searches found, plus its most-viewed stored videos (lifetime views with their date) as titles and thumbnails to study |
 | Evidence labels | Verified/Estimate/Editorial/Pending | Per-item evidence on opportunities; no common label set | Gap → Milestone F (one label set) |
 | Scheduled refresh | "Updated weekly" | DiscoveryQuery.schedule daily/weekly + daily research command | Have; Milestone G adds per-category schedules, run history, no Task Scheduler |
 | Quota estimate before a run | Not shown | /quota and per-query search cost | Have; Milestone G shows it per category |
@@ -110,8 +110,8 @@ model downloads, no paid AI.
 | §7 multilingual | Implemented, mocked tests (Milestone D: /emerging channel language include and leave-out lists, "unknown" when YouTube gives none, nothing guessed from titles, regional codes such as es-419, right-to-left label and dir="auto" titles, separate from country); browser steps written |
 | §8 international markets | Partially implemented (/keywords/markets) |
 | §9 sub-niches | Partially implemented (B: sub-niches with seeds and per-sub-niche status; no clusters stored) |
-| §11–§15 niche pages, tables, Video Lab, keywords, creative | §11–§13 implemented (mocked) in Milestone E: channel table (search, subscriber and creation-date ranges, language, sort, 50 per page, hidden vs not collected), niche Video Lab, feedback buttons return to the table; browser steps written, not yet run on his PC. §14–§15 per niche pending (F) |
-| §16 evidence labels | Partially implemented |
+| §11–§15 niche pages, tables, Video Lab, keywords, creative | §11–§13 implemented (mocked) in Milestone E: channel table (search, subscriber and creation-date ranges, language, sort, 50 per page, hidden vs not collected), niche Video Lab, feedback buttons return to the table; verified on his PC at 6bc5e30 (e2e 237/237). §14–§15 implemented (mocked) in Milestone F at /niches/{slug}/ideas: keywords, content openings compared with his uploads in the chosen group only, creative references; browser steps written, his PC run pending |
+| §16 evidence labels | Implemented for niche pages: every keyword, opening and figure on /niches/{slug}/ideas says whether it is observed, generated, compared with his uploads or a raw YouTube value with its date; market-size assessment stays unavailable (no permitted volume source) |
 | §17 refresh | Partially implemented; per-category schedules pending (G); Task Scheduler not activated |
 | §18 quota | Partially implemented |
 | §19 AI cost | Implemented earlier (unchanged) |

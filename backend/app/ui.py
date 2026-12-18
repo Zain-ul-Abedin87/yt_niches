@@ -1758,6 +1758,19 @@ def niche_videos_page(request: Request, slug: str, window: str = "7d", start: st
         "windows": NT.VIDEO_WINDOWS, "sorts": NT.VIDEO_SORTS}, session)
 
 
+@router.get("/niches/{slug}/ideas", response_class=HTMLResponse)
+def niche_ideas_page(request: Request, slug: str, session: Session = Depends(get_session)):
+    """Keywords, content opportunities and creative references for one niche, from stored data only."""
+    from .services import niche_ideas as NI
+    cat = NR.get_category(session, slug)
+    if cat is None:
+        return _back("/niches", "That category doesn't exist (it may have been deleted).")
+    grp = _scope(request, session)
+    ideas = NI.niche_ideas(session, cat, grp)
+    return _page(request, "niche_ideas.html", {
+        "c": cat, "i": ideas, "grp": grp, "evidence": NI.EVIDENCE_TEXT, "opp_text": NI.OPPORTUNITY_TEXT}, session)
+
+
 @router.post("/ui/niches/save")
 def ui_niche_save(slug: str = Form(""), name: str = Form(""), description: str = Form(""), seeds: str = Form(""),
                   sub_niches: str = Form(""), session: Session = Depends(get_session)):

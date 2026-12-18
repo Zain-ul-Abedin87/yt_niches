@@ -845,6 +845,44 @@ def check_niche_tables(run, browser, db):
         ctx.close()
 
 
+def check_niche_ideas(run, browser, db):
+    """Stage 2 Milestone F: keywords, content openings and creative references for the e2e-drones niche."""
+    banned = ("viral", "outlier", "search volume", "difficulty", "rpm", "revenue", "per day")
+    for mode, width in WIDTHS.items():
+        ctx = browser.new_context(viewport={"width": width, "height": 900})
+        page = ctx.new_page()
+        log = run.watch(page)
+        try:
+            page.goto(run.base + "/niches/e2e-drones")
+            link = page.locator('a[href="/niches/e2e-drones/ideas"]')
+            if link.count() == 0:
+                run.record("Niche ideas", f"niche page links to its ideas ({mode})", False, "no link")
+                ctx.close()
+                continue
+            with page.expect_navigation():
+                link.first.click()
+            page.wait_for_load_state("load")
+            probs = page_problems(page, log)
+            for sec in ("#ideas-evidence", "#ideas-keywords", "#ideas-opportunities", "#ideas-references",
+                        "#ideas-packaging"):
+                if page.locator(sec).count() != 1:
+                    probs.append(f"missing {sec}")
+            lists = " ".join(page.inner_text(s).lower() for s in ("#ideas-keywords", "#ideas-opportunities")
+                             if page.locator(s).count())
+            probs += [f"lists show {w}" for w in banned if w in lists]
+            for r in page.locator("#ideas-keywords .niche-keyword").all():
+                if r.get_attribute("data-evidence") not in ("observed", "generated"):
+                    probs.append("keyword row without an evidence label")
+                    break
+            if page.locator("#ideas-opportunities .niche-opportunity").count() == 0:
+                probs.append("no content-opening rows")
+            run.record("Niche ideas", f"keywords and ideas page opens from the niche ({mode})", not probs,
+                       "; ".join(probs), run.shot(page, f"niche_ideas_{mode}"))
+        except Exception as exc:
+            run.record("Niche ideas", f"step ({mode})", False, str(exc).splitlines()[0])
+        ctx.close()
+
+
 def check_button_contrast(run, browser, nav):
     """Every visible primary button shows its text (and icon) against its own fill, in both themes."""
     for theme in ("light", "dark"):
@@ -979,6 +1017,7 @@ def main() -> int:
                      ("keyword suggestions", lambda: check_keyword_suggestions(run, browser, db)),
                      ("explore niches", lambda: check_niche_radar(run, browser, db)),
                      ("niche tables", lambda: check_niche_tables(run, browser, db)),
+                     ("niche ideas", lambda: check_niche_ideas(run, browser, db)),
                      ("saving", lambda: check_saved_and_double_submit(run, browser, db)),
                      ("tester mode", lambda: check_tester_mode(run, browser, db, out))]
             for name, step in steps:

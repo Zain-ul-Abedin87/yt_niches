@@ -23,6 +23,7 @@
 </section>
 <p class="row"><a class="btn" href="/niches/{{ c.slug }}/channels">Channels in {{ c.name }}</a>
 <a class="btn" href="/keywords?seed={{ c.name|urlencode }}#kw-suggestions">Related keywords</a>
-<a class="btn" href="/research/ideas?q={{ c.name|urlencode }}">Content ideas</a></p>
+<a class="btn" href="/research/ideas?q={{ c.name|urlencode }}">Content ideas</a>
+<a class="btn" href="/niches/{{ c.slug }}/ideas">Keywords and ideas for this niche</a></p>
 <p class="muted">No growth rate, views per day, outlier or viral label is shown: those are calculated figures that stay off until Google approves them. Video language is the video's own YouTube setting, or unknown; it is never guessed from the title.</p>
 {% endblock %}
