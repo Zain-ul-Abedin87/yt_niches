@@ -8,6 +8,7 @@ Design rules:
 from __future__ import annotations
 
 from datetime import date, datetime, timezone
+import html
 
 from sqlalchemy import (
     BigInteger,
@@ -22,6 +23,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
 )
+from sqlalchemy.types import TypeDecorator
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .db import Base
@@ -252,6 +254,24 @@ class DiscoveryQuery(Base):
     niche: Mapped[Niche | None] = relationship(back_populates="queries")
 
 
+class SearchSnippetText(TypeDecorator):
+    """Text copied from a search.list snippet.
+
+    search.list returns titles with HTML entities already applied ("Unboxing &amp; Test"),
+    unlike videos.list and channels.list. The pages escape text again, so the raw value showed
+    as "&amp;amp;". Stored as plain text; entities are decoded when written and when read, so rows
+    saved before this change read correctly without changing the stored data."""
+
+    impl = String
+    cache_ok = True
+
+    def process_bind_param(self, value, dialect):
+        return html.unescape(value) if value else value
+
+    def process_result_value(self, value, dialect):
+        return html.unescape(value) if value else value
+
+
 class DiscoveryHit(Base):
     """One search result: which video/channel a query returned, and when. API data: 30-day rule."""
 
@@ -263,7 +283,7 @@ class DiscoveryHit(Base):
     job_id: Mapped[int | None] = mapped_column(Integer, index=True)
     youtube_video_id: Mapped[str] = mapped_column(String(32), index=True)
     youtube_channel_id: Mapped[str] = mapped_column(String(64), index=True)
-    video_title: Mapped[str | None] = mapped_column(String(512))
+    video_title: Mapped[str | None] = mapped_column(SearchSnippetText(512))
     video_published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     result_position: Mapped[int | None] = mapped_column(Integer)  # order the API returned
     observed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)

@@ -13,6 +13,7 @@ os.environ.setdefault("YTI_REQUIRE_PRIVACY_ACCEPTANCE", "false")  # tested expli
 os.environ["YTI_AUTO_PRUNE_BACKUPS"] = "false"
 os.environ.setdefault("YTI_ALLOWED_HOSTS", "127.0.0.1,localhost,[::1],testserver")  # TestClient sends Host: testserver
 
+import html
 import logging
 from pathlib import Path
 
@@ -106,8 +107,10 @@ class FakeYouTube:
             items = []
             for vid in ids:
                 sn = self.videos[vid]["snippet"]
+                # Like the real search.list, snippet titles come HTML-escaped ("&amp;", "&#39;");
+                # videos.list (above) returns them plain.
                 items.append({"id": {"kind": "youtube#video", "videoId": vid},
-                              "snippet": {"channelId": sn["channelId"], "title": sn["title"],
+                              "snippet": {"channelId": sn["channelId"], "title": html.escape(sn["title"]),
                                           "publishedAt": sn["publishedAt"]}})
             return httpx.Response(200, json={"items": items})
         if resource == "channelSections":

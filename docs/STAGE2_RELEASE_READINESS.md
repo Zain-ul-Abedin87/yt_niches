@@ -18,7 +18,7 @@ run on his PC. Mocked tests are never live validation.
 | F keywords, openings, references | Independently verified | his PC at e74d996: pytest 938 passed, e2e 242/242 (report data\e2e\20261218-073215) |
 | G refresh, quota estimate, MCP | Independently verified | his PC at e74d996: pytest 938 passed, e2e 242/242 (report data\e2e\20261218-073215) |
 | H regression and this audit | Independently verified | his PC at e74d996: pytest 938 passed, e2e 242/242 (report data\e2e\20261218-073215) |
-| I live validation | Partial: live run done (07:43 PKT); link-query verified and six searches linked on his PC (09:48 PKT); niche-page check in the browser pending | section 5, Milestone I results |
+| I live validation | Partial: live run done (07:43 PKT); link-query verified and six searches linked on his PC (09:48 PKT); both niche main pages checked in his browser (09:52 PKT); title-escaping defect found and fixed here, his PC recheck and the sub-pages pending | section 5, Milestone I results |
 
 ## 2. What the Milestone H regression covers
 
@@ -139,3 +139,16 @@ Run on his PC at 47e7c8c, after `git pull` (fast-forward, 5 files):
 - `list-queries` afterwards: #4-#6 group=technology niche=Technology, #7-#9 group=firearms-survival niche=Firearms and survival; text, region/language (#6 stays DE/de), schedule (manual) and last_run (2026-12-18 02:43:17 UTC) unchanged. #1-#3 untouched. No quota used.
 
 Still pending: opening /niches/technology?group=technology and /niches/firearms-and-survival?group=firearms-survival (and their channels, videos, ideas and refresh pages) in his browser, checking each shows the stored results and nothing from the other group, and marking any wrong channel "Not relevant".
+
+### Milestone I: niche pages in his browser (18 Dec 2026, 09:52 PKT)
+
+Two screenshots from his own browser (Chrome, 127.0.0.1:8000), main pages only:
+
+- /niches/technology?group=technology: "Showing Technology only", Researched, last researched 2026-12-18 02:43 UTC, saved searches 3 (3 run), 58 channels stored, languages unknown 56 / en 1 / hi 1; channel examples Mike O'Brien and YouFact Tech; video examples "Best Smartwatch 2026 (I Tried Them All)" and "25 Coolest AI Gadgets of 2026". All from the technology searches.
+- /niches/firearms-and-survival?group=firearms-survival: "Showing Firearms / Survival only", Researched, last researched 02:43 UTC, saved searches 3 (3 run), 56 channels stored, languages unknown 52 / en 4; channel examples Fowler X-TRA and Kent Survival Gear & Review; video examples from the firearms searches. Nothing from the technology group visible.
+
+Defect found (real browser, live data): a video title showed as "PCP Air Rifle ... Unboxing &amp;amp; Test" (seen as "&amp;"). Cause: search.list returns snippet titles HTML-escaped, the hit title was stored as returned, and the page escaped it again. videos.list and channels.list titles are plain, so only search-hit titles were affected (niche pages, keyword, trends, channel, markets, emerging, reports, CLI, MCP, API).
+
+Fix (this commit, here, mocked tests only): `DiscoveryHit.video_title` uses a `SearchSnippetText` column type that decodes HTML entities on write and on read. No migration and no change to stored rows: rows saved before the fix read correctly. The test fake now escapes search.list titles like the real API. New tests: backend/tests/test_search_snippet_titles.py (new hits, rows saved before the fix, niche page over in-process HTTP). Full suite 945 passed, 3 skipped on Python 3.12 and 3.13. Not yet verified on his PC or in a browser.
+
+Still pending: his PC run of the fix (pytest + e2e) and a recheck of the firearms page, plus the channels, videos, ideas and refresh pages of both niches.
