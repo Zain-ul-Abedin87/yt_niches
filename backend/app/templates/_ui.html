@@ -139,3 +139,11 @@
 {%- set tone = {"succeeded": "ok", "partial": "warn", "failed": "bad", "running": "info"}.get(status, "") -%}
 <span class="badge {{ tone }}"><span class="dot"></span>{{ status }}</span>
 {%- endmacro %}
+
+{% macro fmt_badge(f) -%}{% set f = f or "unknown" %}<span class="badge fmt-{{ f }}"{% if f == "unknown" %} title="Nobody has classified this channel's format yet"{% endif %}>{{ {"faceless":"Faceless","on_camera":"On camera","mixed":"Mixed","unknown":"Format not set"}[f] }}</span>{%- endmacro %}
+
+{% macro fmt_form(c, f, back, note="") -%}<form class="inline fmt-form" method="post" action="/ui/channels/{{ c.id }}/format"><input type="hidden" name="back" value="{{ back }}"><label class="sr-only" for="fmt-{{ c.id }}">Format of {{ c.title }}</label><select id="fmt-{{ c.id }}" name="format">{% for k, t in (("unknown","Not set"),("faceless","Faceless"),("on_camera","On camera"),("mixed","Mixed")) %}<option value="{{ k }}"{% if (f or "unknown") == k %} selected{% endif %}>{{ t }}</option>{% endfor %}</select><input name="note" maxlength="300" size="12" placeholder="note (optional)" aria-label="Note on the format of {{ c.title }}" value="{{ note or '' }}"><button class="sm">Save format</button></form>{%- endmacro %}
+
+{% macro fmt_filter(current) -%}<label>Channel format <select name="fmt">{% for k, t in (("all","All formats"),("faceless_first","Faceless first"),("faceless","Faceless only"),("on_camera","On camera only"),("mixed","Mixed only"),("unknown","Not classified yet")) %}<option value="{{ k }}"{% if (current or "all") == k %} selected{% endif %}>{{ t }}</option>{% endfor %}</select></label>{%- endmacro %}
+
+{% macro pref_form(current, back) -%}<form class="inline pref-form" method="post" action="/ui/format-preference" id="format-preference"><input type="hidden" name="back" value="{{ back }}"><label>I make <select name="preference">{% for k, t in (("faceless","Faceless videos"),("on_camera","On-camera videos"),("mixed","Mixed videos"),("all","All formats")) %}<option value="{{ k }}"{% if current == k %} selected{% endif %}>{{ t }}</option>{% endfor %}</select></label> <button class="sm">Save</button></form>{%- endmacro %}

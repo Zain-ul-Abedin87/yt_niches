@@ -67,7 +67,11 @@ class GroupError(ValueError):
 
 # ---- groups --------------------------------------------------------------------
 def ensure_default_groups(session: Session) -> None:
-    """The migration seeds these; this covers databases built without it (tests, create_all)."""
+    """The migration seeds these; this covers databases built without it (tests, create_all). Not in a tester
+    copy: it holds only the groups the owner shared with that tester, and must not grow the others back."""
+    from ..config import get_settings
+    if get_settings().tester_name:
+        return
     have = set(session.scalars(select(ResearchGroup.slug)))
     for slug, name, desc in DEFAULT_GROUPS:
         if slug not in have:

@@ -1,4 +1,4 @@
-{% extends "base.html" %}{% from "_macros.html" import snap, dt, ytc, review_buttons %}{% from "_ui.html" import icon, badge, page_head, empty, avatar, status_badge, class_badge, snap_metrics %}
+{% extends "base.html" %}{% from "_macros.html" import snap, dt, ytc, review_buttons %}{% from "_ui.html" import icon, badge, page_head, empty, avatar, status_badge, class_badge, snap_metrics, fmt_badge, fmt_form, fmt_filter %}
 {% block title %}Discover Channels{% endblock %}{% block body %}
 {% call page_head("Discover Channels", help) %}<a class="btn" href="/keywords">{{ icon('search') }} New search</a>{% endcall %}
 <p class="muted">Channels found by your own searches (Keyword Research / Topic Research). Each shows where it came from and its raw dated observations. Growth is not calculated: rates, differences and scores stay off until Google approves derived metrics. History is kept for at most 30 days (YouTube API policy).</p>
@@ -13,7 +13,8 @@
 <label>Channel created on/after <input type="date" name="created_after" value="{{ f.created_after }}"></label>
 <label>Has a video published on/after <input type="date" name="uploaded_after" value="{{ f.uploaded_after }}"></label>
 <label>Found by <select name="method"><option value="">any method</option>{% for m in methods %}<option {{ 'selected' if f.method == m else '' }}>{{ m }}</option>{% endfor %}</select></label>
-<label title="The channel's own country (YouTube snippet.country, set by the channel). Two-letter code, or unknown.">Channel country <input name="country" size="7" value="{{ f.country }}" placeholder="US"></label>
+<label title="The channel's own country (YouTube snippet.country, set by the channel). Two-letter code, or unknown.">Channel country <input name="country" aria-label="Channel country" size="7" value="{{ f.country }}" placeholder="US"></label>
+{{ fmt_filter(f.fmt) }}
 <label title="The market your search asked YouTube for (regionCode). A US search also returns channels from other countries: use Channel country for that.">Search market (not channel country) <input name="region" size="3" value="{{ f.region }}" placeholder="US"></label>
 <label title="The language your search asked YouTube for (relevanceLanguage), not the channel's own language">Search language <input name="language" size="3" value="{{ f.language }}" placeholder="de"></label>
 <label title="The channel's own language as YouTube reports it (defaultLanguage). Several codes: es, de. Use unknown for channels YouTube gives no language for.">Channel language <input name="channel_language" size="10" value="{{ f.channel_language }}" placeholder="es, ar, unknown"></label>
@@ -58,7 +59,8 @@
 <div class="cards">
 {% for v in views %}{% set c = v.channel %}
 <article class="ccard">
-<div class="ccard-h">{{ avatar(c) }}<div class="grow"><a class="title" dir="auto" href="/channels/{{ c.id }}">{{ c.title }}</a><span class="sub">{{ ytc(c) }}</span></div></div>
+<div class="ccard-h">{{ avatar(c) }}<div class="grow"><a class="title" dir="auto" href="/channels/{{ c.id }}">{{ c.title }}</a><span class="sub">{{ ytc(c) }} {% set fr = formats.get(c.id) %}{{ fmt_badge(fr.format if fr else "unknown") }}</span></div></div>
+<div class="fmt-row">{{ fmt_form(c, fr.format if fr else "unknown", "/emerging" ~ ("?" ~ request.url.query if request.url.query else "")) }}</div>
 <div class="chips">{{ status_badge(c.tracking_status) }}{{ class_badge(c.classification, labels) }}
 {{ badge("step: " ~ v.stage|replace("_", " "), "muted") }}
 {% set cl = channel_lang(c.default_language) %}<span class="badge muted channel-lang" title="The channel's language as YouTube reports it (defaultLanguage); unknown when YouTube gives none">language: {{ cl }}{{ " (right to left)" if lang_rtl(cl) }}</span>

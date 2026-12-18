@@ -60,3 +60,33 @@ dashboard on port 8000 keeps using `data\yti.db` and is never reachable through 
 ## Checked by
 `backend/tests/test_tester_access.py` (mocked; uses the Host header ngrok sends). Not yet tried through a
 real ngrok tunnel: that needs your approval and your PC.
+
+## Interactive test copies for 3–5 trusted creators (added 18 Dec 2026)
+
+Each tester gets **their own database file**, made from your research and holding only the groups you name.
+They can save their own work in it, and nothing they do reaches your `data/yti.db`. Your database is only
+opened read-only (a SQLite backup snapshot), and the hash checks in the acceptance run confirm it stays unchanged.
+
+```powershell
+python -m backend.app.cli tester-create sara --groups technology --hosts sara.localhost
+python -m backend.app.cli tester-serve sara
+python -m backend.app.cli tester-list
+python -m backend.app.cli tester-remove sara --yes
+```
+
+- `tester-create` prints the tester's password once. It is stored only in `data/testers/<name>.json` (git-ignored).
+  Each copy gets its own port (8101, 8102, …), and there can be at most 5 copies.
+- **What is removed from a copy:** groups you did not name and everything in them, your own channels, notes, saved
+  briefs, opportunities, keyword lists, reports, alerts, research jobs, quota logs, app settings, AI/LLM tables,
+  your own-analytics rows and OAuth authorizations. API keys are never in the database. A test checks the copy's raw
+  bytes for secret strings.
+- **What a tester can save (their copy only):** channel formats (stored with `set_by = tester`), notes, keyword lists
+  and evidence, research topics, saved video ideas (opportunities), research feedback, report drafts, and their
+  format preference.
+- **What stays blocked (403):** every YouTube search, collection and lookup, AI, settings, groups, automation,
+  the JSON API, `/docs`, and your own-channel pages. `tester-serve` starts the copy with empty YouTube and Anthropic
+  keys and with AI, LLM, own analytics and automation off. If any of these is on, every tester page refuses to load.
+- **Isolation:** each copy has its own password and its own Host name. One tester's password gets a 401 on another
+  tester's server, and their saves exist only in their own file.
+- **Reaching it from another PC:** that is your decision and is not set up here. Don't use ngrok without deciding
+  that separately (see above). On a LAN, pass `--host 0.0.0.0` to `tester-serve` and add the LAN name to `--hosts`.

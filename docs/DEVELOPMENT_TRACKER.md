@@ -491,12 +491,31 @@ review). `data\yti.db` unchanged (same SHA-256 before and after). No quota, AI c
 | W-11, W-12 | Topics example in the wrong group; missing favicon | Done |
 | Sidebar | 15 creator pages in 5 groups; "More tools" and "Owner admin" fold | Done |
 | AI failures | 9 tests on real anthropic error classes (fallback, plain note, no key shown, ledger, budget released) | Done (mocked; no paid call) |
-| OPEN-03 | Testers can't save their own research | Open: proposal in TESTER_MODE_ASSESSMENT.md, about half a day |
-| W-05…W-10 | P3 polish (wording, timestamps, a11y label, export button) | Open |
+| OPEN-03 | Testers can't save their own research | Done 18 Dec: per-tester database copies (see below) |
+| W-05…W-10 | P3 polish (wording, timestamps, a11y label, export button) | W-05 to W-09 done 18 Dec; W-10 (export UI) open, low priority |
 
 Parity (implemented / browser / real data, weighted): UTubeRadar 78 / 78 / 76% (in scope 86 / 86 / 83%), NexLev
 67 / 56 / 50%, vidIQ 35 / 31 / 31%. Release: protected read-only demo **GO**; interactive tester testing
 **NO-GO until the tester-copy work is done**.
+
+## Faceless-first research and interactive private beta (18 Dec 2026)
+
+Report: docs/audit/2026-12-18-faceless/FACELESS_BETA_REPORT.md. Headed, Windows 11, isolated copies of the real data;
+`data/yti.db` unchanged. No quota, AI credits, ngrok or merges.
+
+| Item | What | Status |
+|---|---|---|
+| F-1 | Format preference (Faceless default) on Research and Video Ideas | Done, browser-checked |
+| F-2 | Manual channel format with provenance (who, when, note), history event, no auto-detection | Done |
+| F-3 | Format filters: niche Channels, niche + one-input Video Lab, Channel Discovery, Competitors | Done |
+| F-4 | One-input workflow strip (8 steps, links to existing services) | Done |
+| F-5 | Next-Level Ideas: facts vs rule suggestions, titles/hook/thumbnail/faceless production, save as video idea | Done |
+| T-1 | Tester copies: `tester-create/serve/list/remove`, scrubbed per-tester DB, saves allowed, quota/AI/admin blocked, max 5 | Done, 2 copies browser-checked incl. isolation |
+| W-05…W-09 | Wording, fragments, timestamps, cross-group hint, a11y label | Done |
+| Owner step | `init-db --apply` on yti.db (adds channel_formats; backup automatic) before port 8000 runs this code | Pending owner |
+
+Regression: pytest 1078/1078, e2e headed 250/250, real-data audit 89 PASS / 1 PARTIAL, faceless + tester 61/61.
+Usefulness for faceless creators: 6.5 → 8/10. Interactive private beta: **GO** (access route is the owner's call).
 
 ## Stage 3: future development only (roadmap, not built now)
 

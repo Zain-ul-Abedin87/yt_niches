@@ -1,3 +1,6 @@
+> **Status 18 Dec 2026: implemented** (owner approved the smallest safe architecture). See `docs/TESTER_ACCESS.md`
+> "Interactive test copies" and `docs/audit/2026-12-18-faceless/FACELESS_BETA_REPORT.md`.
+
 # Internal tester access: what works today and the smallest safe next step (18 Dec 2026)
 
 Testers are non-technical YouTube creators. The question was: what is the smallest safe way to let them explore

@@ -32,7 +32,7 @@ from sqlalchemy.orm import Session
 from ..collectors.quota import QuotaBudgetExceeded, QuotaExhaustedByGoogle
 from ..collectors.youtube_client import YouTubeApiError, YouTubeClient
 from ..models import (
-    Alert, Channel, ChannelGroupLink, ChannelLabel, ChannelSnapshot, DiscoveryEvent, DiscoveryHit, DiscoveryQuery,
+    Alert, Channel, ChannelFormat, ChannelGroupLink, ChannelLabel, ChannelSnapshot, DiscoveryEvent, DiscoveryHit, DiscoveryQuery,
     FeaturedCheck, FeaturedLink, Niche, ResearchJob, Video, VideoSnapshot, utcnow,
 )
 from .channels import apply_channel_resource, snapshot_from_resource
@@ -547,7 +547,7 @@ def list_emerging(
     created_on_or_before: date | None = None, candidate_subniche: str | None = None,
     views_min: int | None = None, views_max: int | None = None,
     channel_languages: list[str] | None = None, exclude_languages: list[str] | None = None,
-    country: str | None = None,
+    country: str | None = None, fmt: str = "",
 ) -> list[EmergingView]:
     """Channels that came from discovery. Filters use values the user picks; no thresholds of our own.
     Order: newest discovery first (our own record), then title.
@@ -628,6 +628,16 @@ def list_emerging(
             stmt = stmt.where(exists().where(and_(ChannelGroupLink.channel_id == Channel.id, ChannelGroupLink.role == role)))
         elif label != "growth_status_unknown":  # true for every channel while derived metrics are off
             stmt = stmt.where(exists().where(and_(ChannelLabel.channel_id == Channel.id, ChannelLabel.label == label)))
+    if fmt:  # the person's own format calls (formats.py); unknown = nobody classified it
+        from sqlalchemy import and_, exists
+        def is_fmt(value):
+            return exists().where(and_(ChannelFormat.channel_id == Channel.id, ChannelFormat.format == value))
+        if fmt == "faceless_first":
+            stmt = stmt.order_by(~is_fmt("faceless"))
+        elif fmt == "unknown":
+            stmt = stmt.where(~exists().where(ChannelFormat.channel_id == Channel.id))
+        elif fmt in ("faceless", "on_camera", "mixed"):
+            stmt = stmt.where(is_fmt(fmt))
     if sort == "title":
         stmt = stmt.order_by(func.lower(Channel.title), Channel.id)
     elif sort == "created":

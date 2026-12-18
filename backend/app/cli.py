@@ -298,8 +298,54 @@ def _add_phase_a_parsers(sub) -> None:
     rt.add_argument("--dir", default=str(default_backup_dir()), help="backup folder to look in")
 
 
+def _tester_command(args, settings) -> int:
+    """Per-tester copies for the interactive private beta. Never writes to the owner's database."""
+    import os
+
+    from .services import tester_copies as TC
+    try:
+        if args.cmd == "tester-create":
+            r = TC.create_copy(args.name, args.groups.split(","), source_url=settings.resolved_database_url(),
+                               port=args.port, hosts=args.hosts)
+            print(f"Tester copy {r.name}: {r.db}")
+            print(f"Groups: {', '.join(r.groups)} | channels {r.counts.get('channels', 0)}, videos "
+                  f"{r.counts.get('videos', 0)}, saved searches {r.counts.get('discovery_queries', 0)}")
+            print(f"Port {r.port}. Password (give it to this tester only): {r.password}")
+            print(f"Start it with: python -m backend.app.cli tester-serve {r.name}")
+            return 0
+        if args.cmd == "tester-list":
+            rows = TC.list_testers()
+            for t in rows:
+                print(f"{t['name']}: port {t['port']}, groups {', '.join(t['groups'])}, made {t['created_at']}")
+            print(f"{len(rows)} tester cop{'y' if len(rows) == 1 else 'ies'} (at most {TC.MAX_TESTERS}).")
+            return 0
+        if args.cmd == "tester-remove":
+            if not args.yes:
+                print(f"This deletes tester {args.name}'s copy and everything they saved. Add --yes to do it.")
+                return 1
+            print("Removed." if TC.remove_copy(args.name) else "No such tester.")
+            return 0
+        cfg = TC.load_config(args.name)
+        os.environ.update(TC.serve_env(cfg))
+        get_settings.cache_clear()
+        from .services.tester_access import interactive_problems
+        problems = interactive_problems(get_settings())
+        if problems:
+            print("Not started: " + "; ".join(problems))
+            return 1
+        import uvicorn
+        print(f"Tester {cfg['name']} on http://{args.host}:{cfg['port']}/ (saves stay in {cfg['db']})")
+        uvicorn.run("backend.app.main:create_app", factory=True, host=args.host, port=cfg["port"])
+        return 0
+    except TC.TesterCopyError as exc:
+        print(f"Error: {exc}")
+        return 1
+
+
 def _phase_a_command(args, settings) -> int | None:
     """Commands that must run before any migration because they only read. None = not ours."""
+    if args.cmd in ("tester-create", "tester-serve", "tester-list", "tester-remove"):
+        return _tester_command(args, settings)
     if args.cmd == "restore-test":
         from pathlib import Path
 
@@ -454,6 +500,20 @@ def _main(argv: list[str] | None) -> int:
     srv = sub.add_parser("serve", help="Run the dashboard")
     srv.add_argument("--host", default="127.0.0.1")
     srv.add_argument("--port", type=int, default=8000)
+    tc = sub.add_parser("tester-create", help="Make a tester's own copy (data/testers/NAME.db) with only the "
+                                              "research groups you share. Your database is only read.")
+    tc.add_argument("name")
+    tc.add_argument("--groups", required=True, help="comma-separated group slugs, e.g. technology")
+    tc.add_argument("--port", type=int, help="default: the next free port from 8101")
+    tc.add_argument("--hosts", default="", help="host names testers use to reach it (e.g. your PC's LAN address)")
+    ts = sub.add_parser("tester-serve", help="Serve one tester's copy: their password, saves on, no YouTube key, "
+                                             "no AI, no automation")
+    ts.add_argument("name")
+    ts.add_argument("--host", default="127.0.0.1")
+    sub.add_parser("tester-list", help="List tester copies (no passwords)")
+    tr = sub.add_parser("tester-remove", help="Delete one tester's copy and its config")
+    tr.add_argument("name")
+    tr.add_argument("--yes", action="store_true", help="really delete it")
     _phase_a_add_parsers(sub)  # --- phase A backend --- (commands defined at the end of this file)
     _own_analytics_parser(sub)  # --- own analytics ---
     _add_phase_a_parsers(sub)  # --- phase A docs/tools ---

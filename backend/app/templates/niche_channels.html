@@ -1,4 +1,4 @@
-{% extends "base.html" %}{% from "_ui.html" import icon, badge, page_head, panel_head, avatar, empty %}{% from "_macros.html" import n, dt %}
+{% extends "base.html" %}{% from "_ui.html" import icon, badge, page_head, panel_head, avatar, empty, fmt_badge, fmt_form, fmt_filter %}{% from "_macros.html" import n, dt %}
 {% macro fb(r, action, label) %}<form method="post" action="/ui/research/feedback" class="inline"><input type="hidden" name="channel_id" value="{{ r.channel.id }}"><input type="hidden" name="back" value="{{ request.url.path }}{{ '?' ~ request.url.query if request.url.query else '' }}"><input type="hidden" name="group" value="{{ current_group.slug if current_group else '' }}"><input type="hidden" name="action" value="{{ action }}"><button class="sm" data-feedback="{{ action }}">{{ label }}</button></form>{% endmacro %}
 {% block title %}Channels · {{ c.name }}{% endblock %}{% block body %}
 {% call page_head("Channels: " ~ c.name, "Every channel the saved searches of this category found, with the raw figures YouTube gave at the last collection. Nothing here is estimated.", ("/niches/" ~ c.slug, c.name)) %}{% endcall %}
@@ -11,6 +11,7 @@
 <label>Created before <input type="date" name="created_before" value="{{ f.created_before }}"></label>
 <label>Channel language <input name="language" value="{{ f.language }}" size="10" placeholder="es, ar, unknown"></label>
 <label>Country <input name="country" value="{{ f.country }}" size="8" placeholder="US, DE, unknown"></label>
+{{ fmt_filter(f.fmt) }}
 <label>Total views from <input name="min_views" value="{{ f.min_views }}" size="10" inputmode="numeric"></label>
 <label>to <input name="max_views" value="{{ f.max_views }}" size="10" inputmode="numeric"></label>
 <label>Videos from <input name="min_videos" value="{{ f.min_videos }}" size="6" inputmode="numeric"></label>
@@ -24,7 +25,7 @@
 <section class="panel" id="niche-channel-table">{{ panel_head(t.total ~ " channels", count=none, icon_name="user") }}
 {% if t.rows %}<div class="tbl"><table class="stack"><tr class="head"><th>Channel</th><th>Subscribers</th><th>Total views</th><th>Videos</th><th>Created (YouTube)</th><th>First upload / stored uploads</th><th>Top stored video</th><th>Language, country</th><th>Found, last collected</th><th>Your review</th></tr>
 {% for r in t.rows %}{% set ch = r.channel %}<tr class="niche-channel">
-<td data-label="Channel"><div class="row">{{ avatar(ch, "sm") }}<div><a class="title" dir="auto" href="/channels/{{ ch.id }}">{{ ch.title or ch.handle or ch.youtube_channel_id }}</a><br>
+<td data-label="Channel"><div class="row">{{ avatar(ch, "sm") }}<div><a class="title" dir="auto" href="/channels/{{ ch.id }}">{{ ch.title or ch.handle or ch.youtube_channel_id }}</a> {% set fr = formats.get(ch.id) %}{{ fmt_badge(fr.format if fr else "unknown") }}<br>
 <a class="muted" href="https://www.youtube.com/channel/{{ ch.youtube_channel_id }}" rel="noopener" target="_blank">{{ ch.handle or "open on YouTube" }}</a></div></div>
 {% if r.examples %}<ul class="sub">{% for vid, title in r.examples %}<li><a dir="auto" href="https://www.youtube.com/watch?v={{ vid }}" rel="noopener" target="_blank">{{ title }}</a></li>{% endfor %}</ul>{% endif %}</td>
 <td data-label="Subscribers">{% if r.subscribers_hidden %}<span class="muted">hidden by the channel</span>{% elif r.subscribers is not none %}{{ n(r.subscribers) }}{% else %}<span class="muted">not collected</span>{% endif %}</td>
@@ -37,7 +38,7 @@
 <td data-label="Found">{{ dt(r.first_found) }}<br><span class="muted">{{ "collected " ~ dt(r.stats_date) if r.stats_date else "figures not collected" }}</span></td>
 <td data-label="Your review">{% for lab in r.labels %}{{ badge(lab|replace("_", " "), "muted") }} {% endfor %}
 {{ fb(r, "not_relevant", "Not relevant") }}{% if current_group %}{{ fb(r, "competitor", "Add as competitor") }}{{ fb(r, "reference", "Add as reference") }}{% endif %}
-<a class="btn sm" href="/research?q={{ ('https://www.youtube.com/channel/' ~ ch.youtube_channel_id)|urlencode }}">Research</a></td></tr>{% endfor %}</table></div>
+<a class="btn sm" href="/research?q={{ ('https://www.youtube.com/channel/' ~ ch.youtube_channel_id)|urlencode }}">Research</a><div>{% set fr = formats.get(ch.id) %}{{ fmt_form(ch, fr.format if fr else "unknown", "/niches/" ~ c.slug ~ "/channels" ~ ("?" ~ request.url.query if request.url.query else "")) }}</div></td></tr>{% endfor %}</table></div>
 {% if t.pages > 1 %}<p class="row pager">{% for p in range(1, t.pages + 1) %}{% if p == t.page %}<strong>{{ p }}</strong>{% else %}<a href="/niches/{{ c.slug }}/channels?{{ (keep + [('page', p)])|urlencode }}">{{ p }}</a>{% endif %} {% endfor %}</p>{% endif %}
 {% elif t.n_queries %}{{ empty("No channel matches these filters.", "Clear the filters, or choose another sub-niche.") }}
 {% elif elsewhere %}{{ empty("Nothing for this category is stored in " ~ current_group.name ~ ".", "It has research in " ~ (elsewhere|map(attribute='name')|join(', ')) ~ ". Open it there.", "/niches/" ~ c.slug ~ "/channels?group=" ~ elsewhere[0].slug, "Show " ~ elsewhere[0].name) }}

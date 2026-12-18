@@ -100,6 +100,10 @@ def create_app(run_migrations: bool = True) -> FastAPI:
                    "docs/TESTER_ACCESS.md.")
             return HTMLResponse(T.page("Not available", why), status_code=403)
         request.state.tester = kind == "tester"
+        if kind == "tester" and settings.tester_can_save and T.interactive_problems(settings):
+            return HTMLResponse(T.page("Not available", "This test copy is not set up safely for saving yet ("
+                                       + "; ".join(T.interactive_problems(settings)) + "). The owner can start it "
+                                       "with the tester-serve command; see docs/TESTER_ACCESS.md."), status_code=403)
         if kind == "tester":
             key = T.client_key(request)
             if T.locked_out(key):
@@ -120,9 +124,14 @@ def create_app(run_migrations: bool = True) -> FastAPI:
                     resp.set_cookie(T.PRIVACY_COOKIE, PRIVACY_VERSION, max_age=30 * 86400, samesite="lax",
                                     httponly=True, secure=True)
                     return resp
-                if path not in T.OPEN_POSTS:
-                    return HTMLResponse(T.page("Look only", "In the test copy you can look around, but changes, "
-                                               "searches and collections are switched off."), status_code=403)
+                if not T.save_allowed(path, settings):
+                    text = ("In your test copy you can save ideas, notes, keyword lists and evidence, research "
+                            "topics and channel formats. Searches, collections, AI and settings are switched "
+                            "off, so nothing here uses YouTube quota or AI credits."
+                            if settings.tester_can_save else
+                            "In the test copy you can look around, but changes, searches and collections are "
+                            "switched off.")
+                    return HTMLResponse(T.page("Not available in the test copy", text), status_code=403)
         if request.method not in ("GET", "HEAD", "OPTIONS"):
             site = request.headers.get("sec-fetch-site")
             origin = request.headers.get("origin")

@@ -165,7 +165,7 @@ def _keywords(session: Session, out: NicheIdeas, seeds: list[str], group) -> Non
     # of the page, above the observed keywords the other seeds found.
     if any(k.s.observed for k in merged.values()):
         if empty_seeds:
-            out.notes.append("No shared wording stored yet for these seeds: " + ", ".join(f'"{x}"' for x in empty_seeds)
+            out.notes.append("No other shared wording stored yet for these seeds (a seed's own words are never suggested back to it): " + ", ".join(f'"{x}"' for x in empty_seeds)
                              + ". The keywords below come from the other seeds.")
         seed_notes = [n for n in seed_notes if not n.startswith(("Too little stored evidence", "Nothing stored matches"))]
     for note in seed_notes:

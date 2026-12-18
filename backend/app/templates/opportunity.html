@@ -12,6 +12,6 @@
 <p><label>Note for the history <input name="note"></label></p>
 <button>Save changes</button></form></details>
 <table><thead><tr><th>When</th><th>What</th><th>From</th><th>To</th><th>By</th><th>Note</th></tr></thead><tbody>
-{% for e in history %}<tr><td>{{ e.changed_at }}</td><td>{{ e.field }}</td><td>{{ e.old or "" }}</td><td>{{ e.new or "" }}</td><td>{{ e.changed_by }}</td><td>{{ e.note or "" }}</td></tr>{% else %}<tr><td colspan="6" class="muted">No history recorded (opportunities saved before 16 Dec 2026 start their history at their next change).</td></tr>{% endfor %}
+{% for e in history %}<tr><td>{{ (e.changed_at|string)[:16]|replace("T", " ") }} UTC</td><td>{{ e.field }}</td><td>{{ e.old or "" }}</td><td>{{ e.new or "" }}</td><td>{{ e.changed_by }}</td><td>{{ e.note or "" }}</td></tr>{% else %}<tr><td colspan="6" class="muted">No history recorded (opportunities saved before 16 Dec 2026 start their history at their next change).</td></tr>{% endfor %}
 </tbody></table>
 {% endblock %}

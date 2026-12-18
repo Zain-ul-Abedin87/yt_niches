@@ -600,6 +600,23 @@ class ChannelTag(Base):
     created_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=True)
 
 
+CHANNEL_FORMATS = ("faceless", "on_camera", "mixed", "unknown")
+
+
+class ChannelFormat(Base):
+    """The owner's (or a tester's) manual call on how a channel is made: faceless, on camera or mixed.
+    Set by a person only; the app never guesses it (no detection, no confidence score). A channel without a
+    row is "unknown". Every change is also written to the channel's history (ChannelReviewEvent "format")."""
+
+    __tablename__ = "channel_formats"
+
+    channel_id: Mapped[int] = mapped_column(ForeignKey("channels.id", ondelete="CASCADE"), primary_key=True)
+    format: Mapped[str] = mapped_column(String(16))
+    set_by: Mapped[str] = mapped_column(String(16), default="user")  # user | tester | mcp
+    note: Mapped[str | None] = mapped_column(Text)
+    set_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
 class ChannelLabel(Base):
     __tablename__ = "channel_labels"
     __table_args__ = (UniqueConstraint("channel_id", "label", name="uq_channel_label"),)

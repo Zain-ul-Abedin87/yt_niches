@@ -192,7 +192,7 @@ def niche_channels(session: Session, cat: Category, group=None, *, q: str = "", 
                    min_subs: str = "", max_subs: str = "", created_after: str = "", created_before: str = "",
                    language: str = "", sort: str = "found", page: int = 1, per_page: int = PER_PAGE,
                    country: str = "", min_views: str = "", max_views: str = "", min_videos: str = "",
-                   max_videos: str = "") -> ChannelTable:
+                   max_videos: str = "", fmt: str = "") -> ChannelTable:
     from .groups import labels_of
     errors: list[str] = []
 
@@ -293,6 +293,9 @@ def niche_channels(session: Session, cat: Category, group=None, *, q: str = "", 
     }.get(sort)
     if key:
         rows.sort(key=key)
+    if fmt:  # the person's own faceless / on camera / mixed calls; never guessed
+        from . import formats as F
+        rows = F.apply(rows, fmt, F.formats_of(session, [r.channel.id for r in rows]), key=lambda r: r.channel.id)
     total = len(rows)
     pages = max(1, -(-total // per_page))
     page = min(max(1, page), pages)
@@ -361,7 +364,7 @@ def niche_videos(session: Session, cat: Category, group=None, *, window: str = "
                  end: str = "", sort: str = "newest", sub_niche: str = "", language: str = "",
                  now: datetime | None = None, limit: int = 200, min_views: str = "", max_views: str = "",
                  min_minutes: str = "", max_minutes: str = "", length: str = "",
-                 country: str = "") -> list[VideoRow]:
+                 country: str = "", fmt: str = "") -> list[VideoRow]:
     lo, hi = video_window(window, start, end, now)
     langs = L.parse_list(language, "Video language")
     countries = parse_countries(country, "Channel country")
@@ -424,4 +427,7 @@ def niche_videos(session: Session, cat: Category, group=None, *, window: str = "
         rows.sort(key=lambda r: (r.duration is None, sign * (r.duration or 0)))
     else:
         rows.sort(key=lambda r: (r.published_at is None, -(r.published_at.timestamp() if r.published_at else 0)))
+    if fmt:
+        from . import formats as F
+        rows = F.apply(rows, fmt, F.formats_of(session, [r.channel.id for r in rows]), key=lambda r: r.channel.id)
     return rows[:limit]

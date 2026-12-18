@@ -1,8 +1,9 @@
-{% extends "base.html" %}{% from "_macros.html" import snap, ytc %}{% from "_ui.html" import icon, badge, page_head, empty, channel_card, avatar, class_badge %}
+{% extends "base.html" %}{% from "_macros.html" import snap, ytc %}{% from "_ui.html" import icon, badge, page_head, empty, channel_card, avatar, class_badge, fmt_badge, fmt_form, fmt_filter %}
 {% block title %}Competitors{% endblock %}{% block body %}
 {% call page_head("Competitors", help) %}<a class="btn" href="/compare">{{ icon('columns') }} Compare channels</a>{% endcall %}
 <p class="muted">Channels you classified yourself, listed per research group. A channel shows in a group only after you link it there; nothing is labelled a competitor automatically, and your own channels never appear here. Raw public figures only, each with its collection time; no ranking or score. Tick 2 to 5 channels in one group to compare them side by side.</p>
 
+<form method="get" action="/competitors" class="card row" id="competitor-format">{% if tag %}<input type="hidden" name="tag" value="{{ tag }}">{% endif %}{{ fmt_filter(fmt) }}<button class="sm">Apply</button> <span class="muted">Formats are your own calls. "Faceless first" keeps every channel and lists the ones you marked faceless on top.</span></form>
 <details class="filters"><summary>{{ icon('plus') }} Add a competitor</summary>
 <form method="post" action="/ui/competitors">
 <label>Channel link <input name="url" placeholder="https://www.youtube.com/@handle" size="40" required></label>
@@ -34,7 +35,7 @@
 {% for k, chans in by_class.items() %}{% for c in chans %}{% set l = link_of[c.id] %}
 <tr data-item data-text="{{ (c.title ~ ' ' ~ (c.handle or '') ~ ' ' ~ (c.niche_label or ''))|lower }}" data-class="{{ c.classification }}">
 <td><input type="checkbox" name="ids" value="{{ c.id }}" form="{{ cmp }}" data-compare aria-label="Compare {{ c.title }}"></td>
-<td data-label="Channel"><div class="cell-ch">{{ avatar(c, 'sm') }}<div><a href="/channels/{{ c.id }}">{{ c.title }}</a>{% if c.tracking_status != "tracked" %} <span class="tag">{{ c.tracking_status }}</span>{% endif %}<br><span class="muted">{{ ytc(c) }}</span></div></div></td>
+<td data-label="Channel"><div class="cell-ch">{{ avatar(c, 'sm') }}<div><a href="/channels/{{ c.id }}">{{ c.title }}</a>{% if c.tracking_status != "tracked" %} <span class="tag">{{ c.tracking_status }}</span>{% endif %} {% set fr = formats.get(c.id) %}{{ fmt_badge(fr.format if fr else "unknown") }}<br><span class="muted">{{ ytc(c) }}</span><br>{{ fmt_form(c, fr.format if fr else "unknown", "/competitors") }}</div></div></td>
 <td data-label="Your label">{{ class_badge(c.classification, labels) }}</td>
 <td data-label="Why">{{ l.reason if l and l.reason else "?" }}{% if l %}<br><span class="muted">{{ l.role }} · {{ l.created_at.date() if l.created_at else "" }}</span>{% endif %}</td>
 <td data-label="Latest raw observation">{{ snap(latest(c)) }}</td>

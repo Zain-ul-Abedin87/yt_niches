@@ -58,7 +58,7 @@ def _aware(d: datetime | None) -> datetime | None:
 
 def video_lab(session: Session, ctx: ResearchContext, window: str = "7d", *, start: str = "", end: str = "",
               sort: str = "newest", now: datetime | None = None, limit: int = 100,
-              country: str = "") -> list[LabRow]:
+              country: str = "", fmt: str = "") -> list[LabRow]:
     """country: the channel's own declared country (two-letter codes, or "unknown"); ValueError when invalid."""
     from .niche_tables import country_matches, parse_countries
     lo, hi = window_bounds(window, start, end, now)
@@ -90,4 +90,8 @@ def video_lab(session: Session, ctx: ResearchContext, window: str = "7d", *, sta
                   else 1)
     else:
         rows.sort(key=lambda r: _aware(r.video.published_at), reverse=True)
+    if fmt:  # the person's own format calls on the channels; never guessed
+        from . import formats as F
+        rows = F.apply(rows, fmt, F.formats_of(session, [r.video.channel_id for r in rows]),
+                       key=lambda r: r.video.channel_id)
     return rows[:limit]

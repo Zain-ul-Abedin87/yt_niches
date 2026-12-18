@@ -14,6 +14,7 @@ The owner on 127.0.0.1 / localhost is unchanged. A request that reaches a local 
 from __future__ import annotations
 
 import base64
+import re
 import binascii
 import secrets
 import threading
@@ -28,6 +29,20 @@ FORWARD_HEADERS = ("x-forwarded-for", "x-forwarded-host", "x-forwarded-proto", "
 CLOSED_PREFIXES = ("/api", "/docs", "/redoc", "/openapi.json", "/settings", "/automation",
                    "/my-channels/private", "/ai-admin")
 OPEN_POSTS = ("/ui/group", "/ui/privacy/accept")
+# With YTI_TESTER_CAN_SAVE on (a tester's own copy, docs/TESTER_ACCESS.md): writes that stay inside that copy.
+# Nothing here calls YouTube or an AI model. Searches, collections, comment fetches, AI, settings, groups,
+# saved-search admin and automation are not listed, so they stay closed even though the copy has no keys.
+SAVE_POSTS = tuple(re.compile(p) for p in (
+    r"/ui/opportunities", r"/ui/opportunities/\d+/(edit|status)",          # video ideas
+    r"/ui/notes",                                                          # notes
+    r"/ui/keyword-lists", r"/ui/keyword-lists/\d+/(add|remove)",           # keyword lists
+    r"/ui/keyword-evidence", r"/ui/keywords/suggestion/(save|feedback)",    # keyword evidence
+    r"/ui/channels/\d+/(format|tags|review-discovered)",                   # manual classifications
+    r"/ui/research/feedback", r"/ui/format-preference",
+    r"/ui/topics", r"/ui/topics/pin", r"/ui/topics/\d+/(pin|problems|brief)",  # research topics (no run)
+    r"/ui/reports", r"/ui/briefs/\d+/review", r"/ui/briefs/\d+/titles/\d+",
+    r"/ui/saved-filters/(save|delete)",
+))
 MAX_FAILURES = 10
 LOCKOUT_SECONDS = 600
 
@@ -61,6 +76,34 @@ def personal_database(settings) -> bool:
 
 def enabled(settings) -> bool:
     return len(settings.tester_password or "") >= MIN_PASSWORD and not personal_database(settings)
+
+
+def save_allowed(path: str, settings) -> bool:
+    """A tester's POST that may write to their own copy."""
+    if path in OPEN_POSTS:
+        return True
+    return bool(settings.tester_can_save) and any(p.fullmatch(path) for p in SAVE_POSTS)
+
+
+def interactive_problems(settings) -> list[str]:
+    """Why a copy is not safe for testers who save: anything that could spend quota or money, or reach the
+    owner's private data. Empty = safe. Tester access is refused while this lists anything."""
+    out = []
+    if personal_database(settings):
+        out.append("it runs on the owner's own database")
+    if settings.youtube_api_key:
+        out.append("a YouTube API key is set")
+    if settings.anthropic_api_key:
+        out.append("an Anthropic API key is set")
+    if settings.ai_assistant_enabled or (settings.ai_provider or "rules") != "rules":
+        out.append("the AI assistant is on")
+    if settings.llm_enabled:
+        out.append("the local language model is on")
+    if settings.own_analytics_enabled:
+        out.append("own-channel analytics is on")
+    if settings.automation_discovery_enabled:
+        out.append("automatic discovery is on")
+    return out
 
 
 def forwarded(headers) -> bool:
@@ -120,7 +163,7 @@ def closed_path(path: str) -> bool:
 
 
 PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport"
-content="width=device-width,initial-scale=1"><title>{title}</title>
+content="width=device-width,initial-scale=1"><title>{title}</title><link rel="icon" href="data:,">
 <style>body{{font-family:system-ui,sans-serif;max-width:36rem;margin:3rem auto;padding:0 1rem;line-height:1.5}}</style>
 </head><body><h1>{title}</h1><p>{text}</p><p><a href="/">Back to the dashboard</a></p></body></html>"""
 

@@ -267,6 +267,28 @@ def _phrases(title: str) -> set[str]:
     return out
 
 
+def _inside(short: list[str], long: list[str]) -> bool:
+    n = len(short)
+    return any(long[i:i + n] == short for i in range(len(long) - n + 1))
+
+
+def drop_subsumed(rows, query_terms=frozenset()):
+    """W-06: drop a phrase that is only a cut-down copy of a longer stored phrase with exactly the same evidence
+    ("pcp air" when "pcp air rifle" has the same videos and channels). Shorter phrases with MORE evidence stay:
+    they are a real, broader keyword, not a fragment."""
+    out = []
+    for r in rows:
+        words = r.phrase.split()
+        # a longer phrase that only adds the words you typed ("smartwatch batteries tested" for "smartwatch")
+        # does not make "batteries tested" a fragment: it is the keyword the input leads to.
+        if any(len(q.phrase.split()) > len(words) and (q.videos, q.channels) == (r.videos, r.channels)
+               and _inside(words, q.phrase.split())
+               and not set(q.phrase.split()) - set(words) <= set(query_terms) for q in rows):
+            continue
+        out.append(r)
+    return out
+
+
 def _seed_from_channel(session: Session, ch: Channel) -> str:
     titles = session.execute(select(Video.title, Video.tags).where(Video.channel_id == ch.id)
                              .order_by(Video.published_at.desc()).limit(50)).all()
@@ -405,6 +427,10 @@ def build_context(session: Session, raw: str, *, scope: ResearchGroup | None = N
     tset = set(ctx.terms)
     for gid, vocab in group_vocab_counts(session).items():
         shared = sorted((w for w in vocab if w in tset), key=lambda w: -vocab[w])
+        # W-08: one shared word with ANOTHER group than the one you are researching in ("gadget" on a
+        # Technology input) is not enough to suggest that group's niche.
+        if ctx.group is not None and gid != ctx.group.id and len(shared) < 2:
+            continue
         if shared and gid in all_groups:
             g = all_groups[gid]
             ctx.niches.append(NicheSuggestion(
@@ -484,6 +510,7 @@ def build_context(session: Session, raw: str, *, scope: ResearchGroup | None = N
     rows = [PhraseRow(p, n, len(ph_channels[p]), ph_own[p]) for p, n in ph_videos.items()
             if len(ph_channels[p]) >= 2 and not set(p.split()) <= query_set | {""}]
     rows.sort(key=lambda r: (-r.channels, -r.videos, -len(r.phrase.split())))
+    rows = drop_subsumed(rows, query_set)
     # Phrases are matched on word stems; show them in a real title's wording ("accessories", not "accessori").
     from .keyword_suggestions import display_form, is_generic
     shown = {r.phrase: display_form(r.phrase, [v.title or "" for v in ph_examples[r.phrase]]) for r in rows[:limit * 2]}

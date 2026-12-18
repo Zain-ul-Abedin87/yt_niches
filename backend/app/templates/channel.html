@@ -1,4 +1,4 @@
-{% extends "base.html" %}{% from "_macros.html" import snap, dt, ytc, note_form, notes_list, review_buttons, raw_chart %}{% from "_ui.html" import icon, badge, avatar, status_badge, class_badge, tabs %}
+{% extends "base.html" %}{% from "_macros.html" import snap, dt, ytc, note_form, notes_list, review_buttons, raw_chart %}{% from "_ui.html" import icon, badge, avatar, status_badge, class_badge, tabs, fmt_badge, fmt_form %}
 {% block title %}{{ ch.title }}{% endblock %}{% block body %}
 {% set back = '/my-channels' if ch.is_owned else '/emerging' if ch.discovered_at else '/competitors' %}
 <p class="crumb"><a href="{{ back }}">{{ icon('arrow-left') }} Back</a></p>
@@ -9,6 +9,7 @@
 {% if help %}<p class="help">{{ help }}</p>{% endif %}
 <p class="muted">{{ ytc(ch) }} · {{ ch.youtube_channel_id }} · created {{ ch.channel_created_at.date() if ch.channel_created_at else "?" }} · country {{ ch.country or "not declared" }}</p>
 <div class="chips">{% if ch.is_owned %}{{ status_badge("owned") }}{% else %}{{ class_badge(ch.classification, labels) }}{{ badge("review: " ~ ch.tracking_status, "muted") }}{% endif %}{% if ch.niche_label %}{{ badge("niche: " ~ ch.niche_label, "muted") }}{% endif %}{% if ch.target_markets %}{{ badge("market: " ~ ch.target_markets, "muted") }}{% endif %}</div>
+{% if not ch.is_owned %}<p class="fmt-line" id="channel-format">{{ fmt_badge(fmt_row.format if fmt_row else "unknown") }} {% if fmt_row %}<span class="muted">set by {{ "a tester" if fmt_row.set_by == "tester" else "you" }} on {{ fmt_row.set_at.strftime("%Y-%m-%d") }}{% if fmt_row.note %}: "{{ fmt_row.note }}"{% endif %}</span>{% else %}<span class="muted">Nobody has classified this channel's format. The app never guesses it.</span>{% endif %}<br>{{ fmt_form(ch, fmt_row.format if fmt_row else "unknown", "/channels/" ~ ch.id, fmt_row.note if fmt_row else "") }}</p>{% endif %}
 </div>
 <div class="actions">
 <a class="btn" href="/compare?ids={{ ch.id }}">{{ icon('columns') }} Compare with other channels</a>

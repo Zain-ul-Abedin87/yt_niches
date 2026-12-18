@@ -89,6 +89,11 @@ class Settings(BaseSettings):
     # the JSON API stay closed to them. YTI_TESTER_HOSTS lists the tunnel's host name(s).
     tester_password: str = Field(default="", repr=False)
     tester_hosts: str = ""
+    # Interactive tester copy (docs/TESTER_ACCESS.md): testers may also save their own local research (ideas,
+    # notes, keyword lists and evidence, channel formats and tags). Only on a copy with no YouTube key, no AI
+    # key and no automation; the server refuses tester access otherwise. Quota, AI and admin paths stay closed.
+    tester_can_save: bool = False
+    tester_name: str = ""
     log_level: str = "INFO"
     # ---- Own-channel YouTube Analytics (private, OAuth; docs/OWN_ANALYTICS_SETUP.md) ----------
     # Off by default. While False: no OAuth, no Analytics/Reporting API call, no token use.

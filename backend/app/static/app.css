@@ -423,3 +423,20 @@ form[aria-busy=true] button,#content[aria-busy=true]{cursor:progress}
 .side details.nav-fold>summary.grp::before{content:"\25B8";font-size:10px;transition:transform .15s}
 .side details.nav-fold[open]>summary.grp::before{transform:rotate(90deg)}
 .side details.nav-fold>summary.grp:focus-visible{outline:2px solid var(--accent,#5b8cff);outline-offset:2px}
+/* Faceless-first research mode: a person's own format call on a channel */
+.badge.fmt-faceless{background:var(--ok-bg);color:var(--ok)}
+.badge.fmt-on_camera{background:var(--accent-bg);color:var(--accent-ink)}
+.badge.fmt-mixed{background:var(--warn-bg);color:var(--warn)}
+.badge.fmt-unknown{background:transparent;color:var(--muted);border:1px dashed var(--border-strong)}
+.fmt-form{position:relative}
+.fmt-form select,.fmt-form input{font-size:12px;padding:2px 4px}
+td .fmt-form{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:4px;max-width:150px}
+td .fmt-form select,td .fmt-form input{width:100%;min-width:0;box-sizing:border-box}
+.fact-label{font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--ok)}
+.sugg-label{font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--warn)}
+.idea .suggest{border-left:3px solid var(--warn);padding-left:10px;margin:8px 0}
+.idea .facts{border-left:3px solid var(--ok);padding-left:10px;margin:8px 0}
+.workflow-strip ol{display:flex;flex-wrap:wrap;gap:6px;list-style:none;padding:0;margin:var(--s3,12px) 0}
+.workflow-strip li a{display:inline-block;padding:4px 10px;border:1px solid var(--border);border-radius:999px;font-size:13px;text-decoration:none}
+.workflow-strip li a:hover{border-color:var(--border-strong)}
+.pref-form select{font-size:13px}

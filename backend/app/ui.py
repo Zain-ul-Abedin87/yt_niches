@@ -34,6 +34,7 @@ from .services.discovery import (
     EMERGING_SORTS, hits_for_query, latest_featured_check, list_emerging, niche_names, run_discovery, search_stored_videos,
 )
 from .services.charts import channel_charts
+from .services import formats as FMT
 from .services import groups as G
 from .services import niche_radar as NR
 from .services import saved_filters
@@ -113,7 +114,7 @@ PAGE_HELP = {
     "/niches": "Browse niches without typing anything. Each card shows only what your saved searches already stored: "
                "real channel and video examples, languages and the last research date. A niche with nothing stored "
                "says so and lets you save a search for it. Add, edit, turn off or reorder categories as you like.",
-    "/research/ideas": "Ideas built from your research input, each with its evidence: stored reference videos and channels, viewer questions word for word, a possible gap, an angle, an outline and what still needs checking. Titles, hooks and thumbnail ideas are written by Claude only when you ask and turn it on.",
+    "/research/ideas": "Ideas built from your research input, each with its evidence: stored reference videos and channels, viewer questions word for word, a possible gap, an angle, an outline and what still needs checking. Facts are kept apart from suggestions: title starting points, a hook, a thumbnail concept and a production approach are written by fixed rules for your format (faceless by default), never by AI on this page; Claude writes fuller ones only when you ask and turn it on. Save any idea with its evidence.",
     "/research/videos": "Stored videos that match your research input, inside a time window you pick (24 hours to 30 days, or your own dates). Raw public counts with the time they were collected; no viral labels, no views-per-day, no predictions.",
     "/research": "Type one thing: your channel link, a reference channel, a video link or title, a keyword or a niche. The app matches it against everything stored, keeps your research groups apart, and shows channels, videos, phrases and content opportunities. It reads stored data only; a live lookup shows its quota cost and runs only when you press it.",
     "/start": "Your setup checklist. Do the first step that isn't done yet; the rest of the app fills up after that.",
@@ -293,7 +294,9 @@ def _page(request: Request, template: str, ctx: dict, session: Session) -> HTMLR
             "tester": getattr(request.state, "tester", False),
             "db_path": None if getattr(request.state, "tester", False) else _db_path(session),
             "page_help_all": PAGE_HELP, "here": _here(request),
-            "datebar": _datebar(request)}
+            "datebar": _datebar(request), "format_pref": FMT.preference(session),
+            "format_pref_labels": FMT.PREFERENCE_LABELS,
+            "tester_can_save": bool(getattr(request.state, "tester", False) and get_settings().tester_can_save)}
     resp = templates.TemplateResponse(request, template, base | ctx)
     # A page opened with ?group= shows that group in the selector, so keep it as the saved choice too.
     # Otherwise the page's own links (which carry no ?group=) fell back to the old choice: the Firearms
@@ -556,7 +559,12 @@ def research_start(request: Request, q: str = "", session: Session = Depends(get
             ctx = build_context(session, q, scope=_scope(request, session))
         except ValueError as exc:
             error = str(exc)
-    resp = _page(request, "research.html", {"q": q, "ctx": ctx, "error": error, "kinds": KIND_LABELS}, session)
+    formats = {}
+    if ctx is not None:  # your format preference orders the channels (faceless first); nothing is hidden
+        formats = FMT.formats_of(session, [r.channel.id for r in ctx.channels])
+        ctx.channels = FMT.apply(ctx.channels, FMT.default_filter(session), formats, key=lambda r: r.channel.id)
+    resp = _page(request, "research.html", {"q": q, "ctx": ctx, "error": error, "kinds": KIND_LABELS,
+                                            "formats": formats}, session)
     if ctx is not None:
         remember_research_input(resp, request, q)
     return resp
@@ -564,7 +572,8 @@ def research_start(request: Request, q: str = "", session: Session = Depends(get
 
 @router.get("/research/videos", response_class=HTMLResponse)
 def research_video_lab(request: Request, q: str = "", window: str = "7d", start: str = "", end: str = "",
-                       sort: str = "newest", country: str = "", session: Session = Depends(get_session)):
+                       sort: str = "newest", country: str = "", fmt: str | None = None,
+                       session: Session = Depends(get_session)):
     from .services.research_context import build_context
     from .services.video_lab import SORTS, WINDOWS, WindowError, video_lab
     q = (q or "").strip()[:300] or current_research_input(request)
@@ -573,12 +582,14 @@ def research_video_lab(request: Request, q: str = "", window: str = "7d", start:
         try:
             ctx = build_context(session, q, scope=_scope(request, session))
             rows = video_lab(session, ctx, window, start=start, end=end, sort=sort if sort in SORTS else "newest",
-                             country=country.strip()[:40])
+                             country=country.strip()[:40], fmt=FMT.parse_filter(fmt, session))
         except (ValueError, WindowError) as exc:
             error = str(exc)
     return _page(request, "research_videos.html", {
         "q": q, "ctx": ctx, "rows": rows, "error": error, "window": window, "start": start, "end": end,
-        "sort": sort, "windows": WINDOWS, "sorts": SORTS, "country": country.strip()[:40]}, session)
+        "sort": sort, "windows": WINDOWS, "sorts": SORTS, "country": country.strip()[:40],
+        "fmt": FMT.parse_filter(fmt, session) or "all",
+        "formats": FMT.formats_of(session, [r.video.channel_id for r in rows])}, session)
 
 
 @router.get("/research/ideas", response_class=HTMLResponse)
@@ -705,8 +716,10 @@ def channel_page(request: Request, channel_id: int, session: Session = Depends(g
     rels = relationships_for(session, channel_id)
     hits = session.scalars(select(DiscoveryHit).where(DiscoveryHit.youtube_channel_id == ch.youtube_channel_id)
                            .order_by(DiscoveryHit.observed_at.desc()).limit(50)).all()
+    fmt_row = FMT.formats_of(session, [ch.id]).get(ch.id)
     return _page(request, "channel.html", {
         "ch": ch, "perf": perf, "derived": approved, "profile": get_profile(session, channel_id),
+        "fmt_row": fmt_row,
         "profile_fields": PROFILE_FIELDS, "rels": rels,
         "rel_channels": {c.id: c for c in session.scalars(select(Channel)).all()},
         "owned": session.scalars(select(Channel).where(Channel.is_owned.is_(True))).all(),
@@ -745,11 +758,12 @@ def _audience_ctx(session: Session, vids: list[str]) -> dict:
 
 
 @router.get("/competitors", response_class=HTMLResponse)
-def competitors(request: Request, tag: str = "", session: Session = Depends(get_session)):
+def competitors(request: Request, tag: str = "", fmt: str | None = None, session: Session = Depends(get_session)):
     """Competitors per research group. "All" keeps each group as its own section, no combined totals.
     tag: only channels with your tag in that group (tags never cross groups)."""
     grp = _scope(request, session)
     tag = " ".join(tag.split()).lower()
+    fmt_filter = FMT.parse_filter(fmt, session)
     sections = []
     tags_by_section = {}
     for heading, g in G.scope_sections(session, grp, include_unassigned=False):
@@ -757,6 +771,7 @@ def competitors(request: Request, tag: str = "", session: Session = Depends(get_
         tags = G.tags_of(session, [c.id for c in chans], g)
         if tag:
             chans = [c for c in chans if tag in tags.get(c.id, [])]
+        chans = FMT.apply(chans, fmt_filter, FMT.formats_of(session, [c.id for c in chans]))
         links = G.links_of(session, [c.id for c in chans])
         tags_by_section[g.id] = (tags, G.group_tags(session, g))
         sections.append((heading, g, {k: [c for c in chans if c.classification == k] for k in COMPETITOR_GROUPS},
@@ -766,7 +781,9 @@ def competitors(request: Request, tag: str = "", session: Session = Depends(get_
     return _page(request, "competitors.html", {"sections": sections, "unassigned": unassigned,
                                                "tags_by_section": tags_by_section, "tag": tag,
                                                "latest": _latest_snapshot, "niches": niche_names(session),
-                                               "latest_by_channel": _latest_uploads(session, ids)}, session)
+                                               "latest_by_channel": _latest_uploads(session, ids),
+                                               "fmt": fmt_filter or "all",
+                                               "formats": FMT.formats_of(session, ids)}, session)
 
 
 @router.post("/ui/channels/{channel_id}/tags")
@@ -785,6 +802,44 @@ def ui_channel_tag(channel_id: int, tag: str = Form(...), group: str = Form(...)
         return _back(back, str(exc))
     word = "removed" if action == "remove" else "added"
     return _back(back, f"Tag {word}." if changed else "Nothing changed.")
+
+
+def _safe_back(back: str, default: str) -> str:
+    """Only a path on this site; never another host (an open redirect)."""
+    back = (back or "").strip()
+    return back if back.startswith("/") and not back.startswith("//") and "\\" not in back else default
+
+
+@router.post("/ui/channels/{channel_id}/format")
+def ui_channel_format(request: Request, channel_id: int, format: str = Form(...), note: str = Form(""),
+                      back: str = Form(""), session: Session = Depends(get_session)):
+    """Your own call on how a channel is made (faceless, on camera, mixed, or not set). Nothing guesses it."""
+    back = _safe_back(back, f"/channels/{channel_id}")
+    ch = session.get(Channel, channel_id)
+    if ch is None:
+        return _back(back, "Channel not found.")
+    by = "tester" if getattr(request.state, "tester", False) else "user"
+    try:
+        changed = FMT.set_format(session, ch, format, note=note, by=by)
+        session.commit()
+    except FMT.FormatError as exc:
+        session.rollback()
+        return _back(back, f"Format not saved: {exc}.")
+    label = FMT.FORMAT_LABELS.get(format.strip().lower().replace("-", "_").replace(" ", "_"), format)
+    return _back(back, f"{ch.title}: format set to {label}." if changed else "Nothing changed.")
+
+
+@router.post("/ui/format-preference")
+def ui_format_preference(preference: str = Form(...), back: str = Form(""), session: Session = Depends(get_session)):
+    """The creator's own format preference. It orders channel lists and shapes ideas; it hides nothing."""
+    back = _safe_back(back, "/research")
+    try:
+        value = FMT.set_preference(session, preference)
+        session.commit()
+    except FMT.FormatError as exc:
+        session.rollback()
+        return _back(back, f"Not saved: {exc}.")
+    return _back(back, f"Format preference: {FMT.PREFERENCE_LABELS[value]}.")
 
 
 @router.get("/search", response_class=HTMLResponse)
@@ -892,9 +947,10 @@ def emerging(request: Request, niche: str = "", status: str = "", created_after:
              videos_min: str = "", videos_max: str = "", hidden: str = "", sort: str = "",
              language: str = "", created_before: str = "", cat_found: str = "", cat_created: str = "",
              cat_small: str = "", cat_active: str = "", views_min: str = "", views_max: str = "",
-             channel_language: str = "", exclude_language: str = "", country: str = "",
+             channel_language: str = "", exclude_language: str = "", country: str = "", fmt: str | None = None,
              session: Session = Depends(get_session)):
     grp = _scope(request, session)
+    fmt_filter = FMT.parse_filter(fmt, session)
     per_page = 50
     country = country.strip()[:8]
     if country and country.lower() != "unknown" and not re.fullmatch(r"[A-Za-z]{2}", country):
@@ -933,7 +989,7 @@ def emerging(request: Request, niche: str = "", status: str = "", created_after:
                           language=language.strip() or None, created_on_or_before=_date(created_before),
                           views_min=tvmin, views_max=tvmax, limit=per_page + 1, offset=(page - 1) * per_page,
                           channel_languages=lang_in or None, exclude_languages=lang_out or None,
-                          country=country or None)
+                          country=country or None, fmt=fmt_filter)
     has_more = len(views) > per_page
     views = views[:per_page]
     n_tracked = len(session.scalars(select(Channel.id).where(
@@ -968,7 +1024,8 @@ def emerging(request: Request, niche: str = "", status: str = "", created_after:
         "language": language, "created_before": created_before, "cat_found": cat_found,
         "cat_created": cat_created, "cat_small": cat_small, "cat_active": cat_active,
         "views_min": views_min, "views_max": views_max, "channel_language": channel_language,
-        "exclude_language": exclude_language, "country": country},
+        "exclude_language": exclude_language, "country": country, "fmt": fmt_filter or "all"},
+        "formats": FMT.formats_of(session, [v.channel.id for v in views[:per_page]]),
         "channel_lang": LANG.channel_language, "lang_rtl": LANG.is_rtl,
         "categories": categories, "windows_set": windows.any_set(),
         "filter_errors": filter_errors, "sorts": EMERGING_SORTS, "hidden_choices": HIDDEN_CHOICES,
@@ -1824,7 +1881,7 @@ def niche_page(request: Request, slug: str, session: Session = Depends(get_sessi
 def niche_channels_page(request: Request, slug: str, q: str = "", sub: str = "", min_subs: str = "",
                         max_subs: str = "", created_after: str = "", created_before: str = "", language: str = "",
                         country: str = "", min_views: str = "", max_views: str = "", min_videos: str = "",
-                        max_videos: str = "", sort: str = "found", page: int = 1,
+                        max_videos: str = "", sort: str = "found", page: int = 1, fmt: str | None = None,
                         session: Session = Depends(get_session)):
     """Every channel the category's saved searches found, as a table of stored raw YouTube values."""
     from .services import languages as LANGS
@@ -1837,28 +1894,32 @@ def niche_channels_page(request: Request, slug: str, q: str = "", sub: str = "",
          "max_subs": max_subs.strip()[:15], "created_after": created_after.strip()[:10],
          "created_before": created_before.strip()[:10], "language": language.strip()[:60],
          "country": country.strip()[:40], "min_views": min_views.strip()[:18], "max_views": max_views.strip()[:18],
-         "min_videos": min_videos.strip()[:10], "max_videos": max_videos.strip()[:10], "sort": sort}
+         "min_videos": min_videos.strip()[:10], "max_videos": max_videos.strip()[:10], "sort": sort,
+         "fmt": FMT.parse_filter(fmt, session) or "all"}
     try:
         table = NT.niche_channels(session, cat, _scope(request, session), q=f["q"], sub_niche=f["sub"],
                                   min_subs=f["min_subs"], max_subs=f["max_subs"], created_after=f["created_after"],
                                   created_before=f["created_before"], language=f["language"], sort=sort, page=page,
                                   country=f["country"], min_views=f["min_views"], max_views=f["max_views"],
-                                  min_videos=f["min_videos"], max_videos=f["max_videos"])
+                                  min_videos=f["min_videos"], max_videos=f["max_videos"],
+                                  fmt="" if f["fmt"] == "all" else f["fmt"])
     except NT.TableError as exc:
         return _back(f"/niches/{cat.slug}/channels", str(exc))
-    keep = [(k, v) for k, v in f.items() if v and k != "sort" or (k == "sort" and v != "found")]
+    keep = [(k, v) for k, v in f.items() if v and k not in ("sort", "fmt") or (k == "sort" and v != "found")
+            or (k == "fmt" and v != FMT.parse_filter(None, session) and v)]
     grp = _scope(request, session)
     elsewhere = _research_elsewhere(session, cat, grp) if not table.n_queries else []
     return _page(request, "niche_channels.html", {
         "c": cat, "t": table, "f": f, "sorts": NT.CHANNEL_SORTS, "keep": keep,
-        "lang_rtl": LANGS.is_rtl, "elsewhere": elsewhere}, session)
+        "lang_rtl": LANGS.is_rtl, "elsewhere": elsewhere,
+        "formats": FMT.formats_of(session, [r.channel.id for r in table.rows])}, session)
 
 
 @router.get("/niches/{slug}/videos", response_class=HTMLResponse)
 def niche_videos_page(request: Request, slug: str, window: str = "7d", start: str = "", end: str = "",
                       sort: str = "newest", sub: str = "", language: str = "", min_views: str = "",
                       max_views: str = "", min_minutes: str = "", max_minutes: str = "", length: str = "",
-                      country: str = "", session: Session = Depends(get_session)):
+                      country: str = "", fmt: str | None = None, session: Session = Depends(get_session)):
     """Niche Video Lab: videos the category's saved searches found, by publish date, with stored statistics."""
     from .services import niche_tables as NT
     cat = NR.get_category(session, slug)
@@ -1869,7 +1930,8 @@ def niche_videos_page(request: Request, slug: str, window: str = "7d", start: st
     rows, error = [], None
     vf = {"min_views": min_views.strip()[:18], "max_views": max_views.strip()[:18],
           "min_minutes": min_minutes.strip()[:6], "max_minutes": max_minutes.strip()[:6],
-          "length": length if length in NT.VIDEO_LENGTHS else "", "country": country.strip()[:40]}
+          "length": length if length in NT.VIDEO_LENGTHS else "", "country": country.strip()[:40],
+          "fmt": FMT.parse_filter(fmt, session)}
     try:
         rows = NT.niche_videos(session, cat, _scope(request, session), window=window, start=start, end=end,
                                sort=sort, sub_niche=sub.strip()[:60], language=language.strip()[:60], **vf)
@@ -1878,7 +1940,8 @@ def niche_videos_page(request: Request, slug: str, window: str = "7d", start: st
     return _page(request, "niche_videos.html", {
         "c": cat, "rows": rows, "error": error, "window": window, "start": start[:10], "end": end[:10],
         "sort": sort, "sub": sub.strip()[:60], "language": language.strip()[:60],
-        "windows": NT.VIDEO_WINDOWS, "sorts": NT.VIDEO_SORTS, "vf": vf, "lengths": NT.VIDEO_LENGTHS}, session)
+        "windows": NT.VIDEO_WINDOWS, "sorts": NT.VIDEO_SORTS, "vf": vf | {"fmt": vf["fmt"] or "all"},
+        "lengths": NT.VIDEO_LENGTHS, "formats": FMT.formats_of(session, [r.channel.id for r in rows])}, session)
 
 
 @router.get("/niches/{slug}/ideas", response_class=HTMLResponse)

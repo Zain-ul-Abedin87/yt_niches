@@ -1,0 +1,61 @@
+[PASS] FMT-PREF-default: preference select shows 'faceless'
+[PASS] FMT-NICHE-classify: saved ('faceless', 'user', 'voiceover and B-roll only (QA)'); message 'Nothing changed.'
+[PASS] FMT-NICHE-only: 1 rows, 1 faceless
+[PASS] FMT-NICHE-unknown: the classified channel is left out of 'Not classified yet'
+[PASS] FMT-NICHE-first: first row faceless; 50 rows = 50 with all formats
+[PASS] FMT-CHANNEL-provenance: Faceless set by you on 2026-12-18: "voiceover and B-roll only (QA)"
+[PASS] FMT-VIDEOLAB-niche: 2 videos, badges {'Faceless'}
+[PASS] FMT-VIDEOLAB-input: 0 rows with 'On camera only' (none classified on camera yet)
+[PASS] FMT-DISCOVERY-filter: on-camera filter shows {151}
+[PASS] FMT-COMPETITORS-filter: Competitors keeps the format filter
+[PASS] IDEA-sections: seed 'best smartwatch 2026'; sections present=True; unsupported claims=[]
+[PASS] IDEA-save: 4->5; at http://127.0.0.1:8012/opportunities/5?msg=Saved%20opportunity%205%3A%20hypothesis
+[PASS] FMT-PREF-change: All formats changes the production advice; back to Faceless
+[PASS] TST-qa-tech-login: banner shown; groups offered ['All research (each group kept apart)', 'Technology']
+[PASS] TST-qa-tech-groups: only the shared group is in the copy
+[PASS] TST-qa-tech-save-format: ('faceless', 'tester', 'qa-tech says faceless')
+[PASS] TST-qa-tech-save-note: notes 5->6 in qa-tech.db
+[PASS] TST-qa-tech-save-list: keyword list 'qa-tech list 212130': 0->1
+[PASS] TST-qa-tech-settings-blocked: http://qa-tech.localhost:8101/settings
+[PASS] TST-qa-tech-run-blocked: Run saved search -> refused page
+[PASS] TST-qa-tech-blocked/ui/collect: HTTP 403
+[PASS] TST-qa-tech-blocked/ui/daily: HTTP 403
+[PASS] TST-qa-tech-blocked/ui/assistant/brief: HTTP 403
+[PASS] TST-qa-tech-blocked/ui/groups: HTTP 403
+[PASS] TST-qa-tech-blocked/ui/research/lookup: HTTP 403
+[PASS] TST-qa-tech-blocked/ui/queries: HTTP 403
+[PASS] TST-qa-tech-blocked/ui/niches/save: HTTP 403
+[PASS] TST-qa-tech-blocked/ui/channels/1/collect: HTTP 403
+[PASS] TST-qa-tech-blocked/ui/ai-admin: HTTP 403
+[PASS] TST-qa-tech-closed/api/channels: /api/channels
+[PASS] TST-qa-tech-closed/docs: /docs
+[PASS] TST-qa-tech-closed/automation: /automation
+[PASS] TST-qa-tech-closed/ai-admin: /ai-admin
+[PASS] TST-qa-tech-closed/my-channels/private: /my-channels/private
+[PASS] TST-qa-tech-cannot-open-qa-fire: HTTP 401 with qa-tech's password
+[PASS] TST-qa-tech-not-in-qa-fire: qa-tech's note in qa-fire's copy: 0
+[PASS] TST-qa-fire-login: banner shown; groups offered ['All research (each group kept apart)', 'Firearms / Survival']
+[PASS] TST-qa-fire-groups: only the shared group is in the copy
+[PASS] TST-qa-fire-save-format: ('faceless', 'tester', 'qa-fire says faceless')
+[PASS] TST-qa-fire-save-note: notes 4->5 in qa-fire.db
+[PASS] TST-qa-fire-save-list: keyword list 'qa-fire list 212137': 0->1
+[PASS] TST-qa-fire-settings-blocked: http://qa-fire.localhost:8102/settings
+[PASS] TST-qa-fire-run-blocked: Run saved search -> refused page
+[PASS] TST-qa-fire-blocked/ui/collect: HTTP 403
+[PASS] TST-qa-fire-blocked/ui/daily: HTTP 403
+[PASS] TST-qa-fire-blocked/ui/assistant/brief: HTTP 403
+[PASS] TST-qa-fire-blocked/ui/groups: HTTP 403
+[PASS] TST-qa-fire-blocked/ui/research/lookup: HTTP 403
+[PASS] TST-qa-fire-blocked/ui/queries: HTTP 403
+[PASS] TST-qa-fire-blocked/ui/niches/save: HTTP 403
+[PASS] TST-qa-fire-blocked/ui/channels/1/collect: HTTP 403
+[PASS] TST-qa-fire-blocked/ui/ai-admin: HTTP 403
+[PASS] TST-qa-fire-closed/api/channels: /api/channels
+[PASS] TST-qa-fire-closed/docs: /docs
+[PASS] TST-qa-fire-closed/automation: /automation
+[PASS] TST-qa-fire-closed/ai-admin: /ai-admin
+[PASS] TST-qa-fire-closed/my-channels/private: /my-channels/private
+[PASS] TST-qa-fire-cannot-open-qa-tech: HTTP 401 with qa-fire's password
+[PASS] TST-qa-fire-not-in-qa-tech: qa-fire's note in qa-tech's copy: 0
+[PASS] OWNER-DB-unchanged: data/yti.db SHA-256 181A6019F36B037C...
+[PASS] CONSOLE-errors: none
