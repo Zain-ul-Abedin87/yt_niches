@@ -149,6 +149,44 @@ def add_query(
     return q, True
 
 
+def link_queries(session: Session, query_ids: list[int], niche: str) -> list[DiscoveryQuery]:
+    """Put existing saved searches under a niche by name, the same link `add-query --niche` makes.
+    It changes only each search's niche link: never its text, region, language, schedule, group or
+    stored results, and it runs nothing. A niche named like an Explore Niches category (for example
+    "Technology") is what makes the category count the search. Groups stay separate: a search and a
+    niche in two different research groups are never linked."""
+    name = (niche or "").strip()
+    if not name:
+        raise InvalidQuery("Niche name is empty.")
+    if len(name) > 128:
+        raise InvalidQuery("Niche name is longer than 128 characters.")
+    ids = list(dict.fromkeys(query_ids))
+    if not ids:
+        raise InvalidQuery("Give at least one saved search number.")
+    found = {q.id: q for q in session.scalars(select(DiscoveryQuery).where(DiscoveryQuery.id.in_(ids)))}
+    missing = [i for i in ids if i not in found]
+    if missing:
+        raise InvalidQuery(f"Saved search not found: {', '.join(f'#{i}' for i in missing)}. Nothing was changed.")
+    groups = {found[i].group_id for i in ids}
+    if len(groups - {None}) > 1:
+        raise InvalidQuery("These searches are in different research groups. Link each group's searches "
+                           "separately. Nothing was changed.")
+    group_id = next(iter(groups - {None}), None)
+    existing = session.scalar(select(Niche).where(Niche.name == name))
+    if existing is not None and existing.group_id is not None and group_id is not None \
+            and existing.group_id != group_id:
+        raise InvalidQuery(f'The niche "{name}" belongs to another research group, so these searches were not '
+                           "linked to it. Nothing was changed.")
+    niche_obj = get_or_create_niche(session, name, group_id=group_id)
+    for i in ids:
+        q = found[i]
+        q.niche_id = niche_obj.id
+        if q.group_id is None and niche_obj.group_id is not None:
+            q.group_id = niche_obj.group_id
+    session.flush()
+    return [found[i] for i in ids]
+
+
 def _aware(ts: datetime | None) -> datetime | None:
     if ts is None:
         return None

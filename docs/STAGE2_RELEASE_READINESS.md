@@ -18,7 +18,7 @@ run on his PC. Mocked tests are never live validation.
 | F keywords, openings, references | Independently verified | his PC at e74d996: pytest 938 passed, e2e 242/242 (report data\e2e\20261218-073215) |
 | G refresh, quota estimate, MCP | Independently verified | his PC at e74d996: pytest 938 passed, e2e 242/242 (report data\e2e\20261218-073215) |
 | H regression and this audit | Independently verified | his PC at e74d996: pytest 938 passed, e2e 242/242 (report data\e2e\20261218-073215) |
-| I live validation | Blocked: needs his quota approval | plan in section 5 |
+| I live validation | Partial: live run done on his PC 18 Dec 07:43 PKT; niche-page check pending | section 5, Milestone I results |
 
 ## 2. What the Milestone H regression covers
 
@@ -112,3 +112,18 @@ git pull
 - His `list-queries` shows only three saved searches: #1 "glock", #2 "amzaon" (typo), #3 "walmart", all US/en. None is a technology search and none is non-English, so six searches matching the plan (3 technology, 3 firearms-survival, at least one non-English) do not exist yet.
 - Next: he types the six searches himself with `add-query ... --group ... --schedule manual` (stores a row, no YouTube call), then takes a backup and runs exactly those six with `discover --query`.
 - His quota before the run: search 1/100, other 11/9000 (Pacific day).
+
+### Milestone I results: LIVE run on his PC (18 Dec 2026, 07:43 PKT)
+
+This is live YouTube Data API evidence from his own machine and database, kept separate from every mocked test result in this document.
+
+- He saved six searches himself with `add-query` (no API call): #4 "best smartwatch 2026", #5 "ai gadgets 2026", #6 "beste smartwatch 2026" (DE/de) with `--group technology`; #7 "pcp air rifle review", #8 "survival gear review", #9 "crossbow hunting" with `--group firearms-survival`; all `--schedule manual`.
+- Backup before the run: `yti-20261218-074316.db` plus user-data export `yti-user-data-20261218-074316.json` (existing backups not touched).
+- `discover --query 4 5 6 7 8 9`: job 8, status succeeded, all 6 searches run, 0 skipped, 0 errors, 150 hits recorded, 142 videos recorded, 113 new channel IDs. None of his three owned channel IDs is among the new channel IDs.
+- Quota after the run (Pacific day): search 7/100 (was 1, so 6 units: 1 per search call, matching the official quota page and the plan); other 17/9000 (was 11, so 6 units, inside the planned limit of 12).
+
+Defect found by the live run (not visible in mocked tests, because the tests always saved searches with `--niche`):
+
+- An Explore Niches category counts a saved search only if its text exactly equals a category seed, or its niche is named like the category. The six searches were saved with a group but no niche, and none of their texts is a seed, so every niche page would still say "not researched" even though the results are stored.
+- Fix (commit after 89d97cc): new command `link-query ID... --niche NAME` puts existing searches under a niche (creating it in the searches' group). It changes only the niche link: never the text, region, language, schedule, group or stored results, and it calls nothing. It refuses unknown numbers, searches from two groups at once, and a niche that belongs to the other group, and changes nothing when it refuses. `add-query` now prints a note when no category counts the new search, and `list-queries` now shows each search's group and niche. Tests: backend/tests/test_link_query.py (7).
+- Next on his PC: pull, run pytest and the browser e2e, then link the six searches (a small write to his database: six niche links, no quota) and check the niche pages for both groups.

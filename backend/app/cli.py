@@ -353,6 +353,11 @@ def _main(argv: list[str] | None) -> int:
     se.add_argument("--length", default="any", choices=["any", "short", "medium", "long"])
     se.add_argument("--niche")
     se.add_argument("--again", action="store_true", help="spend 1 search unit even if it ran in the last 20 hours")
+    lq = sub.add_parser("link-query", help="Put saved searches under a niche by name (no YouTube call). "
+                                           "A niche named like an Explore Niches category, e.g. Technology, "
+                                           "makes that category show the search's stored results")
+    lq.add_argument("ids", type=int, nargs="+", help="saved search numbers from list-queries")
+    lq.add_argument("--niche", required=True)
     sub.add_parser("list-queries", help="List stored discovery queries")
     cm = sub.add_parser("compare-markets", help="Latest stored results of one search in each market it was saved for")
     cm.add_argument("text")
@@ -586,7 +591,7 @@ def _main(argv: list[str] | None) -> int:
             print(f"{b}: {q.used_today(b)}/{q.budgets[b]} units used today (Pacific day)")
         return 0
 
-    if args.cmd in ("add-query", "list-queries", "compare-markets", "compare-queries", "report"):
+    if args.cmd in ("add-query", "link-query", "list-queries", "compare-markets", "compare-queries", "report"):
         return _offline(args)
 
     if args.cmd == "daily":
@@ -773,6 +778,16 @@ def _user_data(args, settings, db_existed: bool | None) -> int:
     return 0
 
 
+def _categories_for_query(session, q) -> list[str]:
+    """Names of the Explore Niches categories that count this saved search (reads stored rows only)."""
+    from .services import niche_radar as NR
+    out = []
+    for cat in NR.load_categories(session):
+        if any(x.id == q.id for x in NR._queries_for(session, cat, None)):
+            out.append(cat.name)
+    return out
+
+
 def _offline(args) -> int:
     """Commands that need no API key."""
     if args.cmd == "add-query" and args.markets:
@@ -843,14 +858,38 @@ def _offline(args) -> int:
                                    max_results=args.max_results, order=args.order, schedule=args.schedule,
                                    video_duration=args.length, group=args.group)
             print(f"{'Added' if created else 'Already stored'}: #{q.id} \"{q.query_text}\" ({q.schedule})")
+            cats = _categories_for_query(s, q)
+            if not cats:
+                print("  Explore Niches: no category counts this search (its words are not a category seed and "
+                      "it has no niche named after a category). To show its results there, link it, e.g. "
+                      f"link-query {q.id} --niche Technology")
+        return 0
+    if args.cmd == "link-query":
+        from .services.discovery import InvalidQuery, link_queries
+        with session_scope() as s:
+            try:
+                linked = link_queries(s, args.ids, args.niche)
+            except InvalidQuery as exc:
+                print(f"Not linked: {exc}", file=sys.stderr)
+                return 2
+            for q in linked:
+                cats = _categories_for_query(s, q)
+                shown = ", ".join(cats) if cats else "none (no category is named like this niche)"
+                print(f"Linked: #{q.id} \"{q.query_text}\" -> niche \"{args.niche.strip()}\"; "
+                      f"Explore Niches categories: {shown}")
         return 0
     if args.cmd == "list-queries":
         from sqlalchemy import select
         from .models import DiscoveryQuery
         with session_scope() as s:
+            from .models import Niche, ResearchGroup
+            niches = {n.id: n.name for n in s.scalars(select(Niche))}
+            groups = {g.id: g.slug for g in s.scalars(select(ResearchGroup))}
             for q in s.scalars(select(DiscoveryQuery).order_by(DiscoveryQuery.id)):
                 print(f"#{q.id} [{q.schedule}{'' if q.enabled else ', disabled'}] \"{q.query_text}\" "
-                      f"region={q.region_code} lang={q.relevance_language} last_run={q.last_run_at}")
+                      f"region={q.region_code} lang={q.relevance_language} "
+                      f"group={groups.get(q.group_id, 'none')} niche={niches.get(q.niche_id, 'none')} "
+                      f"last_run={q.last_run_at}")
         return 0
     if args.cmd == "report":
         from .services.reports import build_report
