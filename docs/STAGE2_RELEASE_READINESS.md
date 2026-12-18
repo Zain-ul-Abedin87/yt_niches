@@ -18,7 +18,7 @@ run on his PC. Mocked tests are never live validation.
 | F keywords, openings, references | Independently verified | his PC at e74d996: pytest 938 passed, e2e 242/242 (report data\e2e\20261218-073215) |
 | G refresh, quota estimate, MCP | Independently verified | his PC at e74d996: pytest 938 passed, e2e 242/242 (report data\e2e\20261218-073215) |
 | H regression and this audit | Independently verified | his PC at e74d996: pytest 938 passed, e2e 242/242 (report data\e2e\20261218-073215) |
-| I live validation | Partial: live run done on his PC 18 Dec 07:43 PKT; niche-page check pending | section 5, Milestone I results |
+| I live validation | Partial: live run done (07:43 PKT); link-query verified and six searches linked on his PC (09:48 PKT); niche-page check in the browser pending | section 5, Milestone I results |
 
 ## 2. What the Milestone H regression covers
 
@@ -127,3 +127,15 @@ Defect found by the live run (not visible in mocked tests, because the tests alw
 - An Explore Niches category counts a saved search only if its text exactly equals a category seed, or its niche is named like the category. The six searches were saved with a group but no niche, and none of their texts is a seed, so every niche page would still say "not researched" even though the results are stored.
 - Fix (commit after 89d97cc): new command `link-query ID... --niche NAME` puts existing searches under a niche (creating it in the searches' group). It changes only the niche link: never the text, region, language, schedule, group or stored results, and it calls nothing. It refuses unknown numbers, searches from two groups at once, and a niche that belongs to the other group, and changes nothing when it refuses. `add-query` now prints a note when no category counts the new search, and `list-queries` now shows each search's group and niche. Tests: backend/tests/test_link_query.py (7).
 - Next on his PC: pull, run pytest and the browser e2e, then link the six searches (a small write to his database: six niche links, no quota) and check the niche pages for both groups.
+
+### Milestone I: link-query verified on his PC (18 Dec 2026, 09:48 PKT)
+
+Run on his PC at 47e7c8c, after `git pull` (fast-forward, 5 files):
+
+- pytest: 945 passed (607.6 s).
+- Browser e2e: 242 passed, 0 failed (report data\e2e\20261218-094429\report.md).
+- `link-query 4 5 6 --niche Technology`: each of #4, #5, #6 printed "Explore Niches categories: Technology".
+- `link-query 7 8 9 --niche "Firearms and survival"`: each of #7, #8, #9 printed "Explore Niches categories: Firearms and survival".
+- `list-queries` afterwards: #4-#6 group=technology niche=Technology, #7-#9 group=firearms-survival niche=Firearms and survival; text, region/language (#6 stays DE/de), schedule (manual) and last_run (2026-12-18 02:43:17 UTC) unchanged. #1-#3 untouched. No quota used.
+
+Still pending: opening /niches/technology?group=technology and /niches/firearms-and-survival?group=firearms-survival (and their channels, videos, ideas and refresh pages) in his browser, checking each shows the stored results and nothing from the other group, and marking any wrong channel "Not relevant".
