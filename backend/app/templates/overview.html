@@ -11,7 +11,7 @@ API quota today (Pacific day): {% for b, q in quota.items() %}{{ b }} {{ q.used 
 <div class="section-title"><h2>Your channels</h2><a class="more" href="/my-channels">Manage</a></div>
 {% if owned %}<div class="cards">{% for c in owned %}{{ channel_card(c, labels, {"latest": latest_by_channel.get(c.id)}) }}{% endfor %}</div>
 {% else %}{{ empty("None yet.", "Add your channels so the tool can track them next to your competitors.", "/my-channels", "Add your channels") }}
-<p class="muted">Or run <code>python -m backend.app.cli seed-profiles</code>.</p>{% endif %}
+{% if not tester %}<p class="muted">Or run <code>python -m backend.app.cli seed-profiles</code>.</p>{% endif %}{% endif %}
 
 <div class="section-title"><h2>Competitors</h2><a class="more" href="/competitors">Open Competitors</a></div>
 <div class="grid-2">
@@ -41,7 +41,7 @@ API quota today (Pacific day): {% for b, q in quota.items() %}{{ b }} {{ q.used 
 <div class="grid-2">
 <section class="panel">{{ panel_head("Recent uploads", "/trends", "All uploads", none, "video") }}
 {% if recent_videos %}<ul class="rows">{% for v in recent_videos %}{{ video_row(v) }}{% endfor %}</ul>
-{% else %}<div class="panel-b">{{ empty("No stored uploads yet.", "Uploads appear after the daily run collects your tracked channels.", "/automation", "Open Automation") }}</div>{% endif %}
+{% else %}<div class="panel-b">{% if tester %}{{ empty("No stored uploads of your own channels.", "Your test copy has no channels of your own. Recent videos of the channels in your research are on Video Research.", "/videos", "Open Video Research") }}{% else %}{{ empty("No stored uploads yet.", "Uploads appear after the daily run collects your tracked channels.", "/automation", "Open Automation") }}{% endif %}</div>{% endif %}
 </section>
 <section class="panel">{{ panel_head("Topic research", "/topics", "All topics", none, "hash") }}
 {% if topics %}<ul class="rows">{% for t in topics %}<li><div class="grow"><a class="title" href="/topics/{{ t.id }}">{{ t.title }}</a>
@@ -70,7 +70,7 @@ API quota today (Pacific day): {% for b, q in quota.items() %}{{ b }} {{ q.used 
 {% if reports %}<ul class="rows">{% for r in reports %}<li><div class="grow"><a class="title" href="/reports/{{ r.id }}">{{ r.title }}</a><span class="sub">{{ dt(r.created_at) }} UTC</span></div></li>{% endfor %}</ul>
 {% else %}<div class="panel-b">{{ empty("No reports yet.") }}</div>{% endif %}
 </section>
-<section class="panel">{{ panel_head("Recent activity", "/automation", "Automation", none, "clock") }}
+<section class="panel">{{ panel_head("Recent activity", none if tester else "/automation", none if tester else "Automation", none, "clock") }}
 <div class="tbl"><table class="stack"><tr class="head"><th>#</th><th>Job</th><th>Status</th><th>Started (UTC)</th></tr>
 {% for j in jobs %}<tr><td data-label="#">{{ j.id }}</td><td data-label="Job">{{ j.job_type }}{% if j.error_summary %}<div class="muted">{{ j.error_summary }}</div>{% endif %}</td>
 <td data-label="Status">{{ job_badge(j.status) }}</td><td data-label="Started (UTC)">{{ dt(j.started_at) }}</td></tr>

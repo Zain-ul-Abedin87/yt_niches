@@ -18,7 +18,7 @@ def test_dashboard_requires_acceptance_then_opens(monkeypatch):
         assert r.status_code == 303 and r.headers["location"] == "/privacy"
         page = tc.get("/privacy").text
         for required in ("uses YouTube API Services", "http://www.google.com/policies/privacy",
-                         "https://www.youtube.com/t/terms", "sets no cookies", "Anthropic", "30 days",
+                         "https://www.youtube.com/t/terms", "only functional cookies", "Testers you invite", "Anthropic", "30 days",
                          "Deleting data", "I have read and agree"):
             assert required in page, required
         assert tc.get("/api/quota").status_code == 200  # JSON API is not gated

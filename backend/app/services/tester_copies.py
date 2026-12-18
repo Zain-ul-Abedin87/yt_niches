@@ -17,6 +17,7 @@ from __future__ import annotations
 import json
 import re
 import secrets
+import threading
 import sqlite3
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -251,3 +252,31 @@ def serve_env(cfg: dict, base: Path | None = None) -> dict[str, str]:
         "YTI_OWN_ANALYTICS_ENABLED": "false",
         "YTI_AUTOMATION_DISCOVERY_ENABLED": "false",
     }
+
+
+def apply_retention(days: int) -> dict:
+    """Developer Policies III.E.4.d in a tester's copy: its YouTube data came from the owner's research and must be
+    deleted or refreshed within 30 days too. The copy has no key, so nothing is refreshed: old data is deleted."""
+    from ..db import session_scope
+    from .collection import enforce_retention
+    with session_scope() as s:
+        return enforce_retention(s, days)
+
+
+def start_retention_loop(days: int, every_hours: float = 12) -> threading.Thread:
+    """Run apply_retention every `every_hours` while the tester server runs (daemon thread). The caller runs it
+    once at start."""
+    stop = threading.Event()
+
+    def loop():
+        while not stop.wait(every_hours * 3600):
+            try:
+                apply_retention(days)
+            except Exception:  # noqa: BLE001 - a failed run must not stop the tester's server; next run retries
+                import logging
+                logging.getLogger(__name__).exception("tester copy retention failed")
+
+    t = threading.Thread(target=loop, name="tester-retention", daemon=True)
+    t.stop = stop  # type: ignore[attr-defined]
+    t.start()
+    return t

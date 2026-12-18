@@ -1,0 +1,13 @@
+{
+ "tester": "qa-tech",
+ "pages": 160,
+ "privacy_is_tester_version": true,
+ "status": {
+  "200": 159
+ },
+ "refused": [],
+ "errors_5xx": [],
+ "findings": [],
+ "console": [],
+ "blocked_forms": {}
+}

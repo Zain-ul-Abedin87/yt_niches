@@ -37,6 +37,7 @@ from .services.charts import channel_charts
 from .services import formats as FMT
 from .services import groups as G
 from .services import niche_radar as NR
+from .services import tester_access as TA
 from .services import saved_filters
 from .services.setup_status import next_step, setup_steps
 from .services.suggestions import (
@@ -89,6 +90,21 @@ NAV_GROUPS = [
 ]
 MAIN_GROUPS = ("Your channels", "Find", "Plan videos", "Run")
 NAV_FOLDED = ("More tools", "Owner admin")
+# Page help written for testers where the owner's text talks about setup they can't do.
+TESTER_HELP = {
+    "/assistant": "Pick a research group and a topic to get a creator brief: audience, evidence, angles, titles, "
+                  "hooks and thumbnail ideas. In your test copy it is written by fixed templates, not AI, and costs "
+                  "nothing.",
+}
+# Pages a tester's copy refuses (tester_access.CLOSED_PREFIXES): left out of a tester's sidebar.
+TESTER_HIDDEN = {"/automation", "/settings", "/groups", "/quota", "/ai-admin"}
+
+
+def _nav_groups_for(tester: bool):
+    if not tester:
+        return NAV_GROUPS
+    out = [(g, [(h, t) for h, t in items if h not in TESTER_HIDDEN]) for g, items in NAV_GROUPS]
+    return [(g, items) for g, items in out if items]
 MAIN_SECTIONS = [label for g, items in NAV_GROUPS if g in MAIN_GROUPS for _, label in items]
 NAV_ICONS = {
     "/": "home", "/my-channels": "user", "/competitors": "target", "/videos": "globe", "/emerging": "sprout",
@@ -286,17 +302,20 @@ def _page(request: Request, template: str, ctx: dict, session: Session) -> HTMLR
     G.ensure_default_groups(session)
     cur = ctx.get("current_group", _scope(request, session))
     base = {"groups": G.list_groups(session), "current_group": cur,
-            "group_slug": cur.slug if cur is not None else G.SCOPE_ALL, "nav": NAV, "nav_groups": NAV_GROUPS, "nav_folded": NAV_FOLDED,
+            "group_slug": cur.slug if cur is not None else G.SCOPE_ALL, "nav": NAV, "nav_groups": _nav_groups_for(getattr(request.state, "tester", False)), "nav_folded": NAV_FOLDED,
             "nav_icons": NAV_ICONS, "active_href": active_href(request.url.path), "asset_v": ASSET_VERSION,
             "review_count": _review_count(session, cur),
-            "help": page_help(request.url.path), "path": request.url.path, "msg": request.query_params.get("msg"),
+            "help": TESTER_HELP.get(request.url.path) if getattr(request.state, "tester", False)
+                    and request.url.path in TESTER_HELP else page_help(request.url.path), "path": request.url.path, "msg": request.query_params.get("msg"),
             "labels": LABELS, "has_key": bool(get_settings().youtube_api_key), "has_unread": unread is not None,
             "tester": getattr(request.state, "tester", False),
             "db_path": None if getattr(request.state, "tester", False) else _db_path(session),
             "page_help_all": PAGE_HELP, "here": _here(request),
             "datebar": _datebar(request), "format_pref": FMT.preference(session),
             "format_pref_labels": FMT.PREFERENCE_LABELS,
-            "tester_can_save": bool(getattr(request.state, "tester", False) and get_settings().tester_can_save)}
+            "tester_can_save": bool(getattr(request.state, "tester", False) and get_settings().tester_can_save),
+            "tester_post_patterns": (TA.client_patterns(get_settings())
+                                     if getattr(request.state, "tester", False) else None)}
     resp = templates.TemplateResponse(request, template, base | ctx)
     # A page opened with ?group= shows that group in the selector, so keep it as the saved choice too.
     # Otherwise the page's own links (which carry no ?group=) fell back to the old choice: the Firearms
@@ -513,6 +532,12 @@ def _overview_stats(session: Session, grp=None) -> list[dict]:
 
 @router.get("/start", response_class=HTMLResponse)
 def start_here(request: Request, session: Session = Depends(get_session)):
+    if getattr(request.state, "tester", False):
+        # A tester never sets anything up: show them how to test and how to send feedback instead.
+        groups = G.list_groups(session)
+        return _page(request, "start_tester.html", {
+            "tester_groups": groups, "tester_name": get_settings().tester_name,
+            "help": "How to test this copy in about 20 minutes, and how to send feedback."}, session)
     from .services.setup_status import onboarding_steps
     steps = setup_steps(session, get_settings())
     path = onboarding_steps(session)
@@ -1771,10 +1796,12 @@ def quota_page(request: Request, session: Session = Depends(get_session)):
 
 @router.get("/settings", response_class=HTMLResponse)
 def settings_page(request: Request, session: Session = Depends(get_session)):
-    return _page(request, "settings.html", {"s": get_settings()}, session)
+    from .version import code_version, schema_version
+    return _page(request, "settings.html", {"s": get_settings(), "code_version": code_version(),
+                                            "schema_version": schema_version(session)}, session)
 
 
-PRIVACY_VERSION = "2026-12-14.2"  # bump whenever privacy.html changes in substance: owner re-accepts
+PRIVACY_VERSION = "2026-12-19.1"  # bump whenever privacy.html changes in substance: owner re-accepts
 PRIVACY_KEY = "privacy_policy_accepted"
 
 
@@ -1788,6 +1815,11 @@ def privacy_accepted(session: Session) -> str | None:
 
 @router.get("/privacy", response_class=HTMLResponse)
 def privacy_page(request: Request, session: Session = Depends(get_session)):
+    if getattr(request.state, "tester", False):
+        # A tester gets a policy written for them: no host file paths or settings, and their own cookie consent.
+        from .services.tester_access import PRIVACY_COOKIE
+        return _page(request, "privacy_tester.html", {"accepted": request.cookies.get(PRIVACY_COOKIE) == PRIVACY_VERSION,
+                                                      "version": PRIVACY_VERSION}, session)
     return _page(request, "privacy.html", {"accepted": privacy_accepted(session), "version": PRIVACY_VERSION},
                  session)
 

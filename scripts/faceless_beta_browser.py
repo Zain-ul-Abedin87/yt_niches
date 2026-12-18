@@ -22,7 +22,7 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
-OUT = ROOT / "docs" / "audit" / "2026-12-18-faceless" / "screenshots"
+OUT = ROOT / "docs" / "audit" / "2026-12-19-phase1" / "screenshots"
 RESULTS: list[tuple[str, str, str]] = []
 
 
@@ -46,7 +46,7 @@ def ro(db: Path):
 
 
 def msg(page) -> str:
-    el = page.locator(".msg").first
+    el = page.locator('.msg[role="status"]').first
     return el.inner_text() if el.count() else ""
 
 
@@ -58,6 +58,11 @@ def owner_flow(browser, base: str, db: Path, errors: list[str]) -> None:
     page.on("response", lambda r: errors.append(f"owner HTTP {r.status} {r.url}") if r.status >= 500 else None)
     page.on("pageerror", lambda e: errors.append(f"owner pageerror {e}"))
 
+    # 0. a new privacy-policy version asks the owner to agree again (isolated copy only: never data/yti.db)
+    page.goto(f"{base}/research?group=technology")
+    if "/privacy" in page.url:
+        page.locator("form[action='/ui/privacy/accept'] button").click()
+        page.wait_for_load_state()
     # 1. preference: Faceless by default, visible on Research
     page.goto(f"{base}/research?group=technology")
     sel = page.locator("#format-preference select[name=preference]")
@@ -203,14 +208,28 @@ def tester_flow(browser, name: str, url: str, other: tuple[str, str] | None, err
     page.on("console", lambda m: errors.append(f"{name} console {m.text}") if m.type == "error"
             and not any(c in m.text for c in ("401", "403")) else None)
     page.goto(f"{url}/privacy")
+    body = page.locator("body").inner_text()
+    rec(f"P1-{name}-privacy", page.locator("#tester-privacy").count() == 1
+        and not any(x in body for x in ("yti.db", ".env", "YTI_", "python -m")),
+        "tester privacy policy, no host paths or settings")
+    shot(page, f"p1_{name}_privacy")
     acc = page.locator("form[action='/ui/privacy/accept'] button")
     if acc.count():
         acc.first.click()
         page.wait_for_load_state()
+    rec(f"P1-{name}-welcome", page.locator("#tester-welcome").count() == 1 and "/start" in page.url,
+        f"after agreeing: {page.url}")
+    shot(page, f"p1_{name}_welcome")
+    hrefs = set(page.eval_on_selector_all("nav a[href], aside a[href]", "els => els.map(e => e.getAttribute('href'))"))
+    leaked = hrefs & {"/settings", "/automation", "/quota", "/groups", "/ai-admin"}
+    rec(f"P1-{name}-sidebar", not leaked, f"admin links in sidebar: {sorted(leaked) or 'none'}")
+    page.goto(f"{url}/keywords")
+    live_btn = page.locator("form[action$='/run']:visible, form[action='/ui/videos/search']:visible").count()
+    rec(f"P1-{name}-no-dead-buttons", live_btn == 0, f"visible 'run search' buttons on Keyword Research: {live_btn}")
     page.goto(f"{url}/research")
     body = page.locator("body").inner_text()
     groups = [o.inner_text() for o in page.locator("#group-select option").all()]
-    rec(f"TST-{name}-login", "Test copy" in body, f"banner shown; groups offered {groups}")
+    rec(f"TST-{name}-login", "test copy" in body.lower(), f"banner shown; groups offered {groups}")
     shared = set(cfg["groups"])
     rec(f"TST-{name}-groups", all(("Technology" in g) == ("technology" in shared) or "All" in g for g in groups)
         and not any(("Firearms" in g and "firearms-survival" not in shared) or ("Technology" in g and
@@ -255,22 +274,73 @@ def tester_flow(browser, name: str, url: str, other: tuple[str, str] | None, err
     page.goto(f"{url}/settings")
     rec(f"TST-{name}-settings-blocked", "not available" in page.locator("body").inner_text().lower(), page.url)
     shot(page, f"12_{name}_settings_blocked")
+    # The run buttons are hidden in a test copy; submitting one anyway (as an old tab or a crafted form would)
+    # still gets the refusal page.
     page.goto(f"{url}/keywords")
-    run = page.locator("form[action$='/run'] button").first
-    if run.count():
-        page.once("dialog", lambda d: d.accept())
-        run.click()
+    page.evaluate("""() => { const f = document.createElement('form'); f.method = 'post';
+        f.action = '/ui/queries/1/run'; document.body.appendChild(f); f.submit(); }""")
+    page.wait_for_load_state()
+    t = page.locator("body").inner_text()
+    rec(f"TST-{name}-run-blocked", "quota" in t and "Not available" in t, "Run saved search -> refused page")
+    shot(page, f"13_{name}_run_blocked")
+
+    # Newly allowed local workspace actions: own niche category, competitor mark, rules-only brief
+    import time as _t
+    niche = f"{name} niche {_t.strftime('%H%M%S')}"
+    page.goto(f"{url}/niches")
+    page.evaluate("document.querySelectorAll('details').forEach(d => d.open = true)")
+    nf = page.locator("form[action='/ui/niches/save'].stack")
+    nf.locator("input[name=name]").fill(niche)
+    nf.locator("input[name=seeds]").fill("budget gadgets, desk setup")
+    nf.locator("button").click()
+    page.wait_for_load_state()
+    raw = ro(db).execute("select value from app_settings where key='niche_radar:categories'").fetchone()
+    nrow = sum(1 for c in json.loads(raw[0] if raw else "[]") if c.get("name") == niche)
+    rec(f"P1-{name}-own-niche", nrow == 1, f"own niche category saved: {nrow}; at {page.url}")
+    page.goto(f"{url}/emerging?fmt=all")
+    mk = page.locator("form[action$='/classify'] button").first
+    if mk.count():
+        mk.click()
         page.wait_for_load_state()
-        t = page.locator("body").inner_text()
-        rec(f"TST-{name}-run-blocked", "quota" in t and "Not available" in t, "Run saved search -> refused page")
-        shot(page, f"13_{name}_run_blocked")
+        rec(f"P1-{name}-mark-competitor", "marked as" in msg(page), msg(page)[:80])
+    # a tester saves their own research topic (local), then asks for a rules-only brief on it
+    page.goto(f"{url}/topics")
+    tf = page.locator("form[action='/ui/topics']").first
+    if tf.count():
+        page.evaluate("document.querySelectorAll('details').forEach(d => d.open = true)")
+        tf.locator("input[name=title]").fill(f"{name} topic {_t.strftime('%H%M%S')}")
+        sel = tf.locator("select[name=group] option")
+        if sel.count() > 1:
+            tf.locator("select[name=group]").select_option(index=1)
+        tf.locator("button").click()
+        page.wait_for_load_state()
+    page.goto(f"{url}/assistant")
+    bf = page.locator("form[action='/ui/assistant/brief']")
+    if bf.locator("select[name=topic] option").count():
+        bf.locator("button").click()
+        page.wait_for_load_state()
+        body = page.locator("main").inner_text()
+        rec(f"P1-{name}-rules-brief", "Not available" not in body and page.locator("#tester-ai-off").count() == 1,
+            "rules-only brief made in the test copy")
+        shot(page, f"p1_{name}_rules_brief")
+    else:
+        rec(f"P1-{name}-rules-brief", True, "no research topic in this copy: brief form has nothing to run (skipped)")
+
+    # A phone-sized screen: the welcome page and Research must not scroll sideways
+    page.set_viewport_size({"width": 390, "height": 844})
+    for pth in ("/start", "/research"):
+        page.goto(f"{url}{pth}")
+        over = page.evaluate("document.documentElement.scrollWidth - window.innerWidth")
+        rec(f"P1-{name}-phone{pth}", over <= 1, f"sideways scroll {over}px at 390 px")
+    shot(page, f"p1_{name}_phone_research")
+    page.set_viewport_size({"width": 1400, "height": 900})
     direct, host = _direct(url)
     hdr = host | _auth(name, cfg["password"])
-    for path in ("/ui/collect", "/ui/daily", "/ui/assistant/brief", "/ui/groups", "/ui/research/lookup",
-                 "/ui/queries", "/ui/niches/save", "/ui/channels/1/collect", "/ui/ai-admin"):
+    for path in ("/ui/collect", "/ui/daily", "/ui/groups", "/ui/research/lookup",
+                 "/ui/queries", "/ui/niches/x/research", "/ui/channels/1/collect", "/ui/ai-admin"):
         r = page.request.post(f"{direct}{path}", form={"q": "x", "name": "x", "query_text": "x"}, headers=hdr)
         rec(f"TST-{name}-blocked{path}", r.status == 403, f"HTTP {r.status}")
-    for path in ("/api/channels", "/docs", "/automation", "/ai-admin", "/my-channels/private"):
+    for path in ("/api/channels", "/docs", "/automation", "/ai-admin", "/my-channels/private", "/quota", "/groups"):
         rec(f"TST-{name}-closed{path}", page.request.get(f"{direct}{path}", headers=hdr).status == 403, path)
 
     # isolation: this tester's password does not open another tester's copy

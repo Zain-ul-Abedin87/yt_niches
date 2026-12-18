@@ -1,0 +1,36 @@
+{% extends "base.html" %}{% from "_ui.html" import icon, page_head %}{% block title %}Welcome, tester{% endblock %}{% block body %}
+{% call page_head("Welcome to your test copy", help) %}{% endcall %}
+<article class="card prose" id="tester-welcome">
+<p>Thanks for helping test YT Intelligence. It's a research tool for YouTube creators, especially faceless channels: it helps you find niches, channels to study, recent videos, keywords and video ideas, and shows the evidence behind each one.</p>
+<p>This copy is yours alone. What you save stays here, and nobody else's copy is affected.
+{% if tester_groups %}It holds the research for: <strong>{{ tester_groups|map(attribute="name")|join(", ") }}</strong>.{% endif %}
+YouTube searches and AI are switched off, so nothing you do here costs anything. The channels and videos you see were already collected.</p>
+
+<h2>Try these, in about 20 minutes</h2>
+<ol>
+<li><strong>Tell it what you make.</strong> On <a href="/research">Research from one input</a>, pick Faceless, On camera or Mixed next to "I make", then press Save.</li>
+<li><strong>Research a topic.</strong> On the same page, type a niche or keyword you know well (for example a product type, a topic or a channel name) and look at the channels, videos and phrases it finds.</li>
+<li><strong>Classify a few channels.</strong> Open <a href="/niches">Explore Niches</a>, pick a niche, open its channel table and set the format of 3–5 channels you know. Add a short note if you like.</li>
+<li><strong>Check recent videos.</strong> Open the niche's Video Lab and change the time window and the channel-format filter.</li>
+<li><strong>Get video ideas.</strong> From Research, open "Video ideas" for your topic. Each idea shows the facts from stored research, kept apart from suggestions. Save the one you would actually make.</li>
+<li><strong>Keep your work.</strong> Save a note on a channel, start a <a href="/keyword-lists">keyword list</a>, and look at your <a href="/opportunities">Video Ideas</a>.</li>
+</ol>
+
+<h2>Sending feedback</h2>
+<p>Send your feedback straight to the person who invited you (message or email). Useful feedback answers:</p>
+<ul>
+<li>Which step helped you decide what to make next, and which didn't?</li>
+<li>Was any channel, video, phrase or idea wrong, off-topic or confusing? Copy the page address and say what you expected.</li>
+<li>Was anything slow, broken or hard to find? Include a screenshot if you can.</li>
+<li>Would you use it for your own channel? What's missing for that?</li>
+</ul>
+<p class="muted">On the Research page you can also mark a channel as relevant or not relevant. Those marks are saved in your copy and help the person running it see what you found useful.</p>
+
+<h2>Good to know</h2>
+<ul>
+<li>Pages that need a YouTube search or AI say "Not available in the test copy". That's expected.</li>
+<li>Figures are what YouTube showed when the data was collected (the date is next to each one). Nothing is estimated: no revenue, search volume or viral scores.</li>
+<li>Your data: see the <a href="/privacy">privacy policy for testers</a>.</li>
+</ul>
+</article>
+{% endblock %}

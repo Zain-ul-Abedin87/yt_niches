@@ -1,6 +1,7 @@
 {% extends "base.html" %}{% from "_macros.html" import dt %}{% from "_ui.html" import icon, badge, page_head, empty, channel_card, avatar, job_badge %}
 {% block title %}My Channels{% endblock %}{% block body %}
-{% call page_head("My Channels", help) %}<form method="post" action="/ui/collect" class="inline" data-confirm="This collects every tracked channel now and uses part of today's YouTube API quota." data-confirm-ok="Run collection"><button class="primary">{{ icon('refresh') }} Run collection now</button></form>{% endcall %}
+{% call page_head("My Channels", help) %}{% if not tester %}<form method="post" action="/ui/collect" class="inline" data-confirm="This collects every tracked channel now and uses part of today's YouTube API quota." data-confirm-ok="Run collection"><button class="primary">{{ icon('refresh') }} Run collection now</button></form>{% endif %}{% endcall %}
+{% if tester %}<p class="msg info" id="tester-my-channels">{{ icon('alert') }}<span>Your test copy has no channels of your own. Study the channels in your research group on <a href="/competitors">Competitors</a>, <a href="/emerging">Discover Channels</a> and <a href="/niches">Explore Niches</a>, and set each one's format (faceless, on camera, mixed) as you go.</span></p>{% else %}
 <p class="muted"><a href="/my-channels/private">My channels — private analytics</a> (YouTube Analytics with your Google authorization; separate from all public research).</p>
 
 <details class="filters"{% if not channels %} open{% endif %}><summary>{{ icon('plus') }} Add or refresh one of your registered channels</summary>
@@ -12,7 +13,7 @@
 </form>
 <p class="msg warn panel-b">This form only adds or refreshes channels already registered as yours in <code>config/channel_profiles.json</code>; any other channel is refused and nothing is stored. To add a new channel of yours: list it in that file (classification owned, expected_channel_id, group), then run <code>.venv\Scripts\python -m backend.app.cli register-owned-channel --profile KEY</code> (preview) and add <code>--apply</code>.</p>
 <p class="muted panel-b">Accepts @handle, /channel/UC…, /user/…, or any video/Shorts URL. Public data only, no Google login. The three channels from your brief can be added in one step with <code>python -m backend.app.cli seed-profiles</code> (checks each channel ID through the API).</p>
-</details>
+</details>{% endif %}
 
 {% if channels %}
 <div class="toolbar"><span class="muted">{{ channels|length }} channel{{ '' if channels|length == 1 else 's' }}{% if current_group %} in {{ current_group.name }}{% endif %}</span><span class="spacer" style="flex:1"></span>

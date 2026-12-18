@@ -11,6 +11,6 @@
 {% for h in rows %}<tr><td data-label="Published (UTC)">{{ dt(h.video_published_at) }}</td><td data-label="Video"><a href="https://www.youtube.com/watch?v={{ h.youtube_video_id }}" rel="noopener">{{ h.video_title }}</a></td><td data-label="Found by"><a href="/keywords/{{ h.query_id }}">{{ h.query.query_text }}</a></td>{% if not current_group %}<td data-label="Research group">{{ group_names.get(h.query.group_id, "none (global discovery)") }}</td>{% endif %}<td data-label="Observed (UTC)">{{ dt(h.observed_at) }}</td></tr>
 {% endfor %}</tbody></table></div>
 {% elif datebar and datebar.active or niche %}<div class="panel-b">{{ empty("Nothing in this range.", "No stored search result matches the niche or dates you picked.", datebar.clear if datebar else "/trends", "Show any date") }}</div>
-{% else %}<div class="panel-b">{{ empty("Nothing yet.", "Add competitors and saved searches, then run the daily job on Automation; what your searches return shows up here.", "/automation", "Open Automation") }}</div>{% endif %}
+{% else %}<div class="panel-b">{% if tester %}{{ empty("Nothing yet.", "Trends come from the daily searches of the person who runs this copy. None are in your copy yet.", "/research", "Research from one input") }}{% else %}{{ empty("Nothing yet.", "Add competitors and saved searches, then run the daily job on Automation; what your searches return shows up here.", "/automation", "Open Automation") }}{% endif %}</div>{% endif %}
 </section>
 {% endblock %}

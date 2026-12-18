@@ -27,7 +27,7 @@ PRIVACY_COOKIE = "yti_tester_privacy"
 FORWARD_HEADERS = ("x-forwarded-for", "x-forwarded-host", "x-forwarded-proto", "forwarded", "x-real-ip",
                    "ngrok-skip-browser-warning")
 CLOSED_PREFIXES = ("/api", "/docs", "/redoc", "/openapi.json", "/settings", "/automation",
-                   "/my-channels/private", "/ai-admin")
+                   "/my-channels/private", "/ai-admin", "/quota", "/groups")
 OPEN_POSTS = ("/ui/group", "/ui/privacy/accept")
 # With YTI_TESTER_CAN_SAVE on (a tester's own copy, docs/TESTER_ACCESS.md): writes that stay inside that copy.
 # Nothing here calls YouTube or an AI model. Searches, collections, comment fetches, AI, settings, groups,
@@ -42,6 +42,10 @@ SAVE_POSTS = tuple(re.compile(p) for p in (
     r"/ui/topics", r"/ui/topics/pin", r"/ui/topics/\d+/(pin|problems|brief)",  # research topics (no run)
     r"/ui/reports", r"/ui/briefs/\d+/review", r"/ui/briefs/\d+/titles/\d+",
     r"/ui/saved-filters/(save|delete)",
+    r"/ui/channels/\d+/(classify|review)",                                 # competitor/reference marks, track/ignore
+    r"/ui/niches/save", r"/ui/niches/restore", r"/ui/niches/[a-z0-9-]+/(toggle|move)",  # own niche library
+    r"/ui/suggestions/hide",
+    r"/ui/assistant/brief",          # rules only: interactive_problems() refuses a copy where AI could be on
 ))
 MAX_FAILURES = 10
 LOCKOUT_SECONDS = 600
@@ -76,6 +80,15 @@ def personal_database(settings) -> bool:
 
 def enabled(settings) -> bool:
     return len(settings.tester_password or "") >= MIN_PASSWORD and not personal_database(settings)
+
+
+def client_patterns(settings) -> list[str]:
+    """The POST paths a tester may use, as regex sources for the page script that hides the other buttons
+    (the server still refuses them; hiding only spares the tester a dead end)."""
+    pats = [re.escape(p) for p in OPEN_POSTS]
+    if settings.tester_can_save:
+        pats += [p.pattern for p in SAVE_POSTS]
+    return pats
 
 
 def save_allowed(path: str, settings) -> bool:

@@ -5,6 +5,7 @@
 <section class="panel">
 {{ panel_head("Current settings", icon_name="settings") }}
 <div class="tbl"><table class="stack"><tbody>
+<tr id="app-version"><td>Running version</td><td><code>{{ code_version }}</code> · database schema <code>{{ schema_version }}</code></td></tr>
 <tr><td>YouTube API key</td><td>{{ badge("configured", "ok") if has_key else badge("not set", "warn") }}</td></tr>
 <tr><td>Derived metrics (averages, rates, ratios, scores)</td><td><strong>{{ "ON" if s.derived_metrics_approved else "off" }}</strong> — stays off until Google approves derived metrics in writing</td></tr>
 <tr><td>Local LLM</td><td><strong>{{ "ON" if s.llm_enabled else "off" }}</strong> — installed but unused after 4 failed benchmarks</td></tr>

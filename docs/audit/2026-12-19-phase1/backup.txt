@@ -1,0 +1,11 @@
+﻿backup data\backups\yti-before-phase1-20261218-215147.db
+integrity ok
+fk_violations 0
+revision f1b3d5e7a9c2
+research_groups 2
+discovery_queries 9
+channels 183
+videos 367
+discovery_hits 225
+channel_group_links 3
+sha256_source 181A6019F36B037CCC23C1C4785D8A44D4DBE784FE650B414B16D573B5D011C1

@@ -517,6 +517,24 @@ Report: docs/audit/2026-12-18-faceless/FACELESS_BETA_REPORT.md. Headed, Windows 
 Regression: pytest 1078/1078, e2e headed 250/250, real-data audit 89 PASS / 1 PARTIAL, faceless + tester 61/61.
 Usefulness for faceless creators: 6.5 → 8/10. Interactive private beta: **GO** (access route is the owner's call).
 
+## Phase 1: stable interactive private beta (19 Dec 2026)
+
+Report: docs/audit/2026-12-19-phase1/PHASE1_REPORT.md.
+
+| Item | Status |
+|---|---|
+| Owner DB backup (online backup, integrity ok), dry-run and real migration to a2c4e6f8b0d1, data intact | Done |
+| Port 8000 restarted on new code; running version on Settings | Done (owner must agree to privacy policy 2026-12-19.1) |
+| Tester privacy policy, accurate owner cookie and tester-sharing text | Done |
+| 30-day retention in tester copies (start + every 12 h) | Done |
+| Tester-facing pages: no CLI, paths, settings or admin; dead buttons hidden; welcome and feedback page | Done (crawl: 160 pages each, 0 findings) |
+| Safe local actions allowed for testers (niche library, competitor marks, rules brief) | Done |
+| Claude budget $5/day, $20/month effective; models verified; Opus off | Done |
+| Owner guide docs/TESTER_ONBOARDING.md | Done |
+
+Regression: pytest 1083 (1 test updated for the corrected policy text), e2e 250/250, real-data audit 89/1/0,
+tester + faceless browser acceptance 81/81. Protected interactive private beta: **GO**.
+
 ## Stage 3: future development only (roadmap, not built now)
 
 Plan: docs/STAGE3_PRODUCTION_ROADMAP.md (documentation only).

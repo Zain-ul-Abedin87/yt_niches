@@ -208,9 +208,12 @@ def test_allowlist_only_local_saves():
         tester_can_save = True
     ok = ["/ui/opportunities", "/ui/opportunities/3/edit", "/ui/notes", "/ui/keyword-lists", "/ui/keyword-lists/2/add",
           "/ui/keyword-evidence", "/ui/channels/9/format", "/ui/channels/9/tags", "/ui/format-preference",
-          "/ui/topics", "/ui/topics/4/brief", "/ui/group"]
+          "/ui/topics", "/ui/topics/4/brief", "/ui/group",
+          # 19 Dec 2026: local-only workspace actions (rules-only brief: AI can't be on in a saving copy)
+          "/ui/channels/9/classify", "/ui/channels/9/review", "/ui/niches/save", "/ui/niches/my-niche/toggle",
+          "/ui/niches/my-niche/move", "/ui/niches/restore", "/ui/suggestions/hide", "/ui/assistant/brief"]
     closed = ["/ui/collect", "/ui/queries/1/run", "/ui/queries", "/ui/topics/4/run", "/ui/topics/4/questions",
-              "/ui/assistant/brief", "/ui/ai-admin", "/ui/groups", "/ui/niches/x/run", "/ui/niches/save",
+              "/ui/ai-admin", "/ui/groups", "/ui/niches/x/run", "/ui/niches/x/research", "/ui/niches/x/delete",
               "/ui/channels/9/collect", "/ui/channels/9/featured", "/ui/research/lookup", "/ui/daily",
               "/ui/competitors", "/ui/channels", "/ui/suggestions/add", "/ui/videos/search",
               "/ui/channels/9/toggle", "/ui/opportunities/3/edit/../../../groups"]
@@ -244,11 +247,11 @@ def test_saving_tester_can_save_local_research_but_not_spend_quota_or_admin(clie
                   follow_redirects=False).status_code == 303
     assert t.post("/ui/format-preference", data={"preference": "mixed"}, headers=_auth(),
                   follow_redirects=False).status_code == 303
-    for path in ("/ui/collect", "/ui/queries/1/run", "/ui/assistant/brief", "/ui/groups", "/ui/niches/x/run",
+    for path in ("/ui/collect", "/ui/queries/1/run", "/ui/groups", "/ui/niches/x/run",
                  "/ui/channels/1/collect", "/ui/research/lookup"):
         rr = t.post(path, data={"q": "x", "name": "x"}, headers=_auth())
         assert rr.status_code == 403 and "quota" in rr.text, path
-    for path in ("/settings", "/ai-admin", "/automation", "/api/channels"):
+    for path in ("/settings", "/ai-admin", "/automation", "/api/channels", "/quota", "/groups"):
         assert t.get(path, headers=_auth()).status_code == 403, path
     assert "Test copy" in t.get("/research", headers=_auth()).text
 
@@ -348,3 +351,81 @@ def test_subsumed_phrase_fragments_are_dropped_but_broader_keywords_stay():
     # a longer phrase that only adds the typed word keeps the shorter keyword
     rows = [PhraseRow("smartwatch batteri test", 2, 2, 0), PhraseRow("batteri test", 2, 2, 0)]
     assert [r.phrase for r in drop_subsumed(rows, {"smartwatch"})] == ["smartwatch batteri test", "batteri test"]
+
+
+# ---- Phase 1 (19 Dec 2026): what a non-technical tester sees -----------------------------------------------
+
+def test_tester_reads_a_tester_privacy_policy_without_host_details(client, monkeypatch, saver):
+    from backend.tests.test_opportunity_evidence import _tc
+    t = _tc(client, monkeypatch)
+    t.base_url = t.base_url.copy_with(host=TUNNEL)
+    r = t.get("/privacy", headers=_auth())
+    assert r.status_code == 200 and 'id="tester-privacy"' in r.text
+    for bad in ("yti.db", ".env", "YTI_", "python -m", "sets no cookies"):
+        assert bad not in r.text, bad
+    assert "cookies" in r.text and "30 days" in r.text and "youtube.com/t/terms" in r.text
+
+
+def test_tester_start_page_is_onboarding_and_sidebar_hides_owner_admin(client, monkeypatch, saver):
+    from backend.tests.test_opportunity_evidence import _tc
+    t = _tester(_tc(client, monkeypatch))
+    r = t.get("/start", headers=_auth())
+    assert r.status_code == 200 and 'id="tester-welcome"' in r.text and "Sending feedback" in r.text
+    assert "YTI_YOUTUBE_API_KEY" not in r.text and "python -m" not in r.text
+    nav = t.get("/research", headers=_auth()).text
+    for href in ("/settings", "/automation", "/quota", "/groups", "/ai-admin"):
+        assert f'href="{href}"' not in nav, href
+    assert "what you save stays in your own copy" in nav
+    for page, bad in (("/", "seed-profiles"), ("/my-channels", "register-owned-channel"), ("/assistant", ".env"),
+                      ("/keywords", "YTI_")):
+        assert bad not in t.get(page, headers=_auth()).text, page
+
+
+def test_owner_still_sees_setup_text_and_admin_links(client, monkeypatch):
+    from backend.tests.test_opportunity_evidence import _tc
+    t = _tc(client, monkeypatch)
+    nav = t.get("/research").text
+    assert 'href="/settings"' in nav and 'href="/quota"' in nav
+    assert 'id="tester-welcome"' not in t.get("/start").text
+    assert 'id="tester-privacy"' not in t.get("/privacy").text
+
+
+def test_tester_page_script_patterns_match_the_server_allowlist():
+    import re
+    from backend.app.services import tester_access as T
+
+    class S:
+        tester_can_save = True
+    pats = [re.compile(p) for p in T.client_patterns(S)]
+    for path in ("/ui/notes", "/ui/channels/3/format", "/ui/niches/save", "/ui/group", "/ui/privacy/accept"):
+        assert any(p.fullmatch(path) for p in pats), path
+    for path in ("/ui/collect", "/ui/queries/1/run", "/ui/videos/search", "/ui/competitors"):
+        assert not any(p.fullmatch(path) for p in pats), path
+    S.tester_can_save = False
+    assert len(T.client_patterns(S)) == len(T.OPEN_POSTS)
+
+
+def test_tester_copy_retention_deletes_old_youtube_data(session, monkeypatch):
+    """tester-serve runs the 30-day retention on the copy at start and every 12 hours (the copy has no key)."""
+    import contextlib
+    from datetime import timedelta
+    from backend.app import db as DB
+    from backend.app.models import Video, utcnow
+    from backend.app.services import tester_copies as TC
+
+    @contextlib.contextmanager
+    def scope():
+        yield session
+        session.commit()
+    monkeypatch.setattr(DB, "session_scope", scope)
+    ch = Channel(youtube_channel_id="UCretentiontest", title="Old", is_owned=False)
+    session.add(ch)
+    session.flush()
+    session.add_all([Video(youtube_video_id="OLDVID00001", channel_id=ch.id, title="old",
+                           last_updated_at=utcnow() - timedelta(days=40)),
+                     Video(youtube_video_id="NEWVID00001", channel_id=ch.id, title="new", last_updated_at=utcnow())])
+    session.commit()
+    r = TC.apply_retention(30)
+    assert r["stale_videos_deleted"] == 1
+    ids = {v.youtube_video_id for v in session.scalars(select(Video).where(Video.channel_id == ch.id))}
+    assert ids == {"NEWVID00001"}

@@ -7,12 +7,14 @@
 <h2 style="margin-top:0">Who writes the brief</h2>
 {% if st.claude_ready %}
 <p>{{ badge("Claude is on", "ok") }} Briefs use {{ st.model }} (standard tier). Spent today ${{ "%.2f"|format(st.spent_today_usd) }} of ${{ "%.2f"|format(st.daily_limit_usd) }}, this month ${{ "%.2f"|format(st.spent_month_usd) }} of ${{ "%.2f"|format(st.monthly_limit_usd) }}. A request is refused before it is sent if it could pass either limit.</p>
+{% elif tester %}
+<p id="tester-ai-off">{{ badge("Rules only", "warn") }} In your test copy, briefs are made by fixed templates, not by AI. They cost nothing, and nothing you type is sent to an AI provider.</p>
 {% else %}
 <p>{{ badge("Rules only", "warn") }} Briefs are made by fixed templates on this computer, not by AI. They cost nothing. To use Claude, all of these must change:</p>
 <ul>{% for g in st.closed_gates %}<li>{{ g }}</li>{% endfor %}</ul>
 <p class="muted">Turning Claude on is done in your .env file (see docs/AI_ASSISTANT.md). This page never shows or stores the key.</p>
 {% endif %}
-<p class="muted">{% if st.share_youtube_data %}YouTube data sharing is ON: titles of stored videos also go to the API.{% else %}Only your own words go to the API (topic, group, niche, audience notes, markets). Stored YouTube titles, channel names, numbers and comments stay on this computer.{% endif %}</p>
+{% if not tester %}<p class="muted">{% if st.share_youtube_data %}YouTube data sharing is ON: titles of stored videos also go to the API.{% else %}Only your own words go to the API (topic, group, niche, audience notes, markets). Stored YouTube titles, channel names, numbers and comments stay on this computer.{% endif %}</p>
 <form method="post" action="/ui/assistant/pause" class="inline">
 {% if st.paused %}<input type="hidden" name="paused" value="no"><button>{{ icon('play') }} Resume AI</button>
 {% else %}<input type="hidden" name="paused" value="yes"><button title="Stops every request to Claude until you resume. Rules still work.">Pause AI</button>{% endif %}
@@ -27,7 +29,7 @@
 {% if u.avg_seconds is not none %}<tr><th>Time per request</th><td>{{ u.avg_seconds }} s on average, {{ u.p95_seconds }} s for the slowest 5%</td></tr>{% endif %}
 </tbody></table>
 {% endif %}
-<form method="post" action="/ui/assistant/clear-cache" class="inline"><button title="Saved AI briefs are reused for the same topic and context for YTI_AI_CACHE_HOURS hours. This removes them.">Forget saved AI briefs</button></form>
+<form method="post" action="/ui/assistant/clear-cache" class="inline"><button title="Saved AI briefs are reused for the same topic and context for YTI_AI_CACHE_HOURS hours. This removes them.">Forget saved AI briefs</button></form>{% endif %}
 </div></div>
 
 <div class="panel"><div class="panel-b">
@@ -40,7 +42,7 @@
 <p class="muted">The topic must belong to the group you pick. Groups are never mixed.</p>
 <p><label>Who it is for (optional, your words)<br><input name="audience" maxlength="1000" size="70" value="{{ form.audience or '' }}"></label></p>
 <p><label>Anything to keep in mind (optional)<br><input name="preferences" maxlength="1000" size="70" value="{{ form.preferences or '' }}"></label></p>
-<p><label><input type="checkbox" name="use_ai" value="yes"{% if st.claude_ready %} checked{% else %} disabled{% endif %}> Use Claude for this brief{% if not st.claude_ready %} (off: see the list above){% endif %}</label></p>
+<p><label><input type="checkbox" name="use_ai" value="yes"{% if st.claude_ready %} checked{% else %} disabled{% endif %}> Use Claude for this brief{% if not st.claude_ready %} (off: {{ "not available in your test copy" if tester else "see the list above" }}){% endif %}</label></p>
 <button class="primary">{{ icon('sparkle') }} Make the brief</button>
 </form>{% endif %}
 </div></div>

@@ -18,7 +18,7 @@
 <li><strong>The tool's own records</strong>: job history, API quota usage and log files (<code>logs\</code>, deleted after 30 days).</li>
 <li><strong>Your API key</strong>, in the <code>.env</code> file on this computer. It is never shown in the dashboard, logs or tool outputs.</li>
 </ul>
-<p>Everything is stored on this computer, in <code>data\yti.db</code> (SQLite), <code>logs\</code> and <code>database\backups\</code>. The dashboard sets no cookies.</p>
+<p>Everything is stored on this computer, in <code>data\yti.db</code> (SQLite), <code>logs\</code> and <code>database\backups\</code>. The dashboard sets only functional cookies in your browser: the research group you picked and your last research input (30 days). If you let testers use their own copies, their browsers also keep a cookie that they agreed to the tester privacy policy.</p>
 
 <h2>How long it keeps data</h2>
 <p>YouTube data is deleted or refreshed within 30 days, as the YouTube API Developer Policies require: statistics snapshots, search results, alerts and reports older than 30 days are deleted, and channel details not refreshed for 30 days are removed. The same rule is applied inside every backup in <code>database\backups\</code> each day, and the database file is compacted so deleted data can't be recovered from it. Your own notes, profiles and searches stay until you delete them.</p>
@@ -29,6 +29,7 @@
 <li><strong>Google/YouTube</strong> receives the API requests: your search words, channel and video IDs, and your API key.</li>
 <li><strong>Your browser</strong> loads video thumbnails directly from YouTube's image servers when a page shows them.</li>
 <li><strong>Anthropic (Claude)</strong>: only if you connect Claude Code to this tool's MCP server. Whatever the tools return becomes part of your Claude conversation and is sent to Anthropic: stored public titles and raw figures, your notes, audience problems and saved briefs, and, if own-channel analytics is switched on, your own channels' analytics figures. Comment text is not sent unless you set <code>YTI_MCP_SHARE_AUDIENCE_QUESTIONS=true</code>. Claude can save a research brief only if you set <code>YTI_MCP_ALLOW_WRITES=true</code>. All of this is off unless you register the server (docs/MCP_SETUP.md).</li>
+<li><strong>Testers you invite</strong>: only if you create a test copy for them. It holds only the research groups you approve: public YouTube data, without your own channels, notes, saved work, settings or keys. Each tester signs in with their own password and agrees to a tester privacy policy.</li>
 <li>No other third party receives data from this tool.</li>
 </ul>
 

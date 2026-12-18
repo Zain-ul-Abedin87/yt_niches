@@ -1,0 +1,407 @@
+[
+ [
+  "FMT-PREF-default",
+  "PASS",
+  "preference select shows 'faceless'"
+ ],
+ [
+  "FMT-NICHE-classify",
+  "PASS",
+  "saved ('faceless', 'user', 'voiceover and B-roll only (QA)'); message 'Nothing changed.'"
+ ],
+ [
+  "FMT-NICHE-only",
+  "PASS",
+  "1 rows, 1 faceless"
+ ],
+ [
+  "FMT-NICHE-unknown",
+  "PASS",
+  "the classified channel is left out of 'Not classified yet'"
+ ],
+ [
+  "FMT-NICHE-first",
+  "PASS",
+  "first row faceless; 50 rows = 50 with all formats"
+ ],
+ [
+  "FMT-CHANNEL-provenance",
+  "PASS",
+  "Faceless set by you on 2026-12-18: \"voiceover and B-roll only (QA)\"\n"
+ ],
+ [
+  "FMT-VIDEOLAB-niche",
+  "PASS",
+  "2 videos, badges {'Faceless'}"
+ ],
+ [
+  "FMT-VIDEOLAB-input",
+  "PASS",
+  "0 rows with 'On camera only' (none classified on camera yet)"
+ ],
+ [
+  "FMT-DISCOVERY-filter",
+  "PASS",
+  "on-camera filter shows {151}"
+ ],
+ [
+  "FMT-COMPETITORS-filter",
+  "PASS",
+  "Competitors keeps the format filter"
+ ],
+ [
+  "IDEA-sections",
+  "PASS",
+  "seed 'best smartwatch 2026'; sections present=True; unsupported claims=[]"
+ ],
+ [
+  "IDEA-save",
+  "PASS",
+  "7->8; at http://127.0.0.1:8012/opportunities/8?msg=Saved%20opportunity%208%3A%20hypothesis"
+ ],
+ [
+  "FMT-PREF-change",
+  "PASS",
+  "All formats changes the production advice; back to Faceless"
+ ],
+ [
+  "P1-qa-tech-privacy",
+  "PASS",
+  "tester privacy policy, no host paths or settings"
+ ],
+ [
+  "P1-qa-tech-welcome",
+  "PASS",
+  "after agreeing: http://qa-tech.localhost:8101/start"
+ ],
+ [
+  "P1-qa-tech-sidebar",
+  "PASS",
+  "admin links in sidebar: none"
+ ],
+ [
+  "P1-qa-tech-no-dead-buttons",
+  "PASS",
+  "visible 'run search' buttons on Keyword Research: 0"
+ ],
+ [
+  "TST-qa-tech-login",
+  "PASS",
+  "banner shown; groups offered ['All research (each group kept apart)', 'Technology']"
+ ],
+ [
+  "TST-qa-tech-groups",
+  "PASS",
+  "only the shared group is in the copy"
+ ],
+ [
+  "TST-qa-tech-save-format",
+  "PASS",
+  "('faceless', 'tester', 'qa-tech says faceless')"
+ ],
+ [
+  "TST-qa-tech-save-note",
+  "PASS",
+  "notes 8->9 in qa-tech.db"
+ ],
+ [
+  "TST-qa-tech-save-list",
+  "PASS",
+  "keyword list 'qa-tech list 220552': 0->1"
+ ],
+ [
+  "TST-qa-tech-settings-blocked",
+  "PASS",
+  "http://qa-tech.localhost:8101/settings"
+ ],
+ [
+  "TST-qa-tech-run-blocked",
+  "PASS",
+  "Run saved search -> refused page"
+ ],
+ [
+  "P1-qa-tech-own-niche",
+  "PASS",
+  "own niche category saved: 1; at http://qa-tech.localhost:8101/niches/qa-tech-niche-220554?msg=Saved%20category%3A%20qa-tech%20niche%20220554."
+ ],
+ [
+  "P1-qa-tech-mark-competitor",
+  "PASS",
+  "AI Prints Money: marked as direct competitor"
+ ],
+ [
+  "P1-qa-tech-rules-brief",
+  "PASS",
+  "rules-only brief made in the test copy"
+ ],
+ [
+  "P1-qa-tech-phone/start",
+  "PASS",
+  "sideways scroll -15px at 390 px"
+ ],
+ [
+  "P1-qa-tech-phone/research",
+  "PASS",
+  "sideways scroll -15px at 390 px"
+ ],
+ [
+  "TST-qa-tech-blocked/ui/collect",
+  "PASS",
+  "HTTP 403"
+ ],
+ [
+  "TST-qa-tech-blocked/ui/daily",
+  "PASS",
+  "HTTP 403"
+ ],
+ [
+  "TST-qa-tech-blocked/ui/groups",
+  "PASS",
+  "HTTP 403"
+ ],
+ [
+  "TST-qa-tech-blocked/ui/research/lookup",
+  "PASS",
+  "HTTP 403"
+ ],
+ [
+  "TST-qa-tech-blocked/ui/queries",
+  "PASS",
+  "HTTP 403"
+ ],
+ [
+  "TST-qa-tech-blocked/ui/niches/x/research",
+  "PASS",
+  "HTTP 403"
+ ],
+ [
+  "TST-qa-tech-blocked/ui/channels/1/collect",
+  "PASS",
+  "HTTP 403"
+ ],
+ [
+  "TST-qa-tech-blocked/ui/ai-admin",
+  "PASS",
+  "HTTP 403"
+ ],
+ [
+  "TST-qa-tech-closed/api/channels",
+  "PASS",
+  "/api/channels"
+ ],
+ [
+  "TST-qa-tech-closed/docs",
+  "PASS",
+  "/docs"
+ ],
+ [
+  "TST-qa-tech-closed/automation",
+  "PASS",
+  "/automation"
+ ],
+ [
+  "TST-qa-tech-closed/ai-admin",
+  "PASS",
+  "/ai-admin"
+ ],
+ [
+  "TST-qa-tech-closed/my-channels/private",
+  "PASS",
+  "/my-channels/private"
+ ],
+ [
+  "TST-qa-tech-closed/quota",
+  "PASS",
+  "/quota"
+ ],
+ [
+  "TST-qa-tech-closed/groups",
+  "PASS",
+  "/groups"
+ ],
+ [
+  "TST-qa-tech-cannot-open-qa-fire",
+  "PASS",
+  "HTTP 401 with qa-tech's password"
+ ],
+ [
+  "TST-qa-tech-not-in-qa-fire",
+  "PASS",
+  "qa-tech's note in qa-fire's copy: 0"
+ ],
+ [
+  "P1-qa-fire-privacy",
+  "PASS",
+  "tester privacy policy, no host paths or settings"
+ ],
+ [
+  "P1-qa-fire-welcome",
+  "PASS",
+  "after agreeing: http://qa-fire.localhost:8102/start"
+ ],
+ [
+  "P1-qa-fire-sidebar",
+  "PASS",
+  "admin links in sidebar: none"
+ ],
+ [
+  "P1-qa-fire-no-dead-buttons",
+  "PASS",
+  "visible 'run search' buttons on Keyword Research: 0"
+ ],
+ [
+  "TST-qa-fire-login",
+  "PASS",
+  "banner shown; groups offered ['All research (each group kept apart)', 'Firearms / Survival']"
+ ],
+ [
+  "TST-qa-fire-groups",
+  "PASS",
+  "only the shared group is in the copy"
+ ],
+ [
+  "TST-qa-fire-save-format",
+  "PASS",
+  "('faceless', 'tester', 'qa-fire says faceless')"
+ ],
+ [
+  "TST-qa-fire-save-note",
+  "PASS",
+  "notes 6->7 in qa-fire.db"
+ ],
+ [
+  "TST-qa-fire-save-list",
+  "PASS",
+  "keyword list 'qa-fire list 220602': 0->1"
+ ],
+ [
+  "TST-qa-fire-settings-blocked",
+  "PASS",
+  "http://qa-fire.localhost:8102/settings"
+ ],
+ [
+  "TST-qa-fire-run-blocked",
+  "PASS",
+  "Run saved search -> refused page"
+ ],
+ [
+  "P1-qa-fire-own-niche",
+  "PASS",
+  "own niche category saved: 1; at http://qa-fire.localhost:8102/niches/qa-fire-niche-220604?msg=Saved%20category%3A%20qa-fire%20niche%20220604."
+ ],
+ [
+  "P1-qa-fire-mark-competitor",
+  "PASS",
+  "ASY ANAFSY: marked as direct competitor"
+ ],
+ [
+  "P1-qa-fire-rules-brief",
+  "PASS",
+  "rules-only brief made in the test copy"
+ ],
+ [
+  "P1-qa-fire-phone/start",
+  "PASS",
+  "sideways scroll -15px at 390 px"
+ ],
+ [
+  "P1-qa-fire-phone/research",
+  "PASS",
+  "sideways scroll -15px at 390 px"
+ ],
+ [
+  "TST-qa-fire-blocked/ui/collect",
+  "PASS",
+  "HTTP 403"
+ ],
+ [
+  "TST-qa-fire-blocked/ui/daily",
+  "PASS",
+  "HTTP 403"
+ ],
+ [
+  "TST-qa-fire-blocked/ui/groups",
+  "PASS",
+  "HTTP 403"
+ ],
+ [
+  "TST-qa-fire-blocked/ui/research/lookup",
+  "PASS",
+  "HTTP 403"
+ ],
+ [
+  "TST-qa-fire-blocked/ui/queries",
+  "PASS",
+  "HTTP 403"
+ ],
+ [
+  "TST-qa-fire-blocked/ui/niches/x/research",
+  "PASS",
+  "HTTP 403"
+ ],
+ [
+  "TST-qa-fire-blocked/ui/channels/1/collect",
+  "PASS",
+  "HTTP 403"
+ ],
+ [
+  "TST-qa-fire-blocked/ui/ai-admin",
+  "PASS",
+  "HTTP 403"
+ ],
+ [
+  "TST-qa-fire-closed/api/channels",
+  "PASS",
+  "/api/channels"
+ ],
+ [
+  "TST-qa-fire-closed/docs",
+  "PASS",
+  "/docs"
+ ],
+ [
+  "TST-qa-fire-closed/automation",
+  "PASS",
+  "/automation"
+ ],
+ [
+  "TST-qa-fire-closed/ai-admin",
+  "PASS",
+  "/ai-admin"
+ ],
+ [
+  "TST-qa-fire-closed/my-channels/private",
+  "PASS",
+  "/my-channels/private"
+ ],
+ [
+  "TST-qa-fire-closed/quota",
+  "PASS",
+  "/quota"
+ ],
+ [
+  "TST-qa-fire-closed/groups",
+  "PASS",
+  "/groups"
+ ],
+ [
+  "TST-qa-fire-cannot-open-qa-tech",
+  "PASS",
+  "HTTP 401 with qa-fire's password"
+ ],
+ [
+  "TST-qa-fire-not-in-qa-tech",
+  "PASS",
+  "qa-fire's note in qa-tech's copy: 0"
+ ],
+ [
+  "OWNER-DB-unchanged",
+  "PASS",
+  "data/yti.db SHA-256 94D4EA576131A034..."
+ ],
+ [
+  "CONSOLE-errors",
+  "PASS",
+  "none"
+ ]
+]

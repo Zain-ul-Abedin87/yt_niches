@@ -334,6 +334,9 @@ def _tester_command(args, settings) -> int:
             print("Not started: " + "; ".join(problems))
             return 1
         import uvicorn
+        r = TC.apply_retention(get_settings().snapshot_retention_days)
+        TC.start_retention_loop(get_settings().snapshot_retention_days)
+        print(f"Retention ({get_settings().snapshot_retention_days} days) applied: {r}")
         print(f"Tester {cfg['name']} on http://{args.host}:{cfg['port']}/ (saves stay in {cfg['db']})")
         uvicorn.run("backend.app.main:create_app", factory=True, host=args.host, port=cfg["port"])
         return 0

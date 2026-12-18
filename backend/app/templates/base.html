@@ -42,7 +42,7 @@
 </form>{% endif %}
 </div>
 <main class="content" id="content">
-{% if tester %}<p class="msg info" role="note">{{ icon('alert') }}<span>Test copy: you can look around and switch research groups. Changes, searches and collections are switched off here.</span></p>{% endif %}
+{% if tester %}<p class="msg info" role="note">{{ icon('alert') }}<span>{% if tester_can_save %}Your test copy: what you save stays in your own copy. YouTube searches, collections and AI are switched off, so nothing here uses quota or credits. <a href="/start">How to test</a>{% else %}Test copy: you can look around and switch research groups. Changes, searches and collections are switched off here.{% endif %}</span></p>{% endif %}
 {% if msg %}<p class="msg" role="status">{{ icon('check') }}<span>{{ msg }}</span></p>{% endif %}
 {% if datebar and datebar.error %}<p class="msg bad" role="alert">{{ icon('alert') }}<span>{{ datebar.error }}</span></p>{% endif %}
 {% if datebar and datebar.active %}<p class="msg info date-note">{{ icon('clock') }}<span>{{ datebar.label }} date{% if datebar['from'] %} from {{ datebar['from'].isoformat() }}{% endif %}{% if datebar['to'] %} to {{ datebar['to'].isoformat() }}{% endif %} (UTC days, both included). <a href="{{ datebar.clear }}">Show any date</a></span></p>{% endif %}
@@ -89,5 +89,10 @@ window.addEventListener("pageshow", () => {
     b.disabled = false; if (b.dataset.label) b.textContent = b.dataset.label; });
 });
 </script>
+{% if tester_post_patterns is not none %}<script>/* Test copy: hide buttons whose action the copy refuses (the server still refuses them). */
+(function(){var ok={{ tester_post_patterns|tojson }}.map(function(p){return new RegExp("^(?:"+p+")$")});
+document.querySelectorAll("form").forEach(function(f){if((f.getAttribute("method")||"get").toLowerCase()!=="post")return;
+var a=new URL(f.getAttribute("action")||location.pathname,location.href).pathname;
+if(!ok.some(function(r){return r.test(a)})){f.hidden=true;f.style.setProperty("display","none","important");f.setAttribute("data-tester-hidden","")}});})();</script>{% endif %}
 <script src="/static/app.js?v={{ asset_v }}" defer></script>
 </body></html>

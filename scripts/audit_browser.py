@@ -114,6 +114,12 @@ def run(a: Audit, browser):
     page = ctx.new_page()
     log = watch(page, a.base)
     B = a.base
+    # A new privacy-policy version asks again. This script only ever runs against an isolated copy, so it agrees
+    # there; without this every page would quietly show the policy instead of the page under test.
+    page.goto(B + "/")
+    if "/privacy" in page.url and page.locator("form[action='/ui/privacy/accept'] button").count():
+        page.locator("form[action='/ui/privacy/accept'] button").click()
+        page.wait_for_load_state()
 
     def go(path):
         r = page.goto(B + path, wait_until="load")
