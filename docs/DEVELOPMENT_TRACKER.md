@@ -105,6 +105,150 @@ Working notes for Stage 2:
   then show YouTube's own language fields (defaultLanguage,
   defaultAudioLanguage) and "unknown".
 
+## Final reconciliation against the master prompts (18 Dec 2026, 11:00 PKT)
+
+Requested by the owner 18 Dec 2026 10:33 PKT. Checked against
+docs/MASTER_EXECUTION_PROMPT_2026-12-16.md (phases 0 to 14),
+docs/MASTER_EXECUTION_PROMPT_2026-12-16b.md, the 17 Dec 13:51 "final product
+execution" prompt (audit section 13), and the Stage 2 spec
+(docs/NICHE_RADAR_AND_DISCOVERY_EXPANSION.md). Latest code commit 17f1163;
+his PC on 17f1163: pytest 948 passed, browser suite 242/242
+(data\e2e\20261218-101447).
+
+The project is **not complete**. Passing tests prove the code does what the
+tests check on fake data; they do not prove research quality on his data.
+
+### How the five columns are judged
+
+- **Built:** code exists on claude/phase-a.
+- **Auto tests:** covered by the pytest suite, which passed on his PC at
+  17f1163 (948). All of it uses fakes; none of it is live evidence.
+- **Real browser:** Playwright Chromium on his PC (242 steps, demo
+  database), or pages he opened himself on his own data (marked "his data").
+- **Live API:** a real YouTube call on his PC, with the run named.
+- **Ready:** "owner, local" means fit for his own daily use on his laptop.
+  Nothing is ready for testers or public use until the deployment plan below
+  is done. Nothing is a multi-user product.
+
+### Requirement status
+
+| Requirement (source) | Built | Auto tests | Real browser | Live API | Ready | Why open / what closes it |
+|---|---|---|---|---|---|---|
+| Own channels never competitors, groups kept apart (P1, 16b G) | yes | yes | demo | yes: DailyRun 055fc2a, Milestone I (none of his 3 found as competitors) | owner, local | — |
+| YouTube collection, quota tracking (P1, P9) | yes | yes | — | yes: Day 1 check, DailyRun, Milestone I (search 7/100, other 17/9000) | owner, local | — |
+| Niche Radar: categories, sub-niches, niche page (P2.1, spec A-B) | yes | yes | demo + his data (both main pages, 09:52 PKT) | yes: Milestone I, 6 searches | owner, local after Milestone I closes | His recheck of the firearms title and 8 sub-pages |
+| Niche channel tables, niche Video Lab (spec E) | yes | yes | demo | data from Milestone I | pending | Same recheck (Channels, Videos pages) |
+| Niche ideas page: observed/generated keywords, openings, packaging (spec F) | yes | yes | demo | built from stored data only | pending | Same recheck (Ideas page); quality on his data not yet judged |
+| Niche refresh page, quota estimate, MCP niche tools (spec G) | yes | yes | demo | his runs were CLI, not the page's Run button | pending | Same recheck (Refresh page); one confirmed Run from the page later, with his yes and a quota estimate |
+| Emerging and small channels, date presets, languages incl. RTL (P2.2, spec C-D) | yes | yes | demo | yes: Day 1/2, Milestone I (incl. German DE/de search) | owner, local | Off-topic hits still appear until the relevance check runs (F5/F7) |
+| Fast-growing channels, growth, outlier, breakout scores (P2.3) | refused by design | yes (refusal tested) | — | — | blocked | Google derived-metrics approval; application prepared, his to submit |
+| Niche opportunity research, research workflow (P2.4, P6) | yes | yes | demo | not on his data | no | Run one research workflow on his data and look at it |
+| Competitor management, tracking, compare 2-5 (P3) | yes | yes | demo | tracking yes (DailyRun); compare not on his data | partly | Open Compare on his data once |
+| Keyword results per market, suggestions (P4.1) | yes | yes | demo | yes: Day 1 check, Milestone I | owner, local | — |
+| Search volume, difficulty, CPC (P4.1) | no, by design | refusal tested | — | — | blocked | Google Ads API Basic access (his application) |
+| Trending topics / Google Trends data (P4.2) | manual readings only | yes | demo | — | blocked | Trends API alpha (his application). App never says "trending" |
+| Markets and languages (P4.3) | yes | yes | demo | yes: US/en and DE/de | owner, local | Other markets not run live |
+| Provider registry and status (P4.4) | yes | yes | demo | `providers` command on his PC | owner, local | — |
+| Audience problems (owner notes), comment questions (P5) | yes; comments off | yes | demo | no | no | Comment questions wait on Google question 6; problems need his entries |
+| Content gaps, unanswered questions (P6, F10) | yes | yes | demo | not on his data | no | Still a word match by design (no embeddings); look on his data |
+| Opportunity engine, supported vs hypothesis, bugs A-C (16b) | yes | yes (bugs A-C regression tests) | demo | not on his data | no | Same look on his data |
+| Research expert brief + 7 titles, rules mode (P7, F8) | yes | yes | demo | rules mode needs no API; not judged on his data | no | He reads one rules brief from his data and judges the titles |
+| Claude briefs (P7) | yes, spend-capped | yes (fake provider) | — | one $0.014056 smoke call (4e3fdab) | no | His yes for daily use; he matches the cost on the Console |
+| AI budget alerts, Opus locked (audit F3, F4) | yes (3fe32e7, 6e855e2) | yes | — | — | owner, local | — |
+| MCP server (48 tools incl. 6 niche tools) and skill (P7.1) | yes | yes (incl. real subprocess) | — | — | no | Not tried in his own Claude Code yet |
+| One-input research, Video Lab, Next-Level Ideas (13:51 §2, §5) | yes (6e855e2) | yes | demo | not on his data | no | Guided onboarding that detects his niches and asks him to confirm is only partly there (one input, no confirm step) |
+| Own-channel analytics (P8) | yes, off | yes | — | — | blocked | His Google sign-in per channel, his separate yes |
+| Daily automation with retries, daily report with per-item links (P9) | yes | yes | — | manual run 17 Dec on 055fc2a (retries not exercised) | owner, local (manual) | Task Scheduler not registered: his separate yes |
+| Dashboard pages, phone width, dark mode (P10) | yes | yes | 242/242 demo on his PC | — | owner, local | Shorts vs long-form filter: only a length filter (no reliable API field) |
+| Saved filters (13:51 §4) | yes | yes | demo (delete step fixed after fef553f run) | — | owner, local | Not tried on his data |
+| Security: keys server-side, log redaction, DPAPI tokens, ownership lock (P11) | yes | yes | — | — | owner, local | Independent security review before any tunnel |
+| Google application, public privacy page (P11) | prepared | — | — | — | blocked | His to fill, publish and submit |
+| Backup, restore test, migration with backup (P12) | yes | yes | — | yes: 16 Dec migration + restore PASS; backups 17 and 18 Dec | owner, local | — |
+| Export / import v3 (P12) | yes | yes | — | not on his PC | no | One export and dry-run import on his PC |
+| Tester mode, read-only demo, ngrok (13:51 §10-11) | yes | yes | — | — | no | Deployment plan below; his yes for the tunnel |
+| Multi-user accounts (13:51 §10) | no | — | — | — | on hold | His decision; app is single-owner |
+| Local LLM (P7) | yes, off | yes | — | failed 0/33 benchmark | off | Stays off |
+
+Acceptance scenarios (phase 13): A independent niche, B firearms, C technology:
+live data collected (Milestone I), browser look on his data half done. D own
+analytics: blocked on his sign-in. E daily automation: manual run passed,
+scheduler not registered. F recovery: restore test passed 16 Dec. G security:
+tests only. H browser and MCP: browser yes (demo), MCP in his Claude Code no.
+
+### Stage 1 findings: exact status
+
+| Item | Code | Tests on his PC | Checked on his data | Status |
+|---|---|---|---|---|
+| F5 relevance (Juliano unsure, Jack toy gun off topic) | aa27a14 | yes (948 at 17f1163) | no: needs a read-only `relevance-check` (no `--apply`) on his PC | Built and tested; real-data check pending |
+| F6 "amzaon" saved search | app never edits his search | — | no | His step, open |
+| F8 rules-mode titles from evidence | 3d42864 | yes | no: needs one rules brief on his data | Built and tested; quality not yet judged |
+| F9 dashboard SQL count (94) | none, by choice | — | — | Closed by choice; only measured on test data |
+| F10 unanswered-question matching | c501865 | yes | no | Built and tested; still a word match by design |
+
+### Reference repositories (3 remaining)
+
+NesDevr/youtube-content-analyzer, cartcodes/youtube-researcher-skill and
+uphillbill/YTtools were read on 17 Dec by anonymous shallow git clone (the
+GitHub API refused this session): licence, data sources, architecture and
+features checked; no code copied. Result in
+docs/DISCOVERY_ENGINE_AUDIT_2026-12-17.md: NesDevr has no licence (reference
+only); cartcodes is MIT but every data path uses yt-dlp scraping (blocked by
+policy); uphillbill is AGPL-3.0 with yt-dlp and stored embeddings (blocked).
+This was a licence, policy and design review, not a line-by-line code audit;
+a deeper read would not change any decision, because none of the three can be
+used.
+
+### Remaining work, why, and order
+
+1. **Close Milestone I** (waits on him): firearms title shows "Unboxing &
+   Test"; Channels, Videos, Ideas, Refresh pages of both niches. Read-only.
+2. **Read-only checks on his data** (no quota, no DB write): `relevance-check`
+   without `--apply` (F5), one rules brief (F8), Compare, research workflow,
+   gaps (F10), export plus dry-run import. Each closes a "not on his data" row.
+3. **His own steps:** fix or turn off "amzaon" (F6); match $0.014056 on the
+   Anthropic Console; try the MCP server in his Claude Code.
+4. **Separate approvals, one at a time:** Task Scheduler registration; Claude
+   for daily use; own-analytics sign-in; ngrok tester demo; merge of
+   claude/phase-a. None is done without his yes.
+5. **External applications (his to submit):** Google derived metrics, Trends
+   API alpha, Google Ads API Basic. Until approved those rows stay blocked.
+6. **Stage 3:** only after he approves it (plan below).
+
+### Deployment and tester (UAT) plan (not started; needs his yes at step 4)
+
+1. A separate demo database built from demo data only. His personal database,
+   private analytics, API keys and admin pages are never reachable.
+2. Tester mode on: read-only, password protected, no writes, no YouTube or
+   AI calls from tester pages.
+3. Security checks run first: `validate.ps1` on the latest commit, the
+   browser suite, and a check that every admin and write route refuses a
+   tester.
+4. His yes for one ngrok tunnel, then he opens it from another device
+   himself.
+5. Non-technical testers get a one-page guide (docs/TESTER_ACCESS.md) with
+   four tasks: open Explore Niches, open one niche page, filter the channel
+   table, read the ideas page. They answer: what was confusing, what was
+   missing, what was wrong. Answers are collected through the feedback
+   buttons, not by email.
+6. The tunnel is closed after the session. The result is described as a
+   "restricted read-only demo", never as a production or multi-user product.
+
+Public hosting is out of scope until multi-user is decided.
+
+### Stage 3 milestone plan (roadmap only, nothing built)
+
+From docs/STAGE3_PRODUCTION_ROADMAP.md, each milestone with its own approval:
+
+| Milestone | Deliverable | Tests | Needs his yes for |
+|---|---|---|---|
+| S3-A | Template Studio folder layout, one original template (source cards), preview render | render runs headless, safe-area check | library licences |
+| S3-B | Word alignment and storyboard from an imported voiceover | alignment on a sample file | local model download |
+| S3-C | Automated edit of one 60-second sample | frame rate, length, audio level | nothing beyond S3-A/B |
+| S3-D | "Start a production" link from the niche ideas page (read-only hand-off) | route and browser step | nothing |
+| S3-E | Quality checks and export | clipped captions, loudness, safe area | nothing |
+
+No rendering tool is chosen yet; no paid provider and no local LLM.
+
 ## Stage 3: future development only (roadmap, not built now)
 
 Plan: docs/STAGE3_PRODUCTION_ROADMAP.md (documentation only).
