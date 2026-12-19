@@ -10,7 +10,7 @@ Three kinds of verification are kept apart in this report:
 ## 1. Branch and commit
 
 - Branch `claude/phase-4`, made from `fe1fdcb` (includes 225e934, 488e662 and fe1fdcb). Pushed; not merged, not
-  deployed to testers. The final tested commit is the head of `claude/phase-4` (see the commit message).
+  deployed to testers. Final tested code commit: `1e4a6c4` (later commits on the branch are documentation only).
 - New migration `d8f0a2c4e6b8` (head after `c6e8a0b2d4f6`).
 
 ## 2. Features implemented
