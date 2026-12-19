@@ -48,6 +48,12 @@ SAVE_POSTS = tuple(re.compile(p) for p in (
     r"/ui/assistant/brief",  # rules only: interactive_problems() refuses a copy where AI could be on
     r"/ui/profile", r"/ui/profile/sub-niches",  # the tester's own creator profile, kept in their copy
     r"/ui/opportunities/\d+/published",  # link a saved idea to a video id (typed; nothing is fetched)
+    # Phase 4: the tester's own watchlist, alerts, daily picks and keyword families (all local). Running a watch,
+    # stopping one and the scheduled-watching switch are not listed, so they stay closed.
+    r"/ui/watch", r"/ui/watch/\d+/(pause|resume|schedule|delete)", r"/ui/watch-uploads/seen",
+    r"/ui/alerts/(mark-read|read-all|dismiss|prefs)",
+    r"/ui/daily-ideas/refresh", r"/ui/daily-ideas/\d+/(save|dismiss)",
+    r"/ui/keyword-families/confirm",
 ))
 MAX_FAILURES = 10
 LOCKOUT_SECONDS = 600

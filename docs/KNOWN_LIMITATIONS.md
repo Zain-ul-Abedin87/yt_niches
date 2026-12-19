@@ -20,3 +20,11 @@ These are limits of the product as built, not bugs (bugs are in KNOWN_ISSUES.md)
   PC. No browser test has run (the browser can't be downloaded in the cloud), and the daily run,
   scheduler, MCP and own analytics haven't run on your PC yet.
 - **No claim of trending or virality.** The app shows what stored records show.
+- **Phase 4 monitoring is not real time.** Competitor uploads and watched keywords are collected when you press Run
+  (with a quota allowance) or when scheduled watching runs, which needs a Windows task you add yourself. A video
+  published a minute ago appears after the next collection. Pages show the publish time and the collection time
+  separately.
+- **Daily Ideas and content gaps are word matching on stored titles.** They can't see an upload that covers a topic
+  in other words, and an uncovered topic is a research lead, not proof of demand. The rule-written titles and hooks
+  read templated; the "Write with Claude" button opens the existing budgeted page for better wording.
+- **Alerts are in-app only.** No e-mail, SMS or push.

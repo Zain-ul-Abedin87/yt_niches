@@ -1,0 +1,22 @@
+{% extends "base.html" %}{% from "_ui.html" import icon, badge, page_head, panel_head, empty %}{% from "_p4.html" import when %}
+{% block title %}Alerts{% endblock %}{% block body %}
+{% call page_head("Alerts", help) %}{% endcall %}
+<div class="toolbar"><form method="get" class="row">{% if current_group %}<input type="hidden" name="group" value="{{ current_group.slug }}">{% endif %}
+<label>Kind <select name="category"><option value="">all kinds</option>{% for k, label in categories.items() %}<option value="{{ k }}" {{ 'selected' if k == category else '' }}>{{ label }}</option>{% endfor %}</select></label>
+<label>Show <select name="show"><option value="">not dismissed</option><option value="unread" {{ 'selected' if show == 'unread' else '' }}>unread only</option><option value="dismissed" {{ 'selected' if show == 'dismissed' else '' }}>dismissed</option></select></label>
+<button>{{ icon('filter') }} Filter</button></form>
+<form method="post" action="/ui/alerts/read-all{{ q }}" class="inline"><button class="sm">Mark all read ({{ unread }})</button></form></div>
+<section class="panel">{{ panel_head("Notifications", "", "", rows|length, "bell") }}
+{% if rows %}<form method="post" id="alerts-form"><input type="hidden" name="category" value="{{ category }}"><input type="hidden" name="show" value="{{ show }}">
+<div class="tbl"><table class="stack"><tr class="head"><th></th><th>When (UTC)</th><th>Kind</th><th>Alert</th><th></th></tr>
+{% for r in rows %}<tr id="alert-{{ r.alert.id }}"><td><input type="checkbox" name="alert" value="{{ r.alert.id }}" aria-label="Select alert {{ r.alert.id }}"></td>
+<td data-label="When">{{ when(r.alert.created_at) }}</td><td data-label="Kind">{{ badge(r.category_label, "muted") }}</td>
+<td data-label="Alert">{% if not r.alert.read_at %}<strong>{{ r.alert.message }}</strong>{% else %}{{ r.alert.message }}{% endif %}</td>
+<td><a href="{{ r.link }}">Open</a></td></tr>{% endfor %}</table></div>
+<div class="panel-b row"><button class="sm" formaction="/ui/alerts/mark-read{{ q }}">Mark selected read</button><button class="sm" formaction="/ui/alerts/dismiss{{ q }}">Dismiss selected</button></div></form>
+{% else %}<div class="panel-b">{{ empty("No alerts here.", "Alerts appear when followed channels publish, watched research stores new results, a collection fails or research goes stale.") }}</div>{% endif %}
+</section>
+<details class="card section-gap" id="alert-prefs"><summary>{{ icon('settings') }} Which alerts to show{% if current_group %} in {{ current_group.name }}{% endif %}</summary>
+<form method="post" action="/ui/alerts/prefs{{ q }}">{% for k, label in categories.items() %}<label class="check"><input type="checkbox" name="cat_{{ k }}" {{ 'checked' if prefs[k] else '' }}> {{ label }}</label><br>{% endfor %}
+<button class="sm">Save</button> <span class="muted">In-app only. E-mail, SMS and push are not part of this app.</span></form></details>
+{% endblock %}

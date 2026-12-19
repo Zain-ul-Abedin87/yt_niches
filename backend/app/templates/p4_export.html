@@ -1,0 +1,10 @@
+{% extends "base.html" %}{% from "_ui.html" import icon, badge, page_head, panel_head %}
+{% block title %}Export{% endblock %}{% block body %}
+{% call page_head("Export your research", help) %}{% endcall %}
+<p class="muted">{% if current_group %}Exports {{ current_group.name }} only.{% else %}No research group picked: exports records that belong to no group. Pick a group at the top for its records.{% endif %}</p>
+<section class="panel"><div class="tbl"><table class="stack"><tr class="head"><th>What</th><th>Records</th><th>Download</th></tr>
+{% for k, label in kinds.items() %}<tr id="export-{{ k }}"><td data-label="What">{{ label }}</td><td data-label="Records">{{ counts[k] }}</td>
+<td data-label="Download"><a href="/export/download{{ q }}{{ '&' if q else '?' }}kind={{ k }}&fmt=csv">CSV</a> · <a href="/export/download{{ q }}{{ '&' if q else '?' }}kind={{ k }}&fmt=json">JSON</a></td></tr>{% endfor %}
+<tr><td><strong>Everything above</strong></td><td></td><td><a href="/export/download{{ q }}{{ '&' if q else '?' }}kind=all&fmt=json">JSON</a> · <a href="/export/report{{ q }}">Print-friendly report</a></td></tr></table></div></section>
+<p class="muted">Never included: API keys, sign-in tokens, settings, database paths, private analytics of your channels, other research groups and copied YouTube text (titles, descriptions, statistics). CSV files open in Excel with Urdu, German and Arabic text intact.</p>
+{% endblock %}

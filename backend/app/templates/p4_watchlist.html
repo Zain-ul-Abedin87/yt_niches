@@ -1,0 +1,60 @@
+{% extends "base.html" %}{% from "_ui.html" import icon, badge, page_head, panel_head, empty %}{% from "_p4.html" import channel_pick, when, fresh_badge %}
+{% block title %}Watchlist{% endblock %}{% block body %}
+{% call page_head("Watchlist", help) %}{% endcall %}
+{{ channel_pick(owned, channel, "/watchlist", current_group) }}
+<p class="muted"><a href="/watchlist/uploads{{ q }}">Competitor uploads</a> · <a href="/alerts{{ q }}">Alerts</a> · <a href="/content-gaps{{ q }}">Content gaps</a> · <a href="/keyword-families{{ q }}">Keyword families</a> · <a href="/export{{ q }}">Export</a></p>
+<details class="card" id="watch-add" {{ 'open' if not statuses else '' }}><summary>{{ icon('plus') }} Watch something new</summary>
+<form method="post" action="/ui/watch{{ q }}" class="row">
+<label>What <select name="kind" id="watch-kind">{% for k, label in kinds.items() %}<option value="{{ k }}">{{ label }}</option>{% endfor %}</select></label>
+<label class="grow">Keyword, topic, niche name or saved search <input name="value" maxlength="200" placeholder="e.g. budget smartwatch, history documentary, @channel"></label>
+{% if competitors %}<label>or a stored channel <select name="channel_pick"><option value="">(type above)</option>{% for c in competitors %}<option value="{{ c.id }}">{{ c.title }}</option>{% endfor %}</select></label>{% endif %}
+<label>Schedule <select name="schedule">{% for s in schedules %}<option>{{ s }}</option>{% endfor %}</select></label>
+<label>Niche (optional) <input name="niche" maxlength="120" list="niche-names"></label>
+<datalist id="niche-names">{% for c in niches %}<option value="{{ c.name }}">{% endfor %}</datalist>
+<label class="grow">Note <input name="note" maxlength="300"></label>
+<button class="primary">Add (collects nothing)</button></form>
+<p class="muted">A keyword, topic or sub-niche gets its own saved search; a niche uses the saved searches its niche page already has; a channel must be stored already. Duplicates in the same research group are refused.</p></details>
+
+<section class="panel section-gap" id="watch-items">{{ panel_head("What you watch", "", "", statuses|length, "target") }}
+{% if statuses %}<form method="post" action="/ui/watch-run{{ q }}" id="watch-run-form">
+<div class="tbl"><table class="stack"><tr class="head"><th>Run</th><th>Watching</th><th>Last successful collection</th><th>Next scheduled</th><th>Last run stored</th><th>Evidence</th><th>Most it can use</th><th>Freshness</th><th></th></tr>
+{% for s in statuses %}{% set it = s.item %}<tr id="w{{ it.id }}">
+<td data-label="Run">{% if not tester %}<input type="checkbox" name="item" value="{{ it.id }}" aria-label="Run {{ it.label }}" {{ 'disabled' if it.paused or s.blocked else '' }}>{% endif %}</td>
+<td data-label="Watching"><strong>{{ it.label }}</strong> {{ badge(s.kind_label, "muted") }}{% if it.paused %} {{ badge("paused", "warn") }}{% endif %}{% if it.note %}<br><span class="muted">{{ it.note }}</span>{% endif %}
+{% if s.blocked %}<br><span class="msg warn">{{ s.blocked }}</span>{% endif %}{% if it.last_error %}<br><span class="msg warn">Last run failed: {{ it.last_error }}</span>{% endif %}</td>
+<td data-label="Last success">{{ when(s.last_success) }}</td>
+<td data-label="Next scheduled">{% if it.schedule == "manual" %}manual (only when you press Run){% elif it.paused %}paused{% else %}{{ when(s.next_due) }} ({{ it.schedule }}){% endif %}</td>
+<td data-label="Last run stored">{{ it.last_new_results if it.last_new_results is not none else "—" }} new</td>
+<td data-label="Evidence">{{ s.evidence }}</td>
+<td data-label="Quota">{{ s.units }} unit{{ "s" if s.units != 1 }}{% if s.search_units %} ({{ s.search_units }} search){% endif %}</td>
+<td data-label="Freshness">{{ fresh_badge(s.fresh_key, s.fresh_text) }}</td>
+<td>
+</td></tr>{% endfor %}</table></div>
+{% if not tester %}<div class="panel-b row">
+<label>Quota allowance for this run <input name="allowance" type="number" min="1" max="{{ other_left }}" value="" placeholder="units" style="width:7em" required></label>
+<label class="check"><input type="checkbox" name="confirm" value="yes" required> I agree this run may use up to that many YouTube quota units</label>
+<button class="primary" {{ 'disabled' if not has_key else '' }}>{{ icon('play') }} Run selected</button>
+<span class="muted">Left today: {{ search_left }} search units, {{ other_left }} other units. {% if not has_key %}No API key is set, so nothing can run.{% endif %}</span></div>{% endif %}
+</form>
+<div class="panel-b"><p class="muted">Change an item:</p>
+<ul class="rows">{% for s in statuses %}{% set it = s.item %}<li><div class="grow">{{ it.label }}</div>
+<form method="post" action="/ui/watch/{{ it.id }}/schedule{{ q }}" class="inline"><select name="schedule" aria-label="Schedule for {{ it.label }}">{% for sc in schedules %}<option {{ 'selected' if sc == it.schedule else '' }}>{{ sc }}</option>{% endfor %}</select><button class="sm">Set</button></form>
+{% if it.paused %}<form method="post" action="/ui/watch/{{ it.id }}/resume{{ q }}" class="inline"><button class="sm">Resume</button></form>{% else %}<form method="post" action="/ui/watch/{{ it.id }}/pause{{ q }}" class="inline"><button class="sm">Pause</button></form>{% endif %}
+<form method="post" action="/ui/watch/{{ it.id }}/delete{{ q }}" class="inline"><button class="sm">Stop watching</button></form></li>{% endfor %}</ul></div>
+{% else %}<div class="panel-b">{{ empty("You don't watch anything in this research group yet.", "Add a competitor, keyword, topic or niche above. Nothing is collected until you press Run.") }}</div>{% endif %}
+</section>
+
+{% if not tester %}
+<section class="panel section-gap" id="automation">{{ panel_head("Scheduled watching", "", "", none, "clock") }}<div class="panel-b">
+<p>Status: {% if auto.enabled %}{{ badge("on", "ok") }} up to {{ auto.daily_units }} units a day ({{ used_today }} used by watch runs today){% else %}{{ badge("off", "muted") }} nothing runs on its own{% endif %}.
+{% if running %}A watch run (#{{ running.id }}) is in progress since {{ when(running.started_at) }}. <form method="post" action="/ui/watch-stop{{ q }}" class="inline"><button class="sm">Stop after the current item</button></form>{% endif %}</p>
+<form method="post" action="/ui/watch-automation{{ q }}" class="row">
+<label class="check"><input type="checkbox" name="enabled" {{ 'checked' if auto.enabled else '' }}> Scheduled watching on</label>
+<label>Daily quota allowance <input name="daily_units" type="number" min="0" value="{{ auto.daily_units }}" style="width:7em"></label>
+<button>Save</button></form>
+<p class="muted">Scheduled watching runs only when <code>cli watch-run</code> is started, for example by a Windows task you add yourself; this app registers none. Each run takes only due items, stays within the allowance and today's budgets, never repeats a search made in the last 20 hours, never calls AI, and pauses an item after 3 failed runs in a row.</p>
+{% if runs %}<div class="tbl"><table class="stack"><tr class="head"><th>Run</th><th>Started</th><th>Status</th><th>Units</th><th>Items</th></tr>
+{% for r in runs %}<tr><td>#{{ r.id }} {{ "scheduled" if r.scheduled else "pressed" }}</td><td>{{ when(r.started_at) }}</td><td>{{ r.status }}</td><td>{{ r.units_used }}</td>
+<td>{% for o in r.outcomes %}{{ o.label }}: {{ o.status }}{% if o.reason %} ({{ o.reason }}){% endif %}{{ "; " if not loop.last }}{% endfor %}{% if r.error and not r.outcomes %}{{ r.error }}{% endif %}</td></tr>{% endfor %}</table></div>{% endif %}
+</div></section>{% endif %}
+{% endblock %}

@@ -1106,6 +1106,88 @@ def check_tester_mode(run, browser, db, out):
         srv.wait(10)
 
 
+
+def check_phase4(run, browser, db):
+    """Phase 4: watchlist, daily ideas, alerts, uploads, families, gaps and export, as a creator would use them.
+    Checks returned content and the database, not just that pages load."""
+    banned = ("search volume", "outlier score", "viral", "rpm", "revenue estimate")
+    for mode, width in WIDTHS.items():
+        ctx = browser.new_context(viewport={"width": width, "height": 900}, accept_downloads=True)
+        page = ctx.new_page()
+        log = run.watch(page)
+        try:
+            page.goto(run.base + "/today")
+            pick_group(page, "firearms-survival")
+            probs = page_problems(page, log)
+            if page.locator("#today-recs").count() != 1 or page.locator("#channel-pick").count() != 1:
+                probs.append("Today misses its recommendations or channel context")
+            run.record("Phase 4", f"Today page with channel context ({mode})", not probs, "; ".join(probs),
+                       run.shot(page, f"p4_today_{mode}"))
+            # watchlist: add a keyword (collects nothing)
+            page.goto(run.base + "/watchlist")
+            if page.locator("#watch-add[open]").count() == 0:
+                page.locator("#watch-add summary").click()
+            word = f"e2e watch {mode}"
+            page.select_option("#watch-kind", "keyword")
+            page.fill('#watch-add input[name="value"]', word)
+            with page.expect_navigation():
+                page.locator('#watch-add button.primary').click()
+            body = page.inner_text("body")
+            rows = db_rows(db, "SELECT label, query_id FROM watch_items WHERE label = ?", (word,))
+            ok = word in body and "Nothing was collected" in body and rows and rows[0][1] is not None
+            run.record("Phase 4", f"watch a keyword; nothing collected ({mode})", bool(ok),
+                       "" if ok else f"rows={rows}", run.shot(page, f"p4_watchlist_{mode}"))
+            # daily ideas: open, read evidence, save the first one
+            page.goto(run.base + "/daily-ideas")
+            probs = page_problems(page, log)
+            text = page.inner_text("main").lower() if page.locator("main").count() else page.inner_text("body").lower()
+            probs += [f"shows {w}" for w in banned if w in text]
+            recs = page.locator("section.idea")
+            if recs.count() == 0:
+                probs.append("no recommendation on demo data")
+            run.record("Phase 4", f"daily recommendations with evidence ({mode})", not probs, "; ".join(probs),
+                       run.shot(page, f"p4_daily_{mode}"))
+            if recs.count():
+                before = db_rows(db, "SELECT COUNT(*) FROM opportunities")[0][0]
+                with page.expect_navigation():
+                    recs.first.locator('form[action*="/save"] button').click()
+                after = db_rows(db, "SELECT COUNT(*) FROM opportunities")[0][0]
+                run.record("Phase 4", f"save a recommendation as a video idea ({mode})",
+                           after == before + 1 and "/opportunities/" in page.url, f"{before}->{after} {page.url}")
+                page.go_back()
+                page.wait_for_load_state()
+                page.go_forward()
+                page.wait_for_load_state()
+                run.record("Phase 4", f"Back and Forward after saving ({mode})", "/opportunities/" in page.url,
+                           page.url)
+            # alerts: open and mark all read
+            page.goto(run.base + "/alerts")
+            probs = page_problems(page, log)
+            with page.expect_navigation():
+                page.locator('form[action^="/ui/alerts/read-all"] button').click()
+            unread = db_rows(db, "SELECT COUNT(*) FROM alerts WHERE read_at IS NULL AND dismissed_at IS NULL "
+                                 "AND (group_id = (SELECT id FROM research_groups WHERE slug='firearms-survival'))")[0][0]
+            run.record("Phase 4", f"alerts open and mark read ({mode})", not probs and unread == 0,
+                       "; ".join(probs) or f"unread left {unread}", run.shot(page, f"p4_alerts_{mode}"))
+            for path, sel in (("/watchlist/uploads?window=30d", "table, .empty"), ("/keyword-families?q=survival", "main"),
+                              ("/content-gaps", "#gaps-none"), ("/export", "#export-ideas")):
+                page.goto(run.base + path)
+                probs = page_problems(page, log)
+                if page.locator(sel).count() == 0:
+                    probs.append(f"missing {sel}")
+                run.record("Phase 4", f"{path} ({mode})", not probs, "; ".join(probs), run.shot(page, f"p4_{path}_{mode}"))
+            with page.expect_download() as dl:
+                page.locator('#export-ideas a', has_text="JSON").click()
+            d = dl.value
+            path = d.path()
+            data = Path(path).read_text(encoding="utf-8") if path else ""
+            ok = '"research_group": "firearms-survival"' in data and "api_key" not in data.lower()
+            run.record("Phase 4", f"export saved ideas as JSON from the browser ({mode})", ok, d.suggested_filename)
+        except Exception as exc:
+            run.record("Phase 4", f"step ({mode})", False, str(exc).splitlines()[0])
+        ctx.close()
+
+
 def write_report(run, out: Path, started: str, commit: str):
     res = run.results
     passed = sum(r["result"] == "PASS" for r in res)
@@ -1179,6 +1261,7 @@ def main() -> int:
                      ("niche consistency", lambda: check_niche_consistency(run, browser, db)),
                      ("niche research", lambda: check_niche_research(run, browser, db)),
                      ("saving", lambda: check_saved_and_double_submit(run, browser, db)),
+                     ("phase 4", lambda: check_phase4(run, browser, db)),
                      ("tester mode", lambda: check_tester_mode(run, browser, db, out))]
             for name, step in steps:
                 try:

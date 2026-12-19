@@ -1,0 +1,23 @@
+{% extends "base.html" %}{% from "_ui.html" import page_head %}
+{% block title %}Research report{% endblock %}{% block body %}
+<style>@media print { .side, .topbar, .subbar, nav, .no-print { display: none !important; } .main { margin: 0 !important; } }</style>
+{% call page_head("Research report" ~ (": " ~ current_group.name if current_group else ""), "") %}{% endcall %}
+<p class="no-print"><button onclick="window.print()">Print or save as PDF</button> <a href="/export{{ q }}">Back to Export</a></p>
+<p class="muted">Exported {{ doc.exported_at }}. {{ doc.note }}</p>
+{% set d = doc.data %}
+<h2>Saved video ideas ({{ d.ideas|length }})</h2>
+{% for o in d.ideas %}<article class="card"><h3>{{ o.title }} <small>({{ o.status }})</small></h3>
+{% if o.angle %}<p><strong>Angle:</strong> {{ o.angle }}</p>{% endif %}{% if o.next_action %}<p><strong>Next action:</strong> {{ o.next_action }}</p>{% endif %}
+{% if o.ai_idea and o.ai_idea.titles %}<p><strong>Titles (Claude):</strong> {{ o.ai_idea.titles|join(" · ") }}</p>{% endif %}
+{% if o.evidence %}<p class="muted">Evidence: {% for e in o.evidence %}{{ e.link or (e.kind ~ ":" ~ e.ref) }}{{ ", " if not loop.last }}{% endfor %}</p>{% endif %}</article>
+{% else %}<p class="muted">None.</p>{% endfor %}
+<h2>Today's and recent recommendations ({{ d.daily_ideas|length }})</h2>
+{% for r in d.daily_ideas[:20] %}<article class="card"><h3>{{ r.topic }} <small>{{ r.day }}, {{ r.status }}</small></h3><p>{{ r.angle }}</p>
+{% if r.titles %}<p><strong>Titles (rules):</strong> {{ r.titles|join(" · ") }}</p>{% endif %}<p><strong>Hook:</strong> {{ r.hook }}</p><p><strong>Next:</strong> {{ r.next_action }}</p></article>{% else %}<p class="muted">None.</p>{% endfor %}
+<h2>Keyword lists ({{ d.keyword_lists|length }} phrases)</h2>
+{% if d.keyword_lists %}<table><tr><th>List</th><th>Phrase</th><th>Kind</th><th>Family</th><th>Source</th></tr>{% for k in d.keyword_lists %}<tr><td>{{ k.list }}</td><td>{{ k.phrase }}</td><td>{{ k.kind }}</td><td>{{ k.family or "" }}</td><td>{{ k.source or "" }}</td></tr>{% endfor %}</table>{% else %}<p class="muted">None.</p>{% endif %}
+<h2>Watchlist ({{ d.watchlist|length }})</h2>
+<ul>{% for w in d.watchlist %}<li>{{ w.kind }}: {{ w.watching or w.channel_id }} ({{ w.schedule }}{{ ", paused" if w.paused }})</li>{% else %}<li class="muted">None.</li>{% endfor %}</ul>
+<h2>Research notes ({{ d.notes|length }})</h2>
+<ul>{% for n in d.notes %}<li>{{ n.note }} <small class="muted">{{ n.created }}</small></li>{% else %}<li class="muted">None.</li>{% endfor %}</ul>
+{% endblock %}

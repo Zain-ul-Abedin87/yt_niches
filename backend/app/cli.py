@@ -26,6 +26,7 @@
 from __future__ import annotations
 
 import argparse
+from datetime import datetime, timezone
 import json
 import sys
 from dataclasses import asdict
@@ -451,6 +452,11 @@ def _main(argv: list[str] | None) -> int:
     dl.add_argument("--record-skip", action="store_true",
                     help="with --check: when no run is needed, record a 'skipped' run with the reason (used by "
                          "the scheduled task, so a skipped try shows on the Automation page)")
+    wr = sub.add_parser("watch-run", help="Phase 4 scheduled watching: run the due watch items, only when scheduled "
+                                          "watching is switched on with a daily quota allowance (Watchlist page). "
+                                          "Off by default; never calls AI; registers no Windows task.")
+    wr.add_argument("--check", action="store_true", help="only show what is due and the allowance left; nothing runs")
+    sub.add_parser("watch-alerts", help="Phase 4: add the in-app alerts stored data calls for (no API, no AI)")
     sub.add_parser("mcp", help="Run the local MCP server over stdio (for Claude Code)")
     sub.add_parser("quota", help="Show today's quota usage")
     bk = sub.add_parser("backup", help="Make one new, independent database backup (existing backups are never "
@@ -656,6 +662,33 @@ def _main(argv: list[str] | None) -> int:
 
     if args.cmd in ("add-query", "link-query", "list-queries", "compare-markets", "compare-queries", "report"):
         return _offline(args)
+
+    if args.cmd == "watch-alerts":
+        from .services.alerts import refresh_alerts
+        with session_scope() as s:
+            print(f"{refresh_alerts(s, settings)} new alert(s)")
+        return 0
+
+    if args.cmd == "watch-run":
+        from .collectors.youtube_client import MissingApiKey
+        from .services import watch_scheduler as WS
+        with session_scope() as s:
+            auto = WS.load_settings(s)
+            due = WS.due_items(s, datetime.now(timezone.utc))
+            left = max(0, auto.daily_units - WS.watch_units_today(s, datetime.now(timezone.utc)))
+            print(f"scheduled watching: {'on' if auto.enabled else 'off'}; allowance left today: {left} units; "
+                  f"due items: {len(due)}")
+            if args.check or not auto.enabled:
+                return 0 if auto.enabled else 3
+        try:
+            client = build_client(settings)
+        except MissingApiKey as exc:
+            print(f"not started: {exc}", file=sys.stderr)
+            return 3
+        with session_scope() as s:
+            res = WS.run_watches(s, client, settings, scheduled=True)
+        print(f"watch run {res.status}: {res.summary}")
+        return {"succeeded": 0, "skipped": 0, "partial": 2}.get(res.status, 1)
 
     if args.cmd == "daily":
         from .collectors.youtube_client import MissingApiKey

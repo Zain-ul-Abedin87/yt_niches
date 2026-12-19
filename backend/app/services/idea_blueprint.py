@@ -251,15 +251,25 @@ def _production(pref: str, phrase: str) -> list[str]:
 def _suggestions(i: int, phrase: str, partner: str, n_channels: int, pref: str) -> tuple[list[str], str, str]:
     """Rule-written starting points. Patterns rotate per idea so five ideas don't share one shape."""
     P = phrase[:1].upper() + phrase[1:]
-    pt = partner or "what nobody tests"
-    pools = [
-        [f"{P}: {pt.capitalize()} Explained", f"I Checked {n_channels} Channels on {P}. Here's What They Skip",
-         f"{P} Without the Hype"],
-        [f"The {P} Question Nobody Answers", f"{P} vs {pt.capitalize()}: The Honest Comparison",
-         f"Before You Pick a {P}, Watch This"],
-        [f"{P}: 5 Things the Reviews Leave Out", f"What {P} Gets Wrong About {pt.capitalize()}",
-         f"{P}, Tested the Boring Way"],
-    ]
+    if partner:   # a second topic the research shares: titles can pair the two
+        pt = partner[:1].upper() + partner[1:]
+        pools = [
+            [f"{P} and {pt}: What Actually Matters", f"I Checked {n_channels} Channels on {P}. Here's What They Skip",
+             f"{P} Without the Hype"],
+            [f"The {P} Question Nobody Answers", f"{P} vs {pt}: The Honest Comparison",
+             f"{P}: Watch This Before You Choose"],
+            [f"{P}: 5 Things Other Videos Leave Out", f"What {P} Gets Wrong About {pt}",
+             f"{P}, Tested the Boring Way"],
+        ]
+    else:         # no partner: no placeholder words in the title
+        pools = [
+            [f"{P}: What Most Videos Get Wrong", f"I Checked {n_channels} Channels on {P}. Here's What They Skip",
+             f"{P} Without the Hype"],
+            [f"The {P} Question Nobody Answers", f"{P}: The Mistakes Beginners Make",
+             f"{P}: Watch This Before You Choose"],
+            [f"{P}: 5 Things Other Videos Leave Out", f"{P} Explained in Plain English",
+             f"{P}, Tested the Boring Way"],
+        ]
     titles = pools[i % len(pools)]
     hook = (f"Most videos on {phrase} show the same thing. In the next minute, here's the part they skip"
             + (f": {partner}." if partner else "."))

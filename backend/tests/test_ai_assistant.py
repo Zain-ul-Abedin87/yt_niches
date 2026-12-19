@@ -216,15 +216,18 @@ def ui_env(monkeypatch, tmp_path):
     get_settings.cache_clear()
 
 
-def test_nav_has_exactly_the_fifteen_sections_and_keeps_every_page():
+def test_nav_has_exactly_the_main_sections_and_keeps_every_page():
+    # Phase 4 (19 Dec 2026) added four main entries on purpose: Today, Watchlist, Alerts and Daily Ideas. Its other
+    # pages (Competitor Uploads, Content Gaps, Export, Keyword Families) sit under More tools to keep the menu short.
     from backend.app import ui
     assert ui.MAIN_SECTIONS == [
-        "Overview", "My Channels", "Competitors", "Discover Channels", "Video Research", "Keyword Research",
-        "Topic Research", "Audience Research", "Content Opportunities", "AI Research Assistant", "Video Ideas",
-        "Saved Research", "Reports", "Automation", "Settings"]
+        "Today", "Overview", "My Channels", "Competitors", "Discover Channels", "Video Research", "Keyword Research",
+        "Topic Research", "Audience Research", "Watchlist", "Alerts", "Daily Ideas", "Content Opportunities",
+        "AI Research Assistant", "Video Ideas", "Saved Research", "Reports", "Automation", "Settings"]
     hrefs = [h for _, items in ui.NAV_GROUPS for h, _ in items]
     for page in ("/start", "/suggestions", "/groups", "/compare", "/briefs", "/keyword-lists", "/trends",
-                 "/creative", "/research-workflow", "/quota"):
+                 "/creative", "/research-workflow", "/quota", "/watchlist/uploads", "/content-gaps", "/export",
+                 "/keyword-families"):
         assert page in hrefs
     assert len(hrefs) == len(set(hrefs))
 

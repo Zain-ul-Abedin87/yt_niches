@@ -1,0 +1,45 @@
+{% extends "base.html" %}{% from "_ui.html" import icon, badge, page_head, panel_head, empty %}{% from "_p4.html" import channel_pick, when, fresh_badge, rec_card %}
+{% block title %}Today{% endblock %}{% block body %}
+{% call page_head("Today", help) %}{% endcall %}
+{{ channel_pick(owned, channel, "/today", current_group) }}
+<div class="grid-2">
+<section class="panel" id="today-recs">{{ panel_head("Today's recommendations", "/daily-ideas" ~ q, "All recommendations", recs|length, "sparkle") }}
+{% if recs %}<ul class="rows">{% for r in recs %}<li><div class="grow"><a class="title" href="/daily-ideas{{ q }}#rec-{{ loop.index }}">{{ r.topic }}</a>
+<span class="sub">{{ r.angle }}</span><span class="sub">{{ r.why_chosen }}</span></div>{% if r.status == "saved" %}{{ badge("saved", "ok") }}{% endif %}</li>{% endfor %}</ul>
+{% else %}<div class="panel-b">{{ empty("No recommendation passed the evidence checks today.", "Watch a few keywords or competitors, or run a saved search, so there is stored research to build on.", "/watchlist" ~ q, "Open the Watchlist") }}</div>{% endif %}
+</section>
+<section class="panel" id="today-uploads">{{ panel_head("Competitor uploads, last 48 hours", "/watchlist/uploads" ~ q, "All uploads", uploads|length, "video") }}
+{% if uploads %}<ul class="rows">{% for u in uploads %}<li><div class="grow"><a class="title" href="{{ u.url }}" rel="noopener">{{ u.video.title }}</a>
+<span class="sub">{{ u.channel.title }} · published {{ when(u.published_at) }} · collected {{ when(u.collected_at) }}{% if u.views_at_collection is not none %} · {{ "{:,}".format(u.views_at_collection) }} views at collection{% endif %}</span></div>{% if u.is_new %}{{ badge("new", "accent") }}{% endif %}</li>{% endfor %}</ul>
+{% else %}<div class="panel-b">{{ empty("No stored upload from followed channels in the last 48 hours.", "Follow competitors on the Watchlist; uploads appear after the next collection (never in real time).", "/watchlist" ~ q, "Follow a competitor") }}</div>{% endif %}
+</section>
+</div>
+<div class="grid-2">
+<section class="panel" id="today-alerts">{{ panel_head("Unread alerts", "/alerts" ~ q, "Notification centre", alerts|length, "bell") }}
+{% if alerts %}<ul class="rows">{% for r in alerts %}<li><div class="grow"><a href="{{ r.link }}">{{ r.alert.message }}</a><span class="sub">{{ r.category_label }} · {{ when(r.alert.created_at) }}</span></div></li>{% endfor %}</ul>
+{% else %}<div class="panel-b"><p class="muted">No unread alerts.</p></div>{% endif %}
+</section>
+<section class="panel" id="today-research">{{ panel_head("Research status", "/watchlist" ~ q, "Watchlist", statuses|length, "target") }}
+<div class="panel-b">
+<p>Scheduled watching: {% if auto.enabled %}{{ badge("on", "ok") }} up to {{ auto.daily_units }} units a day{% else %}{{ badge("off", "muted") }} nothing runs on its own{% endif %}.
+{% if last_run %}Last run #{{ last_run.id }} {{ last_run.status }} ({{ when(last_run.started_at) }}, {{ last_run.units_used }} units).{% endif %}</p>
+{% if failed %}<p class="msg warn">{{ icon('alert') }}<span>{{ failed|length }} item(s) failed last time: {% for s in failed %}{{ s.item.label }}{{ ", " if not loop.last }}{% endfor %}.</span></p>{% endif %}
+{% if stale %}<p>Stale or never collected:</p><ul>{% for s in stale[:6] %}<li>{{ s.item.label }} {{ fresh_badge(s.fresh_key, s.fresh_text) }}</li>{% endfor %}</ul>
+{% elif statuses %}<p class="muted">All watched research is less than a week old.</p>
+{% else %}<p class="muted">You don't watch anything in this research group yet.</p>{% endif %}
+</div></section>
+</div>
+<div class="grid-2">
+<section class="panel" id="today-keywords">{{ panel_head("Keyword families your uploads don't use", "/keyword-families" ~ q, "Keyword families", families|length, "list") }}
+{% if families %}<ul class="rows">{% for f in families %}<li><div class="grow"><strong>{{ f.name }}</strong><span class="sub">{% for p in f.observed[:3] %}{{ p.phrase }}{{ " · " if not loop.last }}{% endfor %}</span>
+<span class="sub">{{ f.channels }} other channels use these words in stored titles. Observed wording, not search volume.</span></div></li>{% endfor %}</ul>
+{% elif current_group %}<div class="panel-b"><p class="muted">No shared wording your uploads miss, or too little stored research.</p></div>
+{% else %}<div class="panel-b"><p class="muted">Pick a research group to see its keyword families.</p></div>{% endif %}
+</section>
+<section class="panel" id="today-ideas">{{ panel_head("Saved ideas to act on", "/opportunities" ~ q, "Video ideas", ideas|length, "bulb") }}
+{% if ideas %}<ul class="rows">{% for o in ideas %}<li><div class="grow"><a class="title" href="/opportunities/{{ o.id }}">{{ o.title }}</a><span class="sub">{{ o.status }} · updated {{ when(o.updated_at) }}</span></div></li>{% endfor %}</ul>
+{% else %}<div class="panel-b"><p class="muted">No open video ideas. Save one from Daily Ideas.</p></div>{% endif %}
+</section>
+</div>
+<p class="muted">Nothing on this page used YouTube quota or AI credits. Published times come from YouTube; collected times are when this app stored the data.</p>
+{% endblock %}

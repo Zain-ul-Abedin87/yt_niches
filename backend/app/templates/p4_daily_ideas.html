@@ -1,0 +1,14 @@
+{% extends "base.html" %}{% from "_ui.html" import icon, badge, page_head, panel_head, empty %}{% from "_p4.html" import channel_pick, rec_card %}
+{% block title %}Daily Ideas{% endblock %}{% block body %}
+{% call page_head("Daily Ideas", help) %}{% endcall %}
+{{ channel_pick(owned, channel, "/daily-ideas", current_group) }}
+<p class="muted"><a href="/content-gaps{{ q }}">Content gaps</a> · <a href="/keyword-families{{ q }}">Keyword families</a> · <a href="/opportunities{{ q }}">Saved video ideas</a></p>
+<div class="card"><p>Recommendations for {{ day }}{% if current_group %} in {{ current_group.name }}{% endif %}. Built from:
+{% for s in seeds %}{{ badge(s.why, "muted") }} {% else %}<span class="muted">nothing yet: add your channel, watch a keyword or fill in your <a href="/profile">creator profile</a>.</span>{% endfor %}</p>
+{% if profile_set %}<p class="muted">Shaped by your creator profile ({{ profile.format|replace("_", " ") }}{% if profile.niche %}, {{ profile.niche }}{% endif %}).</p>{% else %}<p class="muted">No <a href="/profile">creator profile</a> yet; ideas default to faceless production.</p>{% endif %}
+<form method="post" action="/ui/daily-ideas/refresh{{ q }}{{ '&channel=' ~ channel.id if channel and q else ('?channel=' ~ channel.id if channel else '') }}" class="inline"><button class="sm">{{ icon('refresh') }} Different recommendations (free)</button></form>
+<span class="muted">Rules only: no AI call, no quota.</span></div>
+{% for r in recs %}{{ rec_card(r, loop.index, q, tester, current_group) }}
+{% else %}{{ empty("No recommendation passed the evidence checks.", "An idea needs wording shared by 2+ other channels in this group and stored reference videos. Watch keywords or competitors and run them, or research one input.", "/watchlist" ~ q, "Open the Watchlist") }}{% endfor %}
+<p class="muted">No recommendation promises views or growth. No search volume, CTR, revenue or outlier score exists in this app. Titles of other channels are references only.</p>
+{% endblock %}

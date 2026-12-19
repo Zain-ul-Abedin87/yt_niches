@@ -594,3 +594,27 @@ Report: `docs/audit/2026-12-19-release/RELEASE_REPORT.md`. Operations: `docs/REL
 | tester1–3 workspaces (both groups, 18 sample AI ideas, no secrets) | Done | secret scan, integrity |
 | One protected ngrok endpoint (edge basic-auth) -> local router -> per-tester copy | Done | external 37/37 twice |
 | Separate-network test | Not possible from this PC | noted |
+
+## Phase 4: proactive creator intelligence (19 Dec 2026)
+
+Branch `claude/phase-4` from fe1fdcb. Report: `docs/audit/2026-12-19-phase4/PHASE4_REPORT.md`. Built in the Claude
+Duet cloud workspace; Windows visible-browser acceptance and the real-data audit on an isolated copy are pending
+(setup: `docs/PHASE4_DEV_SETUP.md`). Not merged, not deployed to testers.
+
+| Item | Status | Evidence |
+|---|---|---|
+| Migration d8f0a2c4e6b8 (watch_items, daily_idea_picks, alert scope/dedupe columns); old alerts kept; downgrade | Done here | test_phase4_watch_alerts (migration test), schema drift test |
+| Watchlist + status (last success, next due, new results, failures, evidence, cost, freshness) | Done here | tests; HTTP crawl |
+| Watch runs: allowance before spend, opt-in schedule, lock, crash recovery, 3-failure pause, Stop, no AI | Done here | 11 scheduler tests with the fake API |
+| Competitor uploads (1h to 30d windows, published vs collected) | Done here | tests |
+| Alerts centre (8 kinds, dedupe, read, dismiss, filter, preferences, group isolation) | Done here | tests |
+| Daily Ideas (rules, 3/day, no repeats, save/dismiss/refresh, Claude only via the existing budgeted page) | Done here | tests on 7 unrelated niches |
+| Keyword families, group topic families, related sub-niches, confirm as list | Done here | tests |
+| Content gaps (not covered / touched once / covered, unpublished ideas, series) | Done here | tests |
+| Today page, nav (Today, Watchlist, Alerts, Daily Ideas in the main menu) | Done here | tests; HTTP crawl 120 pages, 0 errors |
+| Research export (CSV/JSON/print; no secrets or copied YouTube text) | Done here | tests |
+| Tester copies: local Phase 4 saves allowed; run, schedule and stop closed | Done here | tests |
+| E2E browser step "phase 4" | Written | needs Chromium: cloud can't download it; run on your PC |
+| Windows dev environment script (worktree, DB copy, port 8040, no .env, no ngrok) | Written | pending your run |
+| Windows visible-browser acceptance (Claude in Chrome) and real-data audit on the copy | Pending | after your setup run |
+| Live API or AI checks | Not run | none authorized; no quota or AI spent |

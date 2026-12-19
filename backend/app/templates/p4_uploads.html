@@ -1,0 +1,19 @@
+{% extends "base.html" %}{% from "_ui.html" import icon, badge, page_head, panel_head, empty %}{% from "_p4.html" import when %}
+{% block title %}Competitor Uploads{% endblock %}{% block body %}
+{% call page_head("Competitor Uploads", help) %}{% endcall %}
+<div class="toolbar"><form method="get" class="row">{% if current_group %}<input type="hidden" name="group" value="{{ current_group.slug }}">{% endif %}
+<label>Published <select name="window">{% for k, (label, _) in windows.items() %}<option value="{{ k }}" {{ 'selected' if k == window else '' }}>{{ label }}</option>{% endfor %}</select></label>
+<button>{{ icon('filter') }} Show</button></form>
+<form method="post" action="/ui/watch-uploads/seen{{ q }}" class="inline"><input type="hidden" name="window" value="{{ window }}"><button class="sm">{{ icon('check') }} Mark all as seen</button></form></div>
+<p class="muted">{{ followed|length }} followed channel(s). Last collection: {{ when(last_collected) }}. Uploads published after that are not shown until the next collection; this is scheduled or pressed collection, not real-time monitoring.</p>
+<section class="panel">{{ panel_head(windows[window][0], "", "", rows|length, "video") }}
+{% if rows %}<div class="tbl"><table class="stack"><tr class="head"><th>Video</th><th>Channel</th><th>Niche</th><th>Published</th><th>Views at collection</th><th>Collected</th></tr>
+{% for r in rows %}<tr><td data-label="Video"><a href="{{ r.url }}" rel="noopener">{{ r.video.title }}</a> {% if r.is_new %}{{ badge("new", "accent") }}{% endif %}</td>
+<td data-label="Channel"><a href="/channels/{{ r.channel.id }}">{{ r.channel.title }}</a></td><td data-label="Niche">{{ r.niche }}</td>
+<td data-label="Published">{{ when(r.published_at) }}</td><td data-label="Views at collection">{{ "{:,}".format(r.views_at_collection) if r.views_at_collection is not none else "not stored" }}</td>
+<td data-label="Collected">{{ when(r.collected_at) }}</td></tr>{% endfor %}</table></div>
+{% elif not followed %}<div class="panel-b">{{ empty("You don't follow any competitor in this research group.", "Follow a stored channel on the Watchlist.", "/watchlist" ~ q, "Open the Watchlist") }}</div>
+{% else %}<div class="panel-b">{{ empty("No stored upload published in this window.", "Pick a longer window, or run the followed channels on the Watchlist (uses quota only when you press it).") }}</div>{% endif %}
+</section>
+<p class="muted">Views are the public count when this app collected the video, not now. No growth, CTR, retention, revenue, prediction or outlier score is shown: those need data this app doesn't have.</p>
+{% endblock %}

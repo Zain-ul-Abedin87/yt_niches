@@ -1,0 +1,41 @@
+{% from "_ui.html" import icon, badge %}
+{% macro channel_pick(owned, channel, path, current_group) -%}
+{% if owned|length > 1 %}<form method="get" action="{{ path }}" class="row card" id="channel-pick">
+{% if current_group %}<input type="hidden" name="group" value="{{ current_group.slug }}">{% endif %}
+<label>Your channel <select name="channel" onchange="this.form.submit()"><option value="">All your channels in this group</option>
+{% for c in owned %}<option value="{{ c.id }}" {{ 'selected' if channel and channel.id == c.id else '' }}>{{ c.title }}</option>{% endfor %}</select></label>
+<noscript><button class="sm">Show</button></noscript></form>
+{% elif channel %}<p class="muted" id="channel-pick">For your channel <strong>{{ channel.title }}</strong>.</p>
+{% elif current_group %}<p class="muted" id="channel-pick">No channel of yours is linked to {{ current_group.name }} yet, so nothing is compared with your uploads. <a href="/my-channels">Add your channel</a>.</p>
+{% else %}<p class="msg info" id="channel-pick">{{ icon('alert') }}<span>Pick a research group at the top to see your channel's context. Research groups are kept apart.</span></p>{% endif %}
+{%- endmacro %}
+{% macro when(d) -%}{{ d.strftime("%Y-%m-%d %H:%M") ~ " UTC" if d else "—" }}{%- endmacro %}
+{% macro fresh_badge(key, text) -%}{{ badge(text, {"fresh": "ok", "ageing": "accent", "stale": "warn", "never": "muted"}.get(key, "muted")) }}{%- endmacro %}
+{% macro rec_card(r, loop_index, q, tester, current_group, full=true) %}
+<section class="panel section-gap idea" id="rec-{{ loop_index }}"><div class="panel-b">
+<h3>{{ loop_index }}. {{ r.topic }} {% if r.status == "saved" %}{{ badge("saved as video idea", "ok") }}{% endif %}</h3>
+<p><strong>Angle:</strong> {{ r.angle }}</p>
+<p><strong>Why it fits you:</strong> {{ r.fit }} <span class="muted">{{ r.why_chosen }}</span></p>
+{% if full %}
+<p class="fact-label">From your stored research</p>
+<ul>{% for e in r.evidence %}<li>{{ e }}</li>{% endfor %}</ul>
+{% if r.audience_questions %}<p><strong>Viewer questions (word for word):</strong></p><ul>{% for a in r.audience_questions %}<li>{{ a }}</li>{% endfor %}</ul>{% endif %}
+<p><strong>Reference videos</strong> <span class="muted">(watch them; never copy a title)</span>:</p>
+<ul class="refs">{% for x in r.references %}<li><a href="{{ x.url }}" rel="noopener">{{ x.title }}</a> · {{ x.channel }} · published {{ x.published }} · stored {{ x.collected }}</li>{% else %}<li class="muted">None stored.</li>{% endfor %}</ul>
+<p><strong>Overlap with your uploads:</strong> {{ r.overlap }}</p>
+<p class="sugg-label">Suggestions written by rules (not data, not AI)</p>
+<p><strong>Titles:</strong></p><ul>{% for t in r.titles %}<li>{{ t }}</li>{% endfor %}</ul>
+<p><strong>Opening hook:</strong> {{ r.hook }}</p>
+<p><strong>Thumbnail concept:</strong> {{ r.thumbnail }}</p>
+<p><strong>Keywords:</strong> {% for k in r.keywords %}{{ badge(k, "muted") }} {% else %}<span class="muted">none observed</span>{% endfor %}</p>
+<p><strong>Structure:</strong></p><ol>{% for s in r.structure %}<li>{{ s }}</li>{% endfor %}</ol>
+<p><strong>Production approach:</strong></p><ul>{% for s in r.production %}<li>{{ s }}</li>{% endfor %}</ul>
+<details><summary>Research limitations</summary><ul>{% for l in r.limitations %}<li>{{ l }}</li>{% endfor %}</ul></details>
+{% endif %}
+<p><strong>Next action:</strong> {{ r.next_action }}</p>
+<div class="row">
+{% if r.status != "saved" and r.pick_id %}<form method="post" action="/ui/daily-ideas/{{ r.pick_id }}/save{{ q }}" class="inline"><button class="primary sm">{{ icon('plus') }} Save as video idea</button></form>
+<form method="post" action="/ui/daily-ideas/{{ r.pick_id }}/dismiss{{ q }}" class="inline"><button class="sm">Not for me</button></form>{% elif r.opportunity_id %}<a href="/opportunities/{{ r.opportunity_id }}">Open the saved idea</a>{% endif %}
+{% if not tester %}<a href="/research/ideas?q={{ r.source_input|urlencode }}{{ '&group=' ~ current_group.slug if current_group else '' }}">{{ icon('sparkle') }} Write with Claude (shows the cost first)</a>{% endif %}
+</div></div></section>
+{% endmacro %}

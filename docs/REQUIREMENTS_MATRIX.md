@@ -78,6 +78,20 @@ column says so.
 | Save a complete Claude idea with evidence and provenance; reopen at no cost | yes | your click | — | Claude budget for the first answer | browser on a copy; ledger unchanged on save and reopen |
 | Own-channel OAuth analytics, live | built | your Google consent | — | **owner console setup and consent** | **no** (see OAUTH_OWNER_GUIDE.md) |
 
+| **Phase 4 (19 Dec 2026, branch `claude/phase-4`)** | | | | | |
+| Watchlist: niches, sub-niches, competitor channels, keywords, topics, saved searches; duplicates refused per group | yes | your words | — | — | cloud tests + HTTP crawl; **Windows browser: pending** |
+| Watch status: last success, next scheduled, new results, failures, evidence, most units a run can use, freshness | yes | — | — | — | cloud tests |
+| Pause, resume, schedule, stop watching; Run selected with a typed quota allowance and a confirm box | yes | your press | yes (fake API) | quota on each press | cloud tests; **live: not run** |
+| Scheduled watching: opt-in with a daily allowance, lock, 6-hour crash recovery, 3-failure pause, Stop, no AI | yes | your switch | yes (fake API) | a Windows task you add yourself (none registered) | cloud tests |
+| Competitor uploads by publish window (1h/6h/12h/24h/48h/7d/30d), published vs collected kept apart, views at collection | yes | — | from collection | — | cloud tests |
+| Alerts centre: 8 kinds, once each (dedupe key), read, dismiss, filter, per-group preferences, links to the research | yes | your clicks | from stored rows | — | cloud tests |
+| Daily Ideas: 3 a day per group and channel, 14-part recommendation, no repeats for 14 days, save, dismiss, refresh | yes | your clicks | rules, no AI | Claude only on the existing budgeted page | cloud tests on 7 unrelated niches |
+| Keyword families: observed vs generated kept apart, group topic families, related sub-niches, confirm as keyword list | yes | your tick | rules, local | — | cloud tests |
+| Content gaps: not covered / touched once / covered, saved-but-unpublished ideas, series to continue | yes | — | rules | — | cloud tests |
+| Today page: channel context, recommendations, uploads, alerts, research status, keyword families, saved ideas | yes | — | — | — | cloud tests + HTTP crawl |
+| Research export: CSV/JSON per kind, JSON of all, print report; no secrets, no copied YouTube text | yes | your click | — | — | cloud tests |
+| Phase 4 dev environment on Windows: worktree, isolated DB copy, port 8040, no .env, no ngrok | script | you run it | — | — | **pending your run** |
+
 ## Rules every row follows
 - No invented figures: no search volume, difficulty, RPM, demographics, revenue or growth unless a provider
   you have access to returns it, stored with its source and date.

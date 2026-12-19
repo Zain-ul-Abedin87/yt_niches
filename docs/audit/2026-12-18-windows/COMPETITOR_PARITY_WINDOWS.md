@@ -125,3 +125,33 @@ competitor rows. Evidence: `docs/audit/2026-12-19-quality/QUALITY_REPORT.md`.
 | V2 Keyword research | PARTIAL (no volume, policy) | PARTIAL (no volume, policy); fewer fragments in 5 more languages | tests |
 
 TubeBuddy and Viewstats stay outside these counts, as before.
+
+## Update after Phase 4 (19 Dec 2026, branch claude/phase-4)
+
+Baselines unchanged: UTubeRadar 23, NexLev 9, vidIQ 24. Competitor pages were read again on 19 Dec (public pages
+only, some served as saved copies; `docs/audit/2026-12-19-phase4/COMPETITOR_BENCHMARK.md`). Phase 4 is verified in
+the cloud only (pytest with a fake API, and an HTTP crawl of a real server on demo data). The Browser and Real data
+columns below stay as they were until the Windows run on an isolated copy, so no percentage moves yet.
+
+| Row | Before | After Phase 4 (implemented) | Browser | Real data | Remaining limitation |
+|---|---|---|---|---|---|
+| V6 Competitor watchlist | PASS | PASS, plus upload monitoring by publish window and in-app upload alerts | pending Windows | pending | collection is pressed or scheduled, never real time |
+| V10 Video ideas | PASS | PASS, plus Daily Ideas (3 a day, no repeats, save/dismiss) | pending Windows | pending | rules wording reads templated; Claude only on press |
+| V2 Keyword research | PARTIAL | PARTIAL, plus keyword families (observed vs generated) | pending Windows | pending | no volume, competition or CPC (policy) |
+| V24 AI coach | PARTIAL | unchanged | | | |
+| U21 Update frequency | PARTIAL | PARTIAL: watch schedules with status, but nothing runs until you add a Windows task | pending | pending | no task registered by design |
+| N4 Video idea engine | PASS | PASS (Daily Ideas reuse it) | pending | pending | |
+
+Implemented percentages: unchanged (78% / 67% / 35%), because Phase 4 deepens rows that already counted. Daily
+ideas, alerts and upload monitoring are not separate rows in the 24-row vidIQ baseline, so they add no new points.
+
+### TubeBuddy and Viewstats (kept apart from the baselines)
+
+| Capability (their public pages) | Ours after Phase 4 | Implemented | Verified | Limitation |
+|---|---|---|---|---|
+| TubeBuddy Topic Planner (saved keyword list with notes) | Keyword families + keyword lists | yes | cloud tests | no volume or score |
+| TubeBuddy competitor publish notifications (email, in-app, text) | Followed channels + in-app upload alerts | partial | cloud tests | in-app only; not real time |
+| TubeBuddy Next Video Ideas | Daily Ideas (rules) | yes | cloud tests | no view prediction (policy) |
+| Viewstats Collections / Research Boards | Saved research, keyword lists, export | partial | cloud tests | no boards UI |
+| Viewstats keyword and threshold alerts | Watch keywords + research alerts | partial | cloud tests | no view thresholds (derived metric) |
+| Viewstats outlier search | not built | policy | | YouTube Studio's Research tab has an official one |

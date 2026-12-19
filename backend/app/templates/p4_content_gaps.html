@@ -1,0 +1,22 @@
+{% extends "base.html" %}{% from "_ui.html" import icon, badge, page_head, panel_head, empty %}{% from "_p4.html" import channel_pick, when %}
+{% block title %}Content Gaps{% endblock %}{% block body %}
+{% call page_head("Content Gaps", help) %}{% endcall %}
+{{ channel_pick(owned, channel, "/content-gaps", current_group) }}
+{% if rep %}
+{% for n in rep.notes %}<p class="msg">{{ icon('note') }}<span>{{ n }}</span></p>{% endfor %}
+{% macro gap_rows(rows) %}{% if rows %}<ul class="rows">{% for g in rows %}<li><div class="grow"><strong>{{ g.family.name }}</strong>: {% for p in g.family.observed[:4] %}{{ p.phrase }}{{ " · " if not loop.last }}{% endfor %}
+<span class="sub">{{ g.recommendation }}</span>
+{% if g.family.own_matches %}<span class="sub">Your uploads: {% for v in g.family.own_matches[:3] %}{{ v.title }}{{ "; " if not loop.last }}{% endfor %}</span>{% endif %}
+{% if g.family.example_videos %}<span class="sub">References: {% for v in g.family.example_videos %}<a href="https://www.youtube.com/watch?v={{ v.youtube_video_id }}" rel="noopener">{{ v.title }}</a>{{ " · " if not loop.last }}{% endfor %}</span>{% endif %}
+{% if g.saved_idea %}<span class="sub">{{ badge("already saved", "ok") }} <a href="/opportunities/{{ g.saved_idea.id }}">{{ g.saved_idea.title }}</a></span>{% endif %}</div></li>{% endfor %}</ul>{% else %}<div class="panel-b"><p class="muted">None.</p></div>{% endif %}{% endmacro %}
+<section class="panel" id="gaps-none">{{ panel_head("Not covered by your stored uploads", "", "", rep.uncovered|length, "bulb") }}{{ gap_rows(rep.uncovered) }}</section>
+<section class="panel section-gap" id="gaps-partly">{{ panel_head("Touched once: room for a follow-up", "", "", rep.partly|length, "bulb") }}{{ gap_rows(rep.partly) }}</section>
+<section class="panel section-gap" id="gaps-unpublished">{{ panel_head("Saved but not published", "/opportunities" ~ q, "Video ideas", rep.unpublished|length, "bookmark") }}
+{% if rep.unpublished %}<ul class="rows">{% for o in rep.unpublished %}<li><div class="grow"><a class="title" href="/opportunities/{{ o.id }}">{{ o.title }}</a><span class="sub">{{ o.status }} · saved {{ when(o.created_at) }}</span></div></li>{% endfor %}</ul>{% else %}<div class="panel-b"><p class="muted">No saved idea waits.</p></div>{% endif %}</section>
+<section class="panel section-gap" id="gaps-series">{{ panel_head("Series you could continue", "", "", rep.series|length, "layers") }}
+{% if rep.series %}<ul class="rows">{% for s in rep.series %}<li><div class="grow"><strong>{{ s.phrase }}</strong> <span class="muted">({{ s.own_videos|length }} of your uploads)</span>
+<span class="sub">Follow-up angles (rules): {% for f in s.follow_ups %}{{ f }}{{ "; " if not loop.last }}{% endfor %}</span></div></li>{% endfor %}</ul>{% else %}<div class="panel-b"><p class="muted">No wording repeats across two or more of your stored uploads yet.</p></div>{% endif %}</section>
+<details class="section-gap"><summary>Already covered ({{ rep.covered|length }})</summary>{{ gap_rows(rep.covered) }}</details>
+<details class="card section-gap" open><summary>Limitations</summary><ul>{% for l in rep.limitations %}<li>{{ l }}</li>{% endfor %}</ul></details>
+{% else %}<p class="msg info">{{ icon('alert') }}<span>Pick a research group at the top. Gaps are worked out inside one group so niches never mix.</span></p>{% endif %}
+{% endblock %}

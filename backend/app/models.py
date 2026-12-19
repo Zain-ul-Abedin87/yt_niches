@@ -484,6 +484,73 @@ class Alert(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
     read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     delivered_via: Mapped[str] = mapped_column(String(16), default="in_app")
+    # Phase 4 (migration d8f0a2c4e6b8). dedupe_key makes each notice once only; category drives filters and
+    # preferences; group_id / owned_channel_id keep notices inside one research group and one of your channels;
+    # link opens the research the notice is about (an app path, never an outside address).
+    dedupe_key: Mapped[str | None] = mapped_column(String(200), unique=True)
+    category: Mapped[str | None] = mapped_column(String(24), index=True)
+    group_id: Mapped[int | None] = mapped_column(ForeignKey("research_groups.id", ondelete="CASCADE"), index=True)
+    owned_channel_id: Mapped[int | None] = mapped_column(Integer)
+    watch_item_id: Mapped[int | None] = mapped_column(ForeignKey("watch_items.id", ondelete="SET NULL"))
+    link: Mapped[str | None] = mapped_column(String(512))
+    dismissed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+WATCH_KINDS = ("channel", "keyword", "topic", "niche", "sub_niche", "saved_search")
+WATCH_SCHEDULES = ("manual", "daily", "weekly")
+
+
+class WatchItem(Base):
+    """One thing a creator keeps an eye on (Phase 4): a competitor channel, a keyword, a research topic, a niche,
+    a sub-niche or a saved search. The owner's own words and our own dates only; no API text is stored here.
+    Collection reuses the existing engines (collection.py for channels, discovery.py for searches) and never
+    runs unless the owner presses Run with a quota allowance, or switched scheduled watching on with one."""
+
+    __tablename__ = "watch_items"
+    __table_args__ = (UniqueConstraint("group_key", "kind", "target_key", name="uq_watch_target"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    group_id: Mapped[int | None] = mapped_column(ForeignKey("research_groups.id", ondelete="CASCADE"), index=True)
+    group_key: Mapped[str] = mapped_column(String(64), default="")     # group slug, "" for no group (unique key)
+    owned_channel_id: Mapped[int | None] = mapped_column(ForeignKey("channels.id", ondelete="SET NULL"))
+    kind: Mapped[str] = mapped_column(String(16))
+    label: Mapped[str] = mapped_column(String(256))
+    target_key: Mapped[str] = mapped_column(String(256))
+    channel_id: Mapped[int | None] = mapped_column(ForeignKey("channels.id", ondelete="CASCADE"))
+    query_id: Mapped[int | None] = mapped_column(ForeignKey("discovery_queries.id", ondelete="SET NULL"))
+    niche_slug: Mapped[str | None] = mapped_column(String(96))
+    schedule: Mapped[str] = mapped_column(String(16), default="manual")
+    paused: Mapped[bool] = mapped_column(Boolean, default=False)
+    note: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    last_attempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_success_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_error: Mapped[str | None] = mapped_column(Text)
+    consecutive_failures: Mapped[int] = mapped_column(Integer, default=0)
+    last_new_results: Mapped[int | None] = mapped_column(Integer)
+    seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))   # when you last opened its updates
+
+
+class DailyIdeaPick(Base):
+    """A rules-based daily recommendation shown to a creator on one day (Phase 4). Kept so the day's list stays
+    the same on reload and so tomorrow's list does not repeat it. payload_json holds the recommendation as
+    shown: our own rules-written text, plus reference video ids (titles are read from stored videos)."""
+
+    __tablename__ = "daily_idea_picks"
+    __table_args__ = (UniqueConstraint("day", "group_key", "channel_key", "topic_key", name="uq_daily_pick"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    day: Mapped[str] = mapped_column(String(10), index=True)          # YYYY-MM-DD, the owner's local day
+    group_key: Mapped[str] = mapped_column(String(64), default="")
+    channel_key: Mapped[str] = mapped_column(String(32), default="")  # owned channel id as text, "" for none
+    topic_key: Mapped[str] = mapped_column(String(200))
+    topic: Mapped[str] = mapped_column(String(256))
+    source_input: Mapped[str | None] = mapped_column(String(300))
+    rank: Mapped[int] = mapped_column(Integer, default=0)
+    status: Mapped[str] = mapped_column(String(16), default="shown")  # shown | saved | dismissed
+    opportunity_id: Mapped[int | None] = mapped_column(ForeignKey("opportunities.id", ondelete="SET NULL"))
+    payload_json: Mapped[str] = mapped_column(Text, default="{}")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
 class AppSetting(Base):

@@ -20,6 +20,7 @@ from .services.channels import add_owned_channel
 from .services.collection import collect_tracked_channels
 from .services.runtime import build_client
 from .ui import router as ui_router
+from .ui_phase4 import router as phase4_router
 
 
 def _hostname(host_header: str) -> str:
@@ -44,6 +45,7 @@ def create_app(run_migrations: bool = True) -> FastAPI:
     app.include_router(router)
     app.include_router(research_router)
     app.include_router(ui_router)
+    app.include_router(phase4_router)
     # Stylesheet, script and icons for the dashboard (no build step, no third-party files).
     app.mount("/static", StaticFiles(directory=str(Path(__file__).parent / "static")), name="static")
 

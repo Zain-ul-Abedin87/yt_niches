@@ -76,20 +76,25 @@ templates.env.tests["weburl"] = is_web_url  # {% if url is weburl %}: only http(
 NAV_GROUPS = [
     ("Start research", [("/profile", "Creator profile"), ("/research", "Research from one input"),
                         ("/niches", "Explore Niches")]),
-    ("Your channels", [("/", "Overview"), ("/my-channels", "My Channels"), ("/competitors", "Competitors")]),
+    ("Your channels", [("/today", "Today"), ("/", "Overview"), ("/my-channels", "My Channels"),
+                       ("/competitors", "Competitors")]),
     ("Find", [("/emerging", "Discover Channels"), ("/videos", "Video Research"),
               ("/keywords", "Keyword Research"), ("/topics", "Topic Research"),
               ("/audience", "Audience Research")]),
-    ("Plan videos", [("/topics/gaps", "Content Opportunities"), ("/assistant", "AI Research Assistant"),
-                     ("/opportunities", "Video Ideas"), ("/saved", "Saved Research"), ("/reports", "Reports")]),
+    ("Monitor", [("/watchlist", "Watchlist"), ("/alerts", "Alerts")]),
+    ("Plan videos", [("/daily-ideas", "Daily Ideas"), ("/topics/gaps", "Content Opportunities"),
+                     ("/assistant", "AI Research Assistant"), ("/opportunities", "Video Ideas"),
+                     ("/saved", "Saved Research"), ("/reports", "Reports")]),
     ("Run", [("/automation", "Automation"), ("/settings", "Settings")]),
-    ("More tools", [("/start", "Start here"), ("/coach", "Algorithm Coach"), ("/suggestions", "Suggestions"), ("/compare", "Compare channels"),
-                    ("/keyword-lists", "Keyword Lists"), ("/trends", "Trends"),
+    ("More tools", [("/start", "Start here"), ("/watchlist/uploads", "Competitor Uploads"),
+                    ("/content-gaps", "Content Gaps"), ("/export", "Export"),
+                    ("/coach", "Algorithm Coach"), ("/suggestions", "Suggestions"), ("/compare", "Compare channels"),
+                    ("/keyword-lists", "Keyword Lists"), ("/keyword-families", "Keyword Families"), ("/trends", "Trends"),
                     ("/creative", "Creative References"), ("/research-workflow", "Research workflow"),
                     ("/briefs", "Saved Briefs")]),
     ("Owner admin", [("/groups", "Research groups"), ("/quota", "API Quota"), ("/ai-admin", "AI settings")]),
 ]
-MAIN_GROUPS = ("Your channels", "Find", "Plan videos", "Run")
+MAIN_GROUPS = ("Your channels", "Find", "Monitor", "Plan videos", "Run")
 NAV_FOLDED = ("More tools", "Owner admin")
 # Page help written for testers where the owner's text talks about setup they can't do.
 TESTER_HELP = {
@@ -113,6 +118,8 @@ NAV_ICONS = {
     "/suggestions": "sparkle", "/profile": "user", "/coach": "bulb", "/groups": "layers", "/compare": "columns", "/keywords": "list", "/trends": "clock",
     "/saved": "bookmark", "/creative": "palette", "/automation": "play", "/quota": "gauge", "/settings": "settings",
     "/assistant": "sparkle", "/ai-admin": "sparkle", "/research": "search", "/niches": "layers",
+    "/today": "flag", "/watchlist": "target", "/watchlist/uploads": "video", "/alerts": "bell",
+    "/daily-ideas": "sparkle", "/content-gaps": "bulb", "/keyword-families": "list", "/export": "file",
 }
 # Changes when the stylesheet or script changes, so browsers fetch the new files.
 def _asset_version() -> str:
@@ -128,6 +135,24 @@ ASSET_VERSION = _asset_version()
 NAV = [item for _, items in NAV_GROUPS for item in items]
 # One plain line at the top of each page: what it shows and what to do there.
 PAGE_HELP = {
+    "/today": "What changed in your research and what to do next, for the research group and channel you picked: "
+              "today's recommendations, new competitor uploads, unread alerts, stale research and saved ideas. "
+              "Opening this page never uses YouTube quota or AI credits.",
+    "/watchlist": "The niches, competitors, keywords and topics you keep an eye on. Nothing is collected when you add "
+                  "or open them. Run uses quota only for the items you tick, within the allowance you type; scheduled "
+                  "watching is off until you switch it on with a daily allowance.",
+    "/watchlist/uploads": "Stored public uploads of the channels you follow, by when they were published. Collection "
+                          "is scheduled or pressed, never real time: a new video shows up after the next collection.",
+    "/alerts": "In-app notices only (nothing is e-mailed or texted). Each one appears once; mark it read, dismiss it, "
+               "or switch a kind off for this research group.",
+    "/daily-ideas": "A few video recommendations a day from your stored research, written by rules (no AI, no cost). "
+                    "Ideas you saved, dismissed or saw in the last two weeks don't come back.",
+    "/content-gaps": "Topics other channels in this group use that your stored uploads don't, what you saved but "
+                     "haven't made, and series you could continue. A gap is a research lead, not proven demand.",
+    "/keyword-families": "Phrases grouped into families: observed in stored titles, or generated by a rule (marked). "
+                         "No search volume, competition or CPC exists here. Tick a family to save it as a keyword list.",
+    "/export": "Download your own research and creative work as CSV or JSON, or print a report. YouTube titles and "
+               "statistics are left out (30-day rule); reference videos are listed by id and link.",
     "/niches": "Browse niches without typing anything. Each card shows only what your saved searches already stored: "
                "real channel and video examples, languages and the last research date. A niche with nothing stored "
                "says so and lets you save a search for it. Add, edit, turn off or reorder categories as you like.",
