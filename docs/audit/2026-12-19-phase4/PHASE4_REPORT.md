@@ -84,7 +84,7 @@ One existing test was changed on purpose: the main menu now has 19 sections inst
 
 ## 7. Windows browser acceptance
 
-**Not done.** It needs your PC: run `scripts\phase4\setup_dev.ps1`, then I drive your Chrome (Claude in Chrome) on
+**Not done.** It needs your PC: make the worktree and run `..\yt_niches_phase4\scripts\phase4\setup_dev.ps1` (docs/PHASE4_DEV_SETUP.md), then I drive your Chrome (Claude in Chrome) on
 http://127.0.0.1:8040 against the isolated copy. Checklist prepared: configure a watchlist, pick a channel, switch
 creator profiles, set schedules, review competitor uploads, open daily recommendations and their evidence, save an
 idea, open alerts and mark read, export, refresh, Back/Forward, phone width, console and network errors.

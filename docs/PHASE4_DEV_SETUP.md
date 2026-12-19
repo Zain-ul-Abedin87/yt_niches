@@ -11,10 +11,17 @@ own data, run it next to everything else, fully separate:
 | Keys | your `.env` | none | none (reads no `.env`) |
 | ngrok | never | yes | never |
 
-## Set it up (one command)
+## Set it up (two stages)
+The script is only on `claude/phase-4`, so first make the worktree from your normal folder (this changes nothing in
+your folder or on your branch):
 ```powershell
 cd "D:\!Zain\yt_niches"
-powershell -ExecutionPolicy Bypass -File scripts\phase4\setup_dev.ps1
+git fetch origin claude/phase-4
+git worktree add --detach ..\yt_niches_phase4 origin/claude/phase-4
+```
+Then run the script from the worktree:
+```powershell
+powershell -ExecutionPolicy Bypass -File ..\yt_niches_phase4\scripts\phase4\setup_dev.ps1
 ```
 It prints OK or FAIL for each stage:
 1. fetches `claude/phase-4` and makes the worktree (your folder's own branch doesn't change);

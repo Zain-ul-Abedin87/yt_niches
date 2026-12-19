@@ -2,9 +2,12 @@
 # port. Your own dashboard (port 8000, data\yti.db), the tester copies (8111-8113), the router (8100) and ngrok are
 # not touched. This dev server is never put through ngrok and listens on 127.0.0.1 only.
 #
-# Run from your normal project folder:
+# This script lives on claude/phase-4 only, so make the worktree first, from your normal project folder:
 #   cd "D:\!Zain\yt_niches"
-#   powershell -ExecutionPolicy Bypass -File scripts\phase4\setup_dev.ps1
+#   git fetch origin claude/phase-4
+#   git worktree add --detach ..\yt_niches_phase4 origin/claude/phase-4
+#   powershell -ExecutionPolicy Bypass -File ..\yt_niches_phase4\scripts\phase4\setup_dev.ps1
+# (It also works when run from your main folder once that folder has the script.)
 #
 # Options:
 #   -Port 8040            dev port (8000, 8100 and 8111-8113 are refused)
@@ -24,12 +27,16 @@ param(
     [switch]$NoStart
 )
 $ErrorActionPreference = "Stop"
-$Root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
-$Wt = Join-Path (Split-Path -Parent $Root) "yt_niches_phase4"
-$Branch = "claude/phase-4"
 function Step($t) { Write-Host ""; Write-Host "== $t" -ForegroundColor Cyan }
 function Fail($t) { Write-Host "FAIL: $t" -ForegroundColor Red; exit 1 }
 function Ok($t) { Write-Host "OK: $t" -ForegroundColor Green }
+$Here = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
+# Your main project folder is git's first ("main") worktree, wherever this script was started from.
+$first = git -C $Here worktree list --porcelain | Where-Object { $_ -like "worktree *" } | Select-Object -First 1
+if (-not $first) { Fail "git could not list the worktrees of $Here" }
+$Root = ($first.Substring(9).Trim()) -replace "/", "\"
+$Wt = Join-Path (Split-Path -Parent $Root) "yt_niches_phase4"
+$Branch = "claude/phase-4"
 
 if ($Port -in @(8000, 8100, 8111, 8112, 8113)) { Fail "port $Port belongs to your dashboard or the private beta. Pick another, e.g. 8040." }
 $busy = Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue
@@ -71,7 +78,9 @@ if ($FreshCopy) { $CopyArgs += "--replace" }
 if ($LASTEXITCODE -ne 0) { Fail "copy failed" }
 
 Step "4. Migrate the COPY only"
-$env:YTI_ENV_FILE = ""                     # read no .env: no YouTube key, no Anthropic key
+$env:YTI_ENV_FILE = " "                    # blank = read no .env: no YouTube key, no Anthropic key
+Remove-Item Env:YTI_YOUTUBE_API_KEY, Env:YTI_ANTHROPIC_API_KEY -ErrorAction SilentlyContinue
+if (Test-Path (Join-Path $Wt ".env")) { Fail "a .env file exists in $Wt; the dev copy must not have one. Move it out of the worktree." }
 $env:YTI_DATABASE_URL = "sqlite:///" + ($Dev -replace "\\", "/")
 $env:YTI_BACKUP_DIR = Join-Path $Wt "data\backups"
 $env:YTI_AI_ASSISTANT_ENABLED = "false"
